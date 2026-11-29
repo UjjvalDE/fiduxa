@@ -51,7 +51,7 @@ export function WorkerNavTabs() {
   if (!items || items.length < 2) return null;
   return (
     <nav aria-label={t.label} className="hidden border-t border-border sm:block">
-      <ul className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4">
+      <ul className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-1 px-4">
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
@@ -61,7 +61,7 @@ export function WorkerNavTabs() {
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'relative flex min-h-[44px] items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'relative flex min-h-[44px] items-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 text-sm font-medium xl:gap-2 xl:px-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active ? 'border-pine text-pine-dark' : 'border-transparent text-muted-grey hover:text-pine-dark'
                 )}
               >
