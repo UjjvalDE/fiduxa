@@ -57,7 +57,7 @@ const de = {
       id: 'termine',
       category: 'Buchung',
       question: 'Welche Termine kann ich buchen?',
-      answer: `Im Buchungskalender siehst du alle freien Termine, die wir veröffentlicht haben – ab morgen und bis zu ${v.daysAhead} Tage im Voraus. Ausgebuchte Termine kannst du nicht auswählen.`,
+      answer: `Im Buchungskalender siehst du alle Termine, an denen eine passende Reinigungskraft frei ist – ab heute (mindestens 3 Stunden im Voraus) und bis zu ${v.daysAhead} Tage im Voraus. Belegte Zeiten kannst du nicht auswählen.`,
     },
     {
       id: 'reinigungskraft-auswahl',
@@ -227,7 +227,7 @@ const en: Messages = {
       id: 'termine',
       category: 'Booking',
       question: 'Which slots can I book?',
-      answer: `The booking calendar shows all free slots we have published – from tomorrow and up to ${v.daysAhead} days in advance. Fully booked slots cannot be selected.`,
+      answer: `The booking calendar shows every time when a suitable cleaner is free – from today (at least 3 hours ahead) and up to ${v.daysAhead} days in advance. Times that are taken cannot be selected.`,
     },
     {
       id: 'reinigungskraft-auswahl',
@@ -402,7 +402,7 @@ const pl: Messages = {
       id: 'termine',
       category: 'Rezerwacja',
       question: 'Jakie terminy mogę zarezerwować?',
-      answer: `W kalendarzu rezerwacji widzisz wszystkie opublikowane przez nas wolne terminy – od jutra i do ${v.daysAhead} dni naprzód. Terminów w pełni zarezerwowanych nie można wybrać.`,
+      answer: `W kalendarzu rezerwacji widzisz wszystkie terminy, w których wolna jest odpowiednia osoba sprzątająca – od dziś (co najmniej 3 godziny wcześniej) i do ${v.daysAhead} dni naprzód. Zajętych terminów nie można wybrać.`,
     },
     {
       id: 'reinigungskraft-auswahl',

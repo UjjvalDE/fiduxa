@@ -212,7 +212,14 @@ check("fully covered by gift card: confirmed, paid, €32.50 left", r.status ===
 
 // Double spending race: two bookings in parallel with the same €32.50 card
 const eve = await register("Eve", "eve@t.local", "0173 4444444");
-const race = await Promise.all([0, 1].map((i) => book(eve.token, day(6), i ? "13:00" : "09:00", { ...contact("eve@t.local", "0173 4444444", "Eve Str 1"), giftCardCodes: [card100.code], paymentMethod: "cash" })));
+// Gift card belongs to the first account that used it (Dora): another account is refused
+r = await quote(eve.token, { giftCardCodes: [card100.code], contact: contact("eve@t.local", "0173 4444444", "Eve Str 1") });
+check("gift card owned by its first user: other account gets other_account", r.body.quote?.giftCards?.[0]?.reason === "other_account" && r.body.quote.lines.giftCardCents === 0, r.body.quote?.giftCards);
+r = await book(eve.token, day(6), "15:00", { ...contact("eve@t.local", "0173 4444444", "Eve Str 1"), giftCardCodes: [card100.code], paymentMethod: "cash" });
+check("booking with someone else's gift card is refused (422 other_account)", r.status === 422 && r.body.reason === "other_account", [r.status, r.body.reason]);
+check("owner + claimedAt stored on first use", String((await GiftCard.findById(card100._id)).owner) === String((await User.findOne({ email: "dora@t.local" }))._id), null);
+// Same owner, two bookings in parallel: exactly one gets the remaining balance
+const race = await Promise.all([0, 1].map((i) => book(dora.token, day(6), i ? "13:00" : "09:00", { ...doraContact, giftCardCodes: [card100.code], paymentMethod: "cash" })));
 card = await GiftCard.findById(card100._id);
 const spent = await GiftCardTransaction.aggregate([{ $match: { giftCard: card._id, type: "reserve" } }, { $group: { _id: null, s: { $sum: "$amountCents" } } }]);
 check("parallel use of one card: exactly one booking gets it, balance never negative", race.filter((x) => x.status === 201).length === 1 && race.filter((x) => x.status === 422).length === 1 && card.balanceCents === 0 && spent[0].s === -10000, race.map((x) => [x.status, x.body.reason]));

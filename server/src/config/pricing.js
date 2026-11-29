@@ -41,8 +41,16 @@ export const OPERATIONS = {
   holdMinutes: Number(process.env.SLOT_HOLD_MINUTES) || 35,
   // Customers can self-cancel a confirmed booking until this many hours before.
   cancellationCutoffHours: Number(process.env.CANCELLATION_CUTOFF_HOURS) || 24,
-  // How far ahead customers may book
-  maxBookingDaysAhead: 90,
+  // How far ahead customers may book (≈ 4 months)
+  maxBookingDaysAhead: 122,
+  // Same-day bookings: allowed when the start is at least this many hours away
+  // (0 = from tomorrow only)
+  minLeadHours: Number(process.env.MIN_LEAD_HOURS ?? 3),
+  // Default daily booking window, created automatically for every bookable day
+  // without an admin window (availability.service ensureDefaultWindows). The
+  // cleaners' own hours, holidays and jobs then decide which times are offered.
+  // Admins can still close a day (deactivate its window) or edit it.
+  defaultWindow: { startTime: "06:00", endTime: "22:00", capacity: 20 },
   // Minutes kept free between two jobs of the same cleaner (travel)
   travelBufferMinutes: Number(process.env.TRAVEL_BUFFER_MINUTES) || 30,
   // Cleaners can hand back an accepted job until this many hours before start
@@ -71,6 +79,16 @@ export const OPERATIONS = {
 };
 
 // Gift cards (Mehrzweck-Gutscheine): sold without VAT, VAT arises on redemption
+// Cleaner discount codes: a cleaner creates a code for their own customers.
+// The booking then goes to THAT cleaner and the discount comes out of the
+// cleaner's share (the platform commission is unchanged).
+export const CLEANER_CODES = {
+  allowedPct: [5, 10, 15, 20], // discount options a cleaner can choose
+  maxActivePerCleaner: 5,
+  validityDays: 180,
+  perCustomerLimit: 1, // each customer can use a code once
+};
+
 export const GIFT_CARDS = {
   enabled: true,
   presetAmountsCents: [2500, 5000, 7500, 10000, 15000, 20000],
@@ -151,8 +169,8 @@ export const INVOICING = {
   addressLines: (process.env.INVOICE_ADDRESS_LINES || "Putlitzstraße 4|10551 Berlin|Deutschland").split("|").map((l) => l.trim()).filter(Boolean),
   // USt-IdNr. or Steuernummer
   taxId: process.env.INVOICE_TAX_ID || "",
-  // SMTP_FROM is often "Name <address>" – invoices (and the settings form) need the bare address
-  email: process.env.INVOICE_EMAIL || (process.env.SMTP_FROM || "").replace(/^.*<([^>]+)>.*$/, "$1").trim(),
+  // Billing address printed on invoices (admin can override in Einstellungen → Rechnungen)
+  email: process.env.INVOICE_EMAIL || process.env.SMTP_FIN || "billing@fiduxa-cleaning.com",
   // Shown under the totals, e.g. "Gemäß § 19 UStG wird keine Umsatzsteuer ausgewiesen."
   vatNote: process.env.INVOICE_VAT_NOTE || "",
   // false = Kleinunternehmer: no VAT line on the invoice
@@ -210,6 +228,14 @@ export const POLICIES = {
     alternativesCount: 5,
     retryMinutes: 10,
     escalateHours: 24,
+    // Board mode ("first cleaner to accept gets the job"):
+    // the best-matching cleaners see a new job first, exclusively …
+    priorityTopN: 10,
+    priorityMinutes: 60,
+    // … then every free cleaner. Safety net: still nobody this many hours
+    // before the start → the best free cleaner is assigned automatically
+    // (0 = off, the office assigns by hand).
+    fallbackHours: 24,
   },
 };
 export const PAYMENT_METHOD_KEYS = ["paypal", "stripe", "cash"];

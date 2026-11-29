@@ -10,6 +10,7 @@ import { ReviewList, type DisputedAdminReview } from '../_components/review-list
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '../_components/states';
 import { useApi, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
+import { HomeReviewsToggle } from './home-reviews-toggle';
 
 const KEYS = ['filter'] as const;
 
@@ -28,6 +29,7 @@ function ReviewsInner() {
   return (
     <>
       <PageHeader title={t.title} description={t.description} />
+      <HomeReviewsToggle />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Tabs value={filter} onValueChange={(value) => setParams({ filter: value })}>
           <TabsList aria-label={t.tabsLabel}>

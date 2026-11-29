@@ -19,7 +19,7 @@ export function generateMetadata(): Metadata {
 
 export default async function ReinigungskraftWerdenPage() {
   const t = getMessages(messages).page;
-  const trust = await serverApiGet<HomeTrust>('/home/trust', { revalidate: 300 });
+  const trust = await serverApiGet<HomeTrust>('/home/trust', { revalidate: 0 });
   const share = trust?.cleanerShare ?? null;
 
   const benefits = [

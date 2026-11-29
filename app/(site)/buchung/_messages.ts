@@ -255,6 +255,7 @@ const de = {
     next: [
       ['Bestätigung per E-Mail', 'Alle Details zu deinem Termin findest du auch in deinem Kundenkonto.'],
       ['Rechnung folgt per E-Mail', 'Bitte überweise den Betrag bis zum angegebenen Zahlungsziel.'],
+      ['Eine Reinigungskraft bestätigt', 'Wir warten auf die Zusage einer Reinigungskraft – du bekommst eine E-Mail, sobald sie den Auftrag annimmt.'],
       ['Wir kommen vorbei', 'Dein Reinigungsteam ist pünktlich zum gewählten Zeitfenster bei dir.'],
     ] as [string, string][],
     viewBooking: 'Buchung ansehen',
@@ -515,6 +516,7 @@ const en: BookingMessages = {
     next: [
       ['Confirmation by email', 'You can also find all details of your appointment in your customer account.'],
       ['Invoice by email', 'Please transfer the amount by the due date stated.'],
+      ['A cleaner confirms', 'Waiting for a cleaner to confirm – you’ll get an email as soon as a cleaner accepts.'],
       ['We come to you', 'Your cleaning team arrives on time within the chosen time window.'],
     ],
     viewBooking: 'View booking',
@@ -773,6 +775,7 @@ const pl: BookingMessages = {
     next: [
       ['Potwierdzenie e-mailem', 'Wszystkie szczegóły terminu znajdziesz też na swoim koncie klienta.'],
       ['Faktura e-mailem', 'Przelej kwotę do podanego terminu płatności.'],
+      ['Osoba sprzątająca potwierdza', 'Czekamy na potwierdzenie przez osobę sprzątającą – dostaniesz e-mail, gdy tylko ktoś przyjmie zlecenie.'],
       ['Przyjeżdżamy do Ciebie', 'Twoja ekipa sprzątająca będzie punktualnie w wybranym przedziale czasu.'],
     ],
     viewBooking: 'Zobacz rezerwację',

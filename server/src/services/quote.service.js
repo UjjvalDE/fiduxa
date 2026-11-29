@@ -54,7 +54,7 @@ export const buildQuote = async ({ input, user = null, promoCode, giftCardCodes 
       giftCards.push({ code: maskCode(code), ok: false, reason: "too_many", appliedCents: 0 });
       continue;
     }
-    const found = await findUsableGiftCard(code);
+    const found = await findUsableGiftCard(code, { userId: user?._id });
     if (!found.card) {
       giftCards.push({ code: maskCode(code), ok: false, reason: found.reason, appliedCents: 0 });
       continue;
@@ -120,6 +120,9 @@ export const pricingSnapshot = (quote, reservedGiftCards) => ({
         discountType: quote.promotion.discountType,
         discountValue: quote.promotion.discountValue,
         discountCents: quote.promotion.discountCents,
+        // Cleaner discount code: the cleaner pays the discount (payout.service)
+        funding: quote.promotion.kind === "cleaner" ? "cleaner" : "shared",
+        ...(quote.promotion.worker && { worker: quote.promotion.worker }),
       }
     : null,
   promotionDiscountCents: quote.lines.promotionDiscountCents,

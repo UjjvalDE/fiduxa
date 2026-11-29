@@ -102,7 +102,7 @@ export const listPromotions = async (req, res, next) => {
       const rx = new RegExp(escapeRegex(String(req.query.search)), "i");
       filter.$or = [{ name: rx }, { code: rx }];
     }
-    const promos = await Promotion.find(filter).sort({ "display.priority": -1, createdAt: -1 }).limit(500).lean();
+    const promos = await Promotion.find(filter).sort({ "display.priority": -1, createdAt: -1 }).limit(500).populate("worker", "name email").lean();
     const stats = await statsFor(promos.map((p) => p._id));
     let list = promos.map((p) => withState(p, stats[String(p._id)]));
     if (req.query.state) list = list.filter((p) => p.state === req.query.state);

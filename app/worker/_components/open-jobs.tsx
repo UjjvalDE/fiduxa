@@ -13,6 +13,7 @@ import {
   PawPrint,
   Plus,
   Repeat,
+  Star,
   RefreshCw,
   Ruler,
   Wallet,
@@ -30,7 +31,7 @@ import {
   DialogTitle,
 } from '@/componets/ui/dialog';
 import { Skeleton } from '@/componets/ui/skeleton';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useFormat, useMessages } from '@/lib/i18n/client';
 import catalogue from '@/lib/i18n/messages/catalogue';
 import common from '@/lib/i18n/messages/common';
@@ -43,6 +44,37 @@ import portalMessages from '../_portal-messages';
 import cashMessages from '../_cash-messages';
 import { CashBadge, useJobTime } from './cash';
 import { isConflict, useWorkerErrorText } from './job-flow';
+
+/** HH:MM in Berlin time */
+const berlinTime = (iso: string) =>
+  new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
+/** Re-render every 30 s so "in N min" stays roughly right */
+function useNow(active: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+/** "Reserved for you" / "You are among the first" badge */
+function PriorityBadge({ priority }: { priority: NonNullable<OpenJob['priority']> }) {
+  const t = useMessages(messages).open;
+  const now = useNow(!priority.exclusive);
+  const mins = Math.max(0, Math.ceil((Date.parse(priority.until) - now) / 60_000));
+  return (
+    <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+      <Star className="mt-0.5 h-5 w-5 shrink-0 fill-amber-400 text-amber-600" aria-hidden="true" />
+      <p className="text-sm">
+        <span className="block font-semibold">{priority.exclusive ? t.reservedForYou : t.priorityFirst}</span>
+        <span className="block">{priority.exclusive ? t.reservedForYouHint : t.priorityOpens(berlinTime(priority.until), mins)}</span>
+      </p>
+    </div>
+  );
+}
 
 export interface OpenJobsResponse {
   count: number;
@@ -157,7 +189,10 @@ function OpenJobCard({
   const titleId = `open-job-${job._id}`;
 
   return (
-    <article aria-labelledby={titleId} className="rounded-2xl border border-border bg-white p-4 shadow-sm">
+    <article
+      aria-labelledby={titleId}
+      className={job.priority ? 'rounded-2xl border-2 border-amber-300 bg-white p-4 shadow-sm' : 'rounded-2xl border border-border bg-white p-4 shadow-sm'}
+    >
       <div className="mb-3 flex items-start justify-between gap-3">
         <h3 id={titleId} className="flex items-center gap-2 text-lg font-semibold text-pine-dark">
           <Home className="h-5 w-5 text-pine" aria-hidden="true" />
@@ -168,6 +203,7 @@ function OpenJobCard({
           {job.cash && <CashBadge />}
         </span>
       </div>
+      {job.priority && <PriorityBadge priority={job.priority} />}
       <OpenJobFacts job={job} />
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Button
@@ -242,10 +278,19 @@ export function OpenJobsPanel({
       toast.success(t.open.accepted, { description: t.open.acceptedText });
       onAccepted();
     } catch (err) {
-      toast.error(errorText(err));
-      if (isConflict(err)) {
+      const body = err instanceof ApiError ? err.body : undefined;
+      if (isConflict(err) && body?.reason === 'priority') {
+        // Still reserved for someone else – keep it in the list, explain when it opens
+        const opensAt = typeof body.opensAt === 'string' ? body.opensAt : null;
+        toast.error(opensAt ? t.open.priorityBlockedAt(berlinTime(opensAt)) : t.open.priorityBlocked);
         setConfirmJob(null);
         reload();
+      } else {
+        toast.error(errorText(err));
+        if (isConflict(err)) {
+          setConfirmJob(null);
+          reload();
+        }
       }
     } finally {
       pendingRef.current = false;

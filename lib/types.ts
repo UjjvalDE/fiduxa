@@ -405,6 +405,8 @@ export interface OpenJob {
   cash?: boolean;
   /** What YOU earn for this job (current tier % or hourly rate) */
   pay?: JobPayPreview | null;
+  /** Job is offered to you first (exclusive = reserved for you) until `until` */
+  priority?: { until: string; exclusive: boolean } | null;
 }
 
 export interface JobPayPreview {
@@ -871,7 +873,8 @@ export interface DashboardStats {
 // Pricing quote, promotions, gift cards
 // ---------------------------------------------------------------------------
 
-export type PromotionKind = 'welcome' | 'campaign' | 'coupon';
+/** cleaner = a cleaner's own discount code (bookings go to that cleaner only) */
+export type PromotionKind = 'welcome' | 'campaign' | 'coupon' | 'cleaner';
 export type DiscountType = 'percent' | 'fixed';
 export type LocalizedText = Partial<Record<Locale, string>>;
 
@@ -891,9 +894,13 @@ export type PromotionReason =
   /** someone else's personal code */
   | 'not_yours'
   /** verified, personal code not issued yet */
-  | 'code_pending';
+  | 'code_pending'
+  /** a cleaner tried their own cleaner code */
+  | 'own_code';
 
-export type GiftCardReason = 'invalid' | 'not_found' | 'not_active' | 'disabled' | 'expired' | 'empty' | 'too_many' | 'not_needed';
+export type GiftCardReason = 'invalid' | 'not_found' | 'not_active' | 'disabled' | 'expired' | 'empty' | 'too_many' | 'not_needed'
+  /** already linked to another customer account */
+  | 'other_account';
 
 /** POST /bookings/quote → quote (all amounts in cents, computed on the server) */
 export interface Quote {
@@ -936,6 +943,8 @@ export interface Quote {
     superseded?: boolean;
     /** a personal (single-use, own-account) code */
     personal?: boolean;
+    /** a cleaner discount code: the booking goes to this cleaner only */
+    cleaner?: { id: string; name: string } | null;
   } | null;
   welcome: {
     eligible: boolean;
@@ -1026,6 +1035,8 @@ export interface AdminPromotion {
   usageLimit: number | null;
   perCustomerLimit: number;
   usedCount: number;
+  /** kind "cleaner": the cleaner who owns the code */
+  worker?: { _id?: string; name: string; email?: string } | null;
   display: PromotionDisplay;
   state: 'live' | 'scheduled' | 'ended' | 'inactive';
   live: boolean;
@@ -1672,4 +1683,38 @@ export interface BookingAlternativesResponse {
   customerChoice: 'wait' | 'rescheduled' | 'cancelled' | null;
   alternatives: BookingAlternative[];
   booking: { id: string; reference: string; status: string; preferredDate: string; slot: string; slotEnd?: string; payment?: { status?: string; method?: string } };
+}
+
+// ---------------------------------------------------------------------------
+// Cleaner discount codes
+// ---------------------------------------------------------------------------
+
+export type CleanerCodeStatus = 'active' | 'inactive' | 'expired';
+
+/** GET /worker/discount-codes → data[] */
+export interface CleanerDiscountCode {
+  id: string;
+  code: string;
+  discountPct: number;
+  active: boolean;
+  status: CleanerCodeStatus;
+  usedCount: number;
+  createdAt: string;
+  expiresAt: string | null;
+  shareUrl: string;
+}
+
+export interface CleanerCodeRules {
+  allowedPct: number[];
+  maxActivePerCleaner: number;
+  validityDays: number;
+  perCustomerLimit: number;
+}
+
+/** GET /bookings/cleaner-code/:code → data */
+export interface CleanerCodeInfo {
+  code: string;
+  cleaner: { id: string; name: string };
+  discountType: 'percent';
+  discountValue: number;
 }

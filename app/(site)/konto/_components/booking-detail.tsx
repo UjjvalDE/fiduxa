@@ -65,6 +65,7 @@ import {
   isHoldExpired,
   needsPayment,
   isAwaitingConfirmation,
+  isWaitingForCleaner,
   nextActionKey,
   paymentHref,
   slotStartInstant,
@@ -216,6 +217,9 @@ export function BookingDetail({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="!m-0 !text-2xl !leading-tight sm:!text-3xl">{tc.services[booking.serviceId] ?? booking.serviceId}</h1>
             {awaiting ? <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.awaiting.badge}</span> : <StatusBadge kind="booking" status={booking.status} />}
+            {isWaitingForCleaner(booking) && (
+              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.cleaner.waitingBadge}</span>
+            )}
             {booking.payment && !isLegacy && booking.status !== 'expired' && <StatusBadge kind="payment" status={booking.payment.status} />}
             {(booking as BookingWithSeries).series && (
               <Link
@@ -229,7 +233,7 @@ export function BookingDetail({ id }: { id: string }) {
           <p className="mb-0 mt-2 text-sm text-muted-grey">
             {t.detail.reference} <strong className="text-pine-dark">{booking.reference}</strong> · {t.detail.bookedAt(f.dateTime(booking.createdAt))}
           </p>
-          {!payNow && !expired && <p className="mb-0 mt-2 text-sm text-charcoal">{awaiting ? t.awaiting.text : t.nextAction[nextActionKey(booking.status)]}</p>}
+          {!payNow && !expired && <p className="mb-0 mt-2 text-sm text-charcoal">{awaiting ? t.awaiting.text : isWaitingForCleaner(booking) ? t.nextAction.waitingForCleaner : t.nextAction[nextActionKey(booking.status)]}</p>}
         </div>
         {(canEdit || canCancel || booking.status === 'completed') && (
           <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">

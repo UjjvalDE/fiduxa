@@ -21,6 +21,7 @@ export const prepareEnv = (dbName) => {
   // Never send real emails or touch real payment accounts
   for (const k of [
     "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS",
+    "SMTP_COMMON", "SMTP_COMMON_LOGIN", "SMTP_FIN", "SMTP_PASSWORD", "SMTP_FIN_PASSWORD", "SMTP_COMMON_FROM", "SMTP_FIN_FROM",
     "ADMIN_NOTIFICATION_EMAIL", "PAYPALAPIKEY", "PAYPALSECRET_KEY", "PAYPAL_API_BASE", "HOURLY_RATE_CENTS",
     // never let tests touch the LIVE PayPal account
     "PAYPAL_MODE", "PAYPAL_CLIENT_ID", "PAYPAL_SECRET_KEY",

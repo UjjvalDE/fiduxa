@@ -78,7 +78,7 @@ check("extra adds time (60 m² = 2 h + oven 40 min → 3 h)", r.body.data?.recom
 r = await call("GET", "/admin/settings", null, adminT);
 const settings = r.body.settings;
 check("admin reads settings", settings?.pricing?.hourlyRateCents === 2500 && settings.extras.length > 10 && settings.payments.cashEnabled === true, settings?.pricing);
-check("invoicing email defaults to the bare SMTP_FROM address", settings?.invoicing?.email === "office@t.local", settings?.invoicing);
+check("invoicing email defaults to the billing address", settings?.invoicing?.email === "billing@fiduxa-cleaning.com", settings?.invoicing);
 r = await call("PUT", "/admin/settings", settings, adminT);
 check("saving the settings page unchanged works (Richtlinien)", r.status === 200, r.body);
 r = await call("PUT", "/admin/settings", {

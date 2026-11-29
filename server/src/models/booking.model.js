@@ -182,6 +182,10 @@ const bookingSchema = new mongoose.Schema(
       default: [],
     },
 
+    // Cleaner discount code: the customer booked THIS cleaner. Hard rule for
+    // availability and auto-assignment (matching.service suitabilityProblem).
+    requestedWorker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+
     // Cleaner assignment
     assignedWorker: {
       type: mongoose.Schema.Types.ObjectId,
@@ -319,6 +323,10 @@ const bookingSchema = new mongoose.Schema(
       // Recurring plans: the customer's preferred cleaner sees the job exclusively until priorityUntil
       priorityWorker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
       priorityUntil: { type: Date, default: null },
+      // Board mode: the top-N matching cleaners see a new job first (until priorityUntil)
+      priorityWorkers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      openedAt: Date, // priority window over → offered to every free cleaner
+      fallbackAt: Date, // nobody accepted in time → automatic assignment tried
     },
 
     // Cleaner pay for this job (created when the job is completed).
@@ -387,6 +395,8 @@ const bookingSchema = new mongoose.Schema(
       basis: { type: String, enum: ["commission", "hourly", "cancellation"] },
       commissionPct: Number,
       tierKey: String,
+      // Cleaner discount code: discount taken from the cleaner's share
+      cleanerDiscountCents: Number,
       // Cash the cleaner kept from the customer – deducted from the payout
       cashHeldCents: { type: Number, default: 0 },
       earnedAt: Date,

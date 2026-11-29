@@ -202,6 +202,8 @@ export const autoAssign = (bookingId, opts = {}) => bookingLock(bookingId, () =>
 export const assignAfterConfirmation = async (booking, { by = null, byRole = "system", reason = "payment confirmed" } = {}) => {
   if (booking.assignedWorker) return { state: "already_assigned" };
   if (!isAutoMode()) {
+    // Cleaner discount code: the booking belongs to that cleaner → assign directly
+    if (booking.requestedWorker) return autoAssign(booking._id, { by, byRole, reason: "booked with the cleaner's code" });
     await offerJob(booking);
     await booking.save();
     return { state: "offered" };

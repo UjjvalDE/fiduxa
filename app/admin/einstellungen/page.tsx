@@ -1405,6 +1405,9 @@ interface AssignmentRules {
   alternativesCount: number;
   retryMinutes: number;
   escalateHours: number;
+  priorityTopN?: number;
+  priorityMinutes?: number;
+  fallbackHours?: number;
 }
 type PoliciesWithAssignment = PoliciesSettings & { assignment?: AssignmentRules };
 const DEFAULT_ASSIGNMENT: AssignmentRules = {
@@ -1415,6 +1418,9 @@ const DEFAULT_ASSIGNMENT: AssignmentRules = {
   alternativesCount: 5,
   retryMinutes: 10,
   escalateHours: 24,
+  priorityTopN: 10,
+  priorityMinutes: 60,
+  fallbackHours: 24,
 };
 const PAYMENT_METHOD_KEYS: PaymentMethodKey[] = ['paypal', 'stripe', 'cash'];
 
@@ -1434,6 +1440,9 @@ type PoliciesDraft = {
   aAlternatives: string;
   aRetry: string;
   aEscalate: string;
+  aTopN: string;
+  aPriorityMinutes: string;
+  aFallback: string;
 };
 
 function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; onSaved: (s: PlatformSettings) => void }) {
@@ -1450,6 +1459,9 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     aAlternatives: String(savedAssignment.alternativesCount),
     aRetry: String(savedAssignment.retryMinutes),
     aEscalate: String(savedAssignment.escalateHours),
+    aTopN: String(savedAssignment.priorityTopN ?? DEFAULT_ASSIGNMENT.priorityTopN),
+    aPriorityMinutes: String(savedAssignment.priorityMinutes ?? DEFAULT_ASSIGNMENT.priorityMinutes),
+    aFallback: String(savedAssignment.fallbackHours ?? DEFAULT_ASSIGNMENT.fallbackHours),
     freeHours: String(saved.cancellation.freeHours),
     lateFeePct: String(saved.cancellation.lateFeePct),
     cleanerSharePct: String(saved.cancellation.cleanerSharePct),
@@ -1477,6 +1489,9 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     const alternativesCount = v.num('assignment.alternativesCount', draft.aAlternatives, 1, 10, { integer: true });
     const retryMinutes = v.num('assignment.retryMinutes', draft.aRetry, 1, 120, { integer: true });
     const escalateHours = v.num('assignment.escalateHours', draft.aEscalate, 1, 168, { integer: true });
+    const priorityTopN = v.num('assignment.priorityTopN', draft.aTopN, 0, 50, { integer: true });
+    const priorityMinutes = v.num('assignment.priorityMinutes', draft.aPriorityMinutes, 0, 1440, { integer: true });
+    const fallbackHours = v.num('assignment.fallbackHours', draft.aFallback, 0, 168, { integer: true });
     if (Object.keys(v.errors).length > 0) return { errors: v.errors, value: null };
     const value: PoliciesWithAssignment = {
       cancellation: {
@@ -1495,15 +1510,18 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
         alternativesCount: alternativesCount as number,
         retryMinutes: retryMinutes as number,
         escalateHours: escalateHours as number,
+        priorityTopN: priorityTopN as number,
+        priorityMinutes: priorityMinutes as number,
+        fallbackHours: fallbackHours as number,
       },
     };
     return { errors: v.errors, value };
   }, [draft, t, f, td]);
 
-  const dirty = !build.value || JSON.stringify(build.value) !== JSON.stringify({ ...saved, paymentMethods: saved.paymentMethods ?? DEFAULT_POLICIES.paymentMethods, assignment: savedAssignment });
+  const dirty = !build.value || JSON.stringify(build.value) !== JSON.stringify({ ...saved, paymentMethods: saved.paymentMethods ?? DEFAULT_POLICIES.paymentMethods, assignment: { ...DEFAULT_ASSIGNMENT, ...savedAssignment } });
   const toggleMethod = (key: PaymentMethodKey) =>
     setDraft((d) => ({ ...d, methods: d.methods.includes(key) ? d.methods.filter((m) => m !== key) : [...d.methods, key] }));
-  const set = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'minTier' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'minTier' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setDraft((d) => ({ ...d, [key]: e.target.value }));
 
   const submit = async () => {
@@ -1524,7 +1542,7 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     }
   };
 
-  const numField = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate', label: string, hint?: string, path?: string) => (
+  const numField = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback', label: string, hint?: string, path?: string) => (
     <Field label={label} hint={hint} error={errors[path ?? key]}>
       {(p) => <Input {...p} inputMode="decimal" value={draft[key]} onChange={set(key)} disabled={saving} />}
     </Field>
@@ -1635,6 +1653,13 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
           {numField('aRetry', td.retry, undefined, 'assignment.retryMinutes')}
           {numField('aEscalate', td.escalate, undefined, 'assignment.escalateHours')}
         </div>
+        {draft.aMode === 'board' && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {numField('aTopN', td.priorityTopN, undefined, 'assignment.priorityTopN')}
+            {numField('aPriorityMinutes', td.priorityMinutes, undefined, 'assignment.priorityMinutes')}
+            {numField('aFallback', td.fallbackHours, undefined, 'assignment.fallbackHours')}
+          </div>
+        )}
       </fieldset>
     </SectionForm>
   );

@@ -3,6 +3,7 @@
 // cleaner (workerStatus stays "approved", reliability.pausedAt is set) until an
 // admin lifts the pause. Paused cleaners see no open jobs and get no offers.
 import nodemailer from "nodemailer";
+import { createSmtpTransport, resolveSender } from "../config/mail-senders.js";
 
 import User from "../models/user.model.js";
 import { RELIABILITY } from "../config/pricing.js";
@@ -51,14 +52,7 @@ export const reliabilityView = (user) => {
 // ---------------------------------------------------------------------------
 const transporter = () => {
   if (process.env.NODE_ENV === "test" && process.env.EMAIL_TRANSPORT === "json") return nodemailer.createTransport({ jsonTransport: true });
-  const missing = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS"].filter((k) => !process.env[k]);
-  if (missing.length) throw new Error(`Missing email configuration: ${missing.join(", ")}`);
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    secure: process.env.SMTP_SECURE === "true",
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-  });
+  return createSmtpTransport(resolveSender());
 };
 
 const STRIKE_TEXT = {
@@ -107,7 +101,7 @@ export const sendStrikeEmail = async ({ worker, kind, count, active, paused }) =
     t.regards,
   ];
   return transporter().sendMail({
-    from: process.env.SMTP_FROM,
+    from: resolveSender().from,
     to: worker.email,
     subject: `[Fiduxa] ${t.subject(paused)}`,
     text: lines.join("\n"),

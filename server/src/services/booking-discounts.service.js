@@ -35,7 +35,7 @@ export const reserveBookingDiscounts = async ({ quote, user, bookingId, contact,
     }
     for (const g of quote.giftCards) {
       if (!g.ok || g.appliedCents <= 0) continue;
-      await reserveGiftCardAmount({ cardId: g.id, bookingId, amountCents: g.appliedCents, actor: user._id });
+      await reserveGiftCardAmount({ cardId: g.id, bookingId, amountCents: g.appliedCents, actor: user._id, ownerId: user._id });
       reserved.push(g);
     }
     return reserved;
@@ -103,7 +103,7 @@ export const reacquireBookingDiscounts = async (booking) => {
     for (const entry of cards) {
       if (entry.state !== "released") continue;
       const attempt = (entry.attempt ?? 0) + 1;
-      await reserveGiftCardAmount({ cardId: entry.giftCard, bookingId: booking._id, amountCents: entry.amountCents, attempt });
+      await reserveGiftCardAmount({ cardId: entry.giftCard, bookingId: booking._id, amountCents: entry.amountCents, ownerId: booking.customer, attempt });
       taken.push({ entry, attempt });
     }
   } catch {

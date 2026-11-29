@@ -1,8 +1,8 @@
 // Background job registry. Both the API process (RUN_JOBS_IN_API !== "false")
 // and the worker (worker.js) run these through the scheduler; a MongoDB lock
 // per job guarantees that only one process executes a given job at a time.
-import { expireStaleHolds } from "../services/availability.service.js";
-import { alertUnassignedJobs } from "../services/job-dispatch.service.js";
+import { ensureDefaultWindows, expireStaleHolds } from "../services/availability.service.js";
+import { advanceOpenJobs, alertUnassignedJobs } from "../services/job-dispatch.service.js";
 import { loadSettings } from "../services/settings.service.js";
 import { expireGiftCards } from "../services/gift-card.service.js";
 import { deliverDueGiftCards } from "../services/gift-card-purchase.service.js";
@@ -52,6 +52,8 @@ export const JOBS = [
           return true;
         },
         unassignedAlerts: alertUnassignedJobs,
+        // Board mode: top-cleaner window over → everyone; fallback assignment
+        openJobs: () => advanceOpenJobs(),
         // Cleaner extra-time requests nobody answered within 2 h
         extraTimeExpired: () => expireStaleExtraTimeRequests(),
         // Object-storage deletes that failed earlier (R2 down …)
@@ -71,7 +73,13 @@ export const JOBS = [
     name: "dailyMaintenance",
     everyMs: 24 * 60 * MINUTE,
     runOnStart: true,
-    run: () => runAll({ tiersReconciled: reconcileCommissionTiers, applicationsPurged: purgeOldApplications }),
+    run: () =>
+      runAll({
+        tiersReconciled: reconcileCommissionTiers,
+        applicationsPurged: purgeOldApplications,
+        // Booking calendar: default window for every bookable day (today … +4 months)
+        defaultWindows: ensureDefaultWindows,
+      }),
   },
   {
     // Deliver queued / retry-due transactional e-mails

@@ -16,6 +16,10 @@ const giftCardSchema = new mongoose.Schema(
     currency: { type: String, default: "EUR" },
 
     purchaser: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    // Owner = the first customer account that redeemed it. From then on only
+    // that account can use the (remaining) balance.
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    claimedAt: { type: Date, default: null },
     senderName: { type: String, trim: true, maxlength: 100, default: "" },
     senderEmail: { type: String, trim: true, lowercase: true, default: "" },
     recipientName: { type: String, trim: true, maxlength: 100, default: "" },

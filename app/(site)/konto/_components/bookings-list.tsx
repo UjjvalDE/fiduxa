@@ -18,7 +18,7 @@ import { HoldCountdown } from '../../zahlung/_components/countdown';
 import { slotRange } from '../../_shared/slot-range';
 import messages from '../_messages';
 import feedbackMessages from './feedback-messages';
-import { bookingAmount, firstName, isAwaitingConfirmation, isHoldExpired, needsPayment, nextActionKey, paymentHref } from './booking-helpers';
+import { bookingAmount, firstName, isAwaitingConfirmation, isHoldExpired, isWaitingForCleaner, needsPayment, nextActionKey, paymentHref } from './booking-helpers';
 
 type Scope = 'upcoming' | 'past';
 
@@ -91,6 +91,9 @@ function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unr
           ) : (
             <StatusBadge kind="booking" status={booking.status} />
           )}
+          {isWaitingForCleaner(booking) && (
+            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.cleaner.waitingBadge}</span>
+          )}
           {showPaymentBadge && booking.payment && <StatusBadge kind="payment" status={booking.payment.status} />}
           {unread > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-pine px-2 py-0.5 text-xs font-bold text-white">
@@ -129,7 +132,7 @@ function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unr
             <TimerOff className="h-4 w-4" aria-hidden="true" /> {t.list.expiredRebook}
           </Link>
         ) : (
-          <p className="mb-0 mt-2 text-sm text-muted-grey">{awaiting ? t.awaiting.text : t.nextAction[nextActionKey(booking.status)]}</p>
+          <p className="mb-0 mt-2 text-sm text-muted-grey">{awaiting ? t.awaiting.text : isWaitingForCleaner(booking) ? t.nextAction.waitingForCleaner : t.nextAction[nextActionKey(booking.status)]}</p>
         )}
       </div>
       <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-center">

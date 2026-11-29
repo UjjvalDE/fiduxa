@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createBookingRequest,
   getAvailableDaysHandler,
+  getCleanerCode,
   getAvailableSlots,
   getEstimate,
   getQuote,
@@ -21,6 +22,7 @@ bookingFlowRouter.post("/quote", optionalAuth, getQuote);
 // Public availability lookup
 bookingFlowRouter.get("/availability", getAvailableSlots);
 bookingFlowRouter.get("/availability/days", getAvailableDaysHandler);
+bookingFlowRouter.get("/cleaner-code/:code", getCleanerCode);
 
 // Customer-only booking endpoints
 bookingFlowRouter.post("/", protect, requireCompleteProfile, createBookingRequest);

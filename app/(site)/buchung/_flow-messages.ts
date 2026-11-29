@@ -78,6 +78,7 @@ const de = {
     cash: (amount: string) => `Bitte halte ${amount} in bar bereit – du bezahlst nach der Reinigung bei deiner Reinigungskraft.`,
     nextCash: [
       ['Bestätigung per E-Mail', 'Alle Details zu deinem Termin findest du auch in deinem Kundenkonto.'],
+      ['Eine Reinigungskraft bestätigt', 'Wir warten auf die Zusage einer Reinigungskraft – du bekommst eine E-Mail, sobald sie den Auftrag annimmt.'],
       ['Wir kommen vorbei', 'Deine Reinigungskraft ist pünktlich zur gewählten Startzeit bei dir.'],
       ['Bar bezahlen', 'Nach der Reinigung bezahlst du den Festpreis bar – bitte halte den Betrag passend bereit.'],
     ] as [string, string][],
@@ -161,6 +162,7 @@ const en: FlowMessages = {
     cash: (amount) => `Please have ${amount} ready in cash – you pay your cleaner after the cleaning.`,
     nextCash: [
       ['Confirmation by email', 'You can also find all details of your appointment in your account.'],
+      ['A cleaner confirms', 'Waiting for a cleaner to confirm – you’ll get an email as soon as a cleaner accepts.'],
       ['We come by', 'Your cleaner will arrive on time at your chosen start time.'],
       ['Pay in cash', 'After the cleaning you pay the fixed price in cash – please have the exact amount ready.'],
     ],
@@ -242,6 +244,7 @@ const pl: FlowMessages = {
     cash: (amount) => `Przygotuj proszę ${amount} w gotówce – płacisz osobie sprzątającej po sprzątaniu.`,
     nextCash: [
       ['Potwierdzenie e-mailem', 'Wszystkie szczegóły terminu znajdziesz też na swoim koncie.'],
+      ['Osoba sprzątająca potwierdza', 'Czekamy na potwierdzenie przez osobę sprzątającą – dostaniesz e-mail, gdy tylko ktoś przyjmie zlecenie.'],
       ['Przyjeżdżamy', 'Osoba sprzątająca będzie u Ciebie punktualnie o wybranej godzinie.'],
       ['Płatność gotówką', 'Po sprzątaniu płacisz stałą cenę gotówką – przygotuj proszę odliczoną kwotę.'],
     ],

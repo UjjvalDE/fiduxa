@@ -14,7 +14,8 @@ export const HOUSEHOLD_SERVICES: HouseholdServiceId[] = ['home-cleaning', 'deep-
 export const AREA_MIN = 15;
 export const AREA_MAX = 1000;
 export const AREA_DEFAULT = 60;
-export const MAX_DAYS_AHEAD = 90;
+// ≈ 4 months; same-day bookings are possible (the server only offers start times ≥ 3 h ahead)
+export const MAX_DAYS_AHEAD = 122;
 
 /** Step keys – labels come from the message module (steps.<key>) */
 export const STEPS = ['postcode', 'details', 'checkout'] as const;
@@ -233,9 +234,9 @@ const addDays = (date: Date, days: number) => {
   return copy;
 };
 
-/** Bookable date range as YYYY-MM-DD strings (tomorrow … +90 days) */
+/** Bookable date range as YYYY-MM-DD strings (today … +122 days ≈ 4 months) */
 export function bookableRange(now = new Date()) {
-  return { min: toDateValue(addDays(now, 1)), max: toDateValue(addDays(now, MAX_DAYS_AHEAD)) };
+  return { min: toDateValue(now), max: toDateValue(addDays(now, MAX_DAYS_AHEAD)) };
 }
 
 /** Local Date → "YYYY-MM-DD" */

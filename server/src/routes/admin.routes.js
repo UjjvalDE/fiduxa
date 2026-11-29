@@ -73,7 +73,7 @@ import {
   setWorkerPayRate,
 } from "../controllers/admin-payout.controller.js";
 
-import { getSettings, recordBookingCash, updateSettings } from "../controllers/admin-settings.controller.js";
+import { getHomeReviewsMode, getSettings, recordBookingCash, setHomeReviewsMode, updateSettings } from "../controllers/admin-settings.controller.js";
 import { createAdmin, listAdmins, resendAdminInvite, setAdminActive } from "../controllers/admin-team.controller.js";
 
 import {
@@ -160,6 +160,8 @@ adminRouter.patch("/bookings/:id/cash", recordBookingCash);
 // Platform settings (prices, extras, booking rules, payment options, cleaner pay)
 adminRouter.get("/settings", getSettings);
 adminRouter.put("/settings", updateSettings);
+adminRouter.get("/home-reviews", getHomeReviewsMode);
+adminRouter.put("/home-reviews", setHomeReviewsMode);
 
 // Promotions (welcome offer, campaigns, coupons)
 adminRouter.get("/promotions", listPromotions);

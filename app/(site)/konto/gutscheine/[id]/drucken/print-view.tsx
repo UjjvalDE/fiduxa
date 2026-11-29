@@ -100,7 +100,7 @@ export function GiftCardPrintView({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* The printed sheet: card, redeem hint and fiduxa.de on clean white */}
+      {/* The printed sheet: card, redeem hint and fiduxa-cleaning.com on clean white */}
       <div
         id={SHEET_ID}
         className="mx-auto w-full max-w-[210mm] rounded-2xl border border-border bg-white p-6 sm:p-12"

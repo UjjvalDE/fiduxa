@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Award, CalendarDays, ClipboardList, Clock, FileCheck, Home, UserRound, Wallet } from 'lucide-react';
+import { Award, BadgePercent, CalendarDays, ClipboardList, Clock, FileCheck, Home, UserRound, Wallet } from 'lucide-react';
 
 import { useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/i18n/client';
@@ -29,6 +29,7 @@ function useNavItems(): Item[] | null {
     items.push({ href: '/worker/kalender', label: t.calendar, icon: CalendarDays });
     items.push({ href: '/worker/verdienst', label: t.earnings, icon: Wallet });
     items.push({ href: '/worker/leistung', label: t.performance, icon: Award });
+    items.push({ href: '/worker/rabattcodes', label: t.discountCodes, short: t.discountCodesShort, icon: BadgePercent });
   }
   if (canEditProfile(data)) {
     items.push({ href: '/worker/profil', label: t.profile, icon: UserRound });

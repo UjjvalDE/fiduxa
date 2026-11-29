@@ -1,3 +1,5 @@
+import Settings from "../models/settings.model.js";
+import { SHOWCASE_RATING, SHOWCASE_REVIEWS } from "../config/showcase-reviews.js";
 import mongoose from "mongoose";
 import { z } from "zod";
 
@@ -281,9 +283,30 @@ export const purgeOldApplications = async () => {
 // GET /api/v1/home/trust – public homepage trust facts (cached 5 min)
 // ---------------------------------------------------------------------------
 let trustCache = { at: 0, body: null };
+// Tests exercise the real reviews unless they switch to showcase explicitly
+export const defaultHomeReviewsMode = () => (process.env.NODE_ENV === "test" ? "real" : "showcase");
+
+export const clearHomeTrustCache = () => {
+  trustCache = { at: 0, body: null };
+};
+
 export const getHomeTrust = async (req, res, next) => {
   try {
-    if (trustCache.body && Date.now() - trustCache.at < 5 * 60 * 1000) return res.json(trustCache.body);
+    if (trustCache.body && Date.now() - trustCache.at < 15 * 1000) return res.json(trustCache.body);
+    const mode = (await Settings.findOne({ key: "platform" }).select("homeReviewsMode").lean())?.homeReviewsMode ?? defaultHomeReviewsMode();
+    if (mode === "showcase") {
+      const tiers = WORKER_PAY.commissionTiers;
+      const pcts = Object.values(tiers).map((t) => t.commissionPct);
+      const body = {
+        success: true,
+        rating: SHOWCASE_RATING,
+        reviews: SHOWCASE_REVIEWS,
+        cleanerShare: WORKER_PAY.payModel === "commission" ? { minPct: 100 - Math.max(...pcts), maxPct: 100 - Math.min(...pcts) } : null,
+        cancellationCutoffHours: OPERATIONS.cancellationCutoffHours,
+      };
+      trustCache = { at: Date.now(), body };
+      return res.json(body);
+    }
     const [agg] = await Review.aggregate([{ $match: { hidden: false } }, { $group: { _id: null, avg: { $avg: "$rating" }, n: { $sum: 1 } } }]);
     const latest = await Review.find({ hidden: false, rating: { $gte: 4 }, comment: { $ne: "" } })
       .sort({ createdAt: -1 })

@@ -52,10 +52,21 @@ export const workerPayContext = async (worker) => {
   return { basis: "commission", commissionPct: effectiveCommissionPct(worker, tier) };
 };
 
-export const previewPayCents = (ctx, { grossCents = 0, minutes = 120 }) =>
-  ctx.basis === "commission"
-    ? Math.max(0, grossCents - Math.round((grossCents * ctx.commissionPct) / 100))
-    : Math.round((minutes / 60) * ctx.rateCents);
+/**
+ * Discount the CLEANER pays (cleaner discount code). The platform commission
+ * is then taken from the price before that discount, and the discount comes
+ * out of the cleaner's share only. 0 for every other promotion.
+ */
+export const cleanerFundedDiscountCents = (booking) =>
+  booking?.pricing?.promotion?.funding === "cleaner" ? Math.max(0, booking.pricing.promotionDiscountCents ?? 0) : 0;
+
+export const previewPayCents = (ctx, { grossCents = 0, minutes = 120, cleanerDiscountCents = 0 }) => {
+  if (ctx.basis === "commission") {
+    const base = grossCents + cleanerDiscountCents;
+    return Math.max(0, base - Math.round((base * ctx.commissionPct) / 100) - cleanerDiscountCents);
+  }
+  return Math.max(0, Math.round((minutes / 60) * ctx.rateCents) - cleanerDiscountCents);
+};
 
 export const recordWorkerEarning = async (booking) => {
   // Idempotent: once a payout record exists (status set), it is immutable –
@@ -69,6 +80,9 @@ export const recordWorkerEarning = async (booking) => {
   // recurring discounts, incl. VAT, before gift-card redemption (gift cards
   // are a payment method, not a discount).
   const grossCents = booking.pricing?.totalCents ?? booking.estimate?.totalCents ?? 0;
+  // Cleaner discount code: commission on the undiscounted price, discount from the cleaner's share
+  const cleanerDiscountCents = cleanerFundedDiscountCents(booking);
+  const commissionBaseCents = grossCents + cleanerDiscountCents;
 
   let amountCents;
   let commissionFields;
@@ -76,12 +90,13 @@ export const recordWorkerEarning = async (booking) => {
     // Rating-based commission: the % snapshot taken now stays on the booking.
     const tier = tierForCounters(await commissionCounters(worker._id));
     const pct = effectiveCommissionPct(worker, tier);
-    amountCents = Math.max(0, grossCents - Math.round((grossCents * pct) / 100));
+    amountCents = Math.max(0, commissionBaseCents - Math.round((commissionBaseCents * pct) / 100) - cleanerDiscountCents);
     commissionFields = { basis: "commission", commissionPct: pct, tierKey: tier.key };
   } else {
-    amountCents = Math.round((minutes / 60) * rateCents);
+    amountCents = Math.max(0, Math.round((minutes / 60) * rateCents) - cleanerDiscountCents);
     commissionFields = { basis: "hourly" };
   }
+  if (cleanerDiscountCents) commissionFields.cleanerDiscountCents = cleanerDiscountCents;
 
   booking.workerPayout = {
     amountCents,

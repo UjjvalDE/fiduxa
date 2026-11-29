@@ -52,6 +52,7 @@ const DE: Dict = {
   'This time slot is no longer available. Please choose another slot.':
     'Dieser Termin ist leider nicht mehr frei. Bitte wähle einen anderen.',
   'Bookings are possible from tomorrow onwards.': 'Buchungen sind ab morgen möglich.',
+  'This date is in the past.': 'Dieses Datum liegt in der Vergangenheit.',
   'Please provide a valid date (YYYY-MM-DD).': 'Bitte wähle ein gültiges Datum.',
   'One or more selected extras are not available.': 'Eine Zusatzleistung ist nicht verfügbar.',
   'Duration must be in 30-minute steps.': 'Die Dauer muss in 30-Minuten-Schritten gewählt werden.',

@@ -5,6 +5,8 @@ import Promotion from "../models/promotion.model.js";
 import PromotionRedemption from "../models/promotion-redemption.model.js";
 import Booking from "../models/booking.model.js";
 import Settings from "../models/settings.model.js";
+import User from "../models/user.model.js";
+import { ACTIVE_WORKER_FILTER } from "./matching.service.js";
 import { fingerprintOf } from "../utils/identity.js";
 import PersonalCode from "../models/personal-code.model.js";
 import {
@@ -83,6 +85,8 @@ export const checkPromotion = async (promo, { user, serviceId, orderCents, conta
 
   const needsUser = promo.kind === "welcome" || promo.firstBookingOnly || promo.requiresVerifiedEmail || promo.perCustomerLimit;
   if (needsUser && !user) return fail("login_required");
+  // Cleaners cannot use their own code
+  if (promo.kind === "cleaner" && user && String(promo.worker) === String(user._id)) return fail("own_code");
   if (user) {
     if ((promo.requiresVerifiedEmail || promo.kind === "welcome") && !user.emailVerified) return fail("verify_email");
     if ((promo.kind === "welcome" || promo.firstBookingOnly) && (await hasPriorBooking(user._id, excludeBookingId))) {
@@ -114,7 +118,26 @@ const promoSummary = (promo, discountCents) => ({
   discountValue: promo.discountValue,
   discountCents,
   title: promo.display?.title,
+  ...(promo.kind === "cleaner" && { worker: promo.worker }),
 });
+
+/** Live cleaner code → { worker, cleaner, discountType, discountValue } or null (public availability / preview) */
+export const resolveCleanerCode = async (code) => {
+  const normalized = normalizeCode(code);
+  if (!normalized) return null;
+  const promo = await Promotion.findOne({ code: normalized, kind: "cleaner" }).lean();
+  if (!promo || !isLive(promo)) return null;
+  if (promo.usageLimit != null && promo.usedCount >= promo.usageLimit) return null;
+  const cleaner = await cleanerOf(promo);
+  return cleaner ? { worker: cleaner.id, cleaner, discountType: promo.discountType, discountValue: promo.discountValue, code: promo.code } : null;
+};
+
+/** Cleaner of a cleaner code, if they can still take bookings (first name only for customers) */
+const cleanerOf = async (promo) => {
+  if (promo.kind !== "cleaner" || !promo.worker) return null;
+  const worker = await User.findOne({ _id: promo.worker, ...ACTIVE_WORKER_FILTER }).select("name").lean();
+  return worker ? { id: String(worker._id), name: String(worker.name || "").trim().split(/\s+/)[0] } : null;
+};
 
 /**
  * Check a personal code (e.g. the welcome code FX-XXXX-XXXX).
@@ -183,7 +206,13 @@ export const findBestPromotion = async ({ user, serviceId, orderCents, code, con
     } else {
       const promo = await Promotion.findOne({ code: normalized }).lean();
       if (!promo) codeResult = { code: normalized, ok: false, reason: "not_found", discountCents: 0 };
-      else {
+      else if (promo.kind === "cleaner") {
+        // Cleaner code: books THAT cleaner – it always wins over automatic offers
+        const cleaner = await cleanerOf(promo);
+        const result = cleaner ? await checkPromotion(promo, ctx) : { ok: false, reason: "inactive", discountCents: 0 };
+        codeResult = { code: normalized, ...result, name: promo.name, ...(cleaner && { cleaner }) };
+        if (result.ok) candidates.push({ promo, discountCents: result.discountCents, viaCode: true, cleaner: true });
+      } else {
         const result = await checkPromotion(promo, ctx);
         codeResult = { code: normalized, ...result, name: promo.name };
         if (result.ok) candidates.push({ promo, discountCents: result.discountCents, viaCode: true });
@@ -191,7 +220,9 @@ export const findBestPromotion = async ({ user, serviceId, orderCents, code, con
     }
   }
 
-  candidates.sort((a, b) => b.discountCents - a.discountCents || (b.viaCode ? 1 : 0) - (a.viaCode ? 1 : 0));
+  candidates.sort(
+    (a, b) => (b.cleaner ? 1 : 0) - (a.cleaner ? 1 : 0) || b.discountCents - a.discountCents || (b.viaCode ? 1 : 0) - (a.viaCode ? 1 : 0)
+  );
   const best = candidates[0] ?? null;
   if (codeResult?.ok && best && !best.viaCode) codeResult.superseded = true; // a better automatic offer applies
 

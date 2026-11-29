@@ -16,6 +16,7 @@ import { EXTRAS, EXTRA_IDS, SERVICES, SERVICE_IDS } from "../data/catalogue.js";
 import { displayPayoutStatus, earningsSummary, previewPayCents, workerPayContext, workerRateCents } from "../services/payout.service.js";
 import { requiredDocumentsVerified } from "./worker-document.controller.js"; // [E]
 import { isPaused } from "../services/reliability.service.js";
+import { eligibilityProblem } from "../services/work-eligibility.service.js";
 import { keys, removeStoredKeys, storeBytes } from "../services/file-store.service.js";
 
 const LOCKED_STATUSES = ["invited", "rejected", "suspended"];
@@ -292,7 +293,25 @@ const workloadSchema = z.object({
 });
 
 // GET /api/v1/worker/availability
-export const getAvailability = async (req, res) => res.json({ success: true, settings: availabilityView(req.user), matching: matchingView(req.user) });
+/**
+ * Can customers book this cleaner right now? Lists every blocker in plain
+ * codes so the cleaner sees WHY no times show up on the booking page:
+ * not_approved, email, paused, no_hours, no_postcode, documents.
+ */
+export const bookabilityOf = (worker) => {
+  const problems = [];
+  if (worker.workerStatus !== "approved" || worker.isActive === false) problems.push("not_approved");
+  if (!worker.emailVerified) problems.push("email");
+  if (isPaused(worker)) problems.push("paused");
+  // Board mode: no weekly hours = flexible (any time); auto mode needs hours (matching.service)
+  if (!hasWeeklyPattern(worker) && assignmentMode() === "auto") problems.push("no_hours");
+  if (!homePostcodeOf(worker)) problems.push("no_postcode");
+  if (eligibilityProblem(worker, todayInBerlin())) problems.push("documents");
+  return { ok: problems.length === 0, problems };
+};
+
+export const getAvailability = async (req, res) =>
+  res.json({ success: true, settings: availabilityView(req.user), matching: matchingView(req.user), bookable: bookabilityOf(req.user) });
 
 // PUT /api/v1/worker/availability
 //   { weekly?: [{ weekday, start, end, weeks? }], overrides?: [{ date, kind, start?, end?, note? }], workload? }
@@ -318,7 +337,7 @@ export const setAvailability = async (req, res, next) => {
     if (data.workload) worker.workload = data.workload;
     await worker.save();
     bumpAvailability();
-    return res.json({ success: true, message: "Availability saved.", availability: worker.availability, settings: availabilityView(worker) });
+    return res.json({ success: true, message: "Availability saved.", availability: worker.availability, settings: availabilityView(worker), bookable: bookabilityOf(worker) });
   } catch (error) {
     next(error);
   }
@@ -344,7 +363,7 @@ export const setMatchingProfile = async (req, res, next) => {
     worker.set("workerProfile.excludedExtras", [...new Set(data.excludedExtras)]);
     await worker.save();
     bumpAvailability();
-    return res.json({ success: true, message: "Saved.", matching: matchingView(worker) });
+    return res.json({ success: true, message: "Saved.", matching: matchingView(worker), bookable: bookabilityOf(worker) });
   } catch (error) {
     next(error);
   }

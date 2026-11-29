@@ -18,7 +18,7 @@ import { ActiveToggle, PromotionStateBadge, RulesInfo, usePeriodLabel } from './
 import { TEMPLATES } from './_templates';
 
 const KEYS = ['kind', 'state', 'search'] as const;
-const KINDS: PromotionKind[] = ['campaign', 'coupon', 'welcome'];
+const KINDS: PromotionKind[] = ['campaign', 'coupon', 'welcome', 'cleaner'];
 const STATES: AdminPromotion['state'][] = ['live', 'scheduled', 'ended', 'inactive'];
 
 function PromotionsList() {
@@ -165,7 +165,10 @@ function PromotionRow({ promo: p, onChanged }: { promo: AdminPromotion; onChange
         <Link href={`/admin/aktionen/${p._id}`} className="font-semibold text-pine hover:underline">
           {p.name}
         </Link>
-        <div className="text-xs text-muted-grey">{t.kinds[p.kind]}</div>
+        <div className="text-xs text-muted-grey">
+          {t.kinds[p.kind]}
+          {p.kind === 'cleaner' && p.worker?.name ? ` · ${t.detail.cleanerBy(p.worker.name)}` : ''}
+        </div>
       </td>
       <td className="px-4 py-3">
         {p.code ? <span className="font-mono text-xs font-semibold">{p.code}</span> : <span className="text-xs text-muted-grey">{t.automatic}</span>}

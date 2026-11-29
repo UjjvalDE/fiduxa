@@ -77,7 +77,7 @@ const de = {
     senderFallback: 'Dein Name',
     messageFallback: 'Deine persönliche Nachricht erscheint hier.',
     code: 'FIDX-XXXX-XXXX-XXXX',
-    redeem: 'Einlösbar auf fiduxa.de',
+    redeem: 'Einlösbar auf fiduxa-cleaning.com',
   },
   balance: {
     title: 'Guthaben prüfen',
@@ -102,7 +102,7 @@ const de = {
       ],
       [
         'Kann ich einen Gutschein teilweise einlösen?',
-        'Ja. Ist der Gutscheinwert höher als deine Buchung, bleibt das Restguthaben auf dem Gutschein und du kannst es bei der nächsten Buchung nutzen. Reicht er nicht, zahlst du den Rest einfach online mit PayPal.',
+        'Ja. Ist der Gutscheinwert höher als deine Buchung, bleibt das Restguthaben auf dem Gutschein und du kannst es bei der nächsten Buchung nutzen. Der Gutschein wird dabei mit dem Kundenkonto verknüpft, das ihn zuerst einlöst – das Restguthaben kann nur mit diesem Konto genutzt werden. Reicht er nicht, zahlst du den Rest einfach online mit PayPal.',
       ],
       [
         'Wann bekommt die beschenkte Person den Gutschein?',
@@ -174,8 +174,8 @@ const de = {
     loading: 'Gutschein wird geladen…',
     notFound: 'Dieser Gutschein wurde nicht gefunden.',
     unpaid: 'Dieser Gutschein ist noch nicht bezahlt – der Code zum Drucken erscheint hier nach der Zahlung.',
-    howTo: 'So wird der Gutschein eingelöst: Reinigung auf fiduxa.de buchen und den Code an der Kasse unter „Gutschein einlösen“ eingeben.',
-    site: 'fiduxa.de',
+    howTo: 'So wird der Gutschein eingelöst: Reinigung auf fiduxa-cleaning.com buchen und den Code an der Kasse unter „Gutschein einlösen“ eingeben.',
+    site: 'fiduxa-cleaning.com',
   },
 };
 
@@ -255,7 +255,7 @@ const en: GiftMessages = {
     senderFallback: 'Your name',
     messageFallback: 'Your personal message appears here.',
     code: 'FIDX-XXXX-XXXX-XXXX',
-    redeem: 'Redeem at fiduxa.de',
+    redeem: 'Redeem at fiduxa-cleaning.com',
   },
   balance: {
     title: 'Check balance',
@@ -280,7 +280,7 @@ const en: GiftMessages = {
       ],
       [
         'Can I use a gift card in parts?',
-        'Yes. If the card is worth more than your booking, the remaining balance stays on the card for your next booking. If it does not cover everything, simply pay the rest online with PayPal.',
+        'Yes. If the card is worth more than your booking, the remaining balance stays on the card for your next booking. The card is linked to the customer account that first uses it – the remaining balance can only be used with that account. If it does not cover everything, simply pay the rest online with PayPal.',
       ],
       [
         'When does the recipient get the gift card?',
@@ -352,8 +352,8 @@ const en: GiftMessages = {
     loading: 'Loading gift card…',
     notFound: 'This gift card was not found.',
     unpaid: 'This gift card has not been paid yet – the printable code appears here after payment.',
-    howTo: 'How to redeem: book a cleaning at fiduxa.de and enter the code at checkout under "Redeem a gift card".',
-    site: 'fiduxa.de',
+    howTo: 'How to redeem: book a cleaning at fiduxa-cleaning.com and enter the code at checkout under "Redeem a gift card".',
+    site: 'fiduxa-cleaning.com',
   },
 };
 
@@ -431,7 +431,7 @@ const pl: GiftMessages = {
     senderFallback: 'Twoje imię',
     messageFallback: 'Tutaj pojawi się Twoja osobista wiadomość.',
     code: 'FIDX-XXXX-XXXX-XXXX',
-    redeem: 'Do realizacji na fiduxa.de',
+    redeem: 'Do realizacji na fiduxa-cleaning.com',
   },
   balance: {
     title: 'Sprawdź saldo',
@@ -456,7 +456,7 @@ const pl: GiftMessages = {
       ],
       [
         'Czy mogę wykorzystać kartę częściowo?',
-        'Tak. Jeśli wartość karty jest wyższa niż rezerwacja, pozostałe saldo zostaje na karcie na kolejną rezerwację. Jeśli nie wystarczy, resztę zapłacisz online przez PayPal.',
+        'Tak. Jeśli wartość karty jest wyższa niż rezerwacja, pozostałe saldo zostaje na karcie na kolejną rezerwację. Karta zostaje powiązana z kontem klienta, które użyje jej jako pierwsze – pozostałe saldo można wykorzystać tylko na tym koncie. Jeśli nie wystarczy, resztę zapłacisz online przez PayPal.',
       ],
       [
         'Kiedy obdarowana osoba otrzyma kartę?',
@@ -528,8 +528,8 @@ const pl: GiftMessages = {
     loading: 'Ładowanie karty podarunkowej…',
     notFound: 'Nie znaleziono tej karty podarunkowej.',
     unpaid: 'Ta karta nie jest jeszcze opłacona – kod do druku pojawi się tu po płatności.',
-    howTo: 'Jak zrealizować: zarezerwuj sprzątanie na fiduxa.de i wpisz kod przy kasie w polu „Zrealizuj kartę podarunkową”.',
-    site: 'fiduxa.de',
+    howTo: 'Jak zrealizować: zarezerwuj sprzątanie na fiduxa-cleaning.com i wpisz kod przy kasie w polu „Zrealizuj kartę podarunkową”.',
+    site: 'fiduxa-cleaning.com',
   },
 };
 

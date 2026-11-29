@@ -2,7 +2,8 @@
 // who are free at that time. The first cleaner to accept gets the job.
 import Booking from "../models/booking.model.js";
 import User from "../models/user.model.js";
-import { OPERATIONS } from "../config/pricing.js";
+import { OPERATIONS, POLICIES } from "../config/pricing.js";
+import { rankCandidates } from "./matching.service.js";
 import { DAY_MS, formatGermanDate, slotLabel, slotStartInstant, todayInBerlin } from "../utils/helpers.js";
 import {
   sendAdminNotificationEmail,
@@ -121,9 +122,23 @@ export const isOpenJob = (booking) =>
  */
 export const priorityBlocks = (booking, workerId, now = Date.now()) => {
   const offer = booking.jobOffer;
-  if (!offer?.priorityWorker || !offer.priorityUntil) return false;
-  if (new Date(offer.priorityUntil).getTime() <= now) return false;
-  return String(offer.priorityWorker) !== String(workerId);
+  // Cleaner discount code: only the requested cleaner, always
+  if (booking.requestedWorker) return String(booking.requestedWorker) !== String(workerId);
+  if (!offer?.priorityUntil || new Date(offer.priorityUntil).getTime() <= now) return false;
+  if (offer.priorityWorker) return String(offer.priorityWorker) !== String(workerId);
+  // Top-N window: only the best-matching cleaners see the job
+  if (offer.priorityWorkers?.length) return !offer.priorityWorkers.some((id) => String(id) === String(workerId));
+  return false;
+};
+
+/** Is this cleaner in the job's exclusive window right now? (badge "only for you / top cleaners") */
+export const priorityFor = (booking, workerId, now = Date.now()) => {
+  const offer = booking.jobOffer;
+  if (!offer?.priorityUntil || new Date(offer.priorityUntil).getTime() <= now) return null;
+  const mine =
+    String(offer.priorityWorker ?? "") === String(workerId) ||
+    (offer.priorityWorkers ?? []).some((id) => String(id) === String(workerId));
+  return mine ? { until: offer.priorityUntil, exclusive: Boolean(offer.priorityWorker) } : null;
 };
 
 /** Approved, active cleaners who haven't declined and are free at that time */
@@ -133,13 +148,17 @@ export const findEligibleWorkers = async (booking) => {
     ...(booking.jobOffer?.releasedBy ?? []),
   ].map(String);
 
-  const exclusive = booking.jobOffer?.priorityWorker && new Date(booking.jobOffer.priorityUntil ?? 0).getTime() > Date.now();
+  const windowOpen = new Date(booking.jobOffer?.priorityUntil ?? 0).getTime() > Date.now();
+  const exclusive = windowOpen && booking.jobOffer?.priorityWorker;
+  const topN = windowOpen && !exclusive && booking.jobOffer?.priorityWorkers?.length ? booking.jobOffer.priorityWorkers : null;
   const workers = await User.find({
     role: "worker",
     workerStatus: "approved",
     isActive: true,
     emailVerified: true,
     ...(exclusive && { _id: booking.jobOffer.priorityWorker }),
+    ...(topN && { _id: { $in: topN } }),
+    ...(booking.requestedWorker && { _id: booking.requestedWorker }),
   }).select("name email role preferredLanguage workerProfile.petsOk availability holidays reliability.pausedAt reliability.pausedUntil documents workEligibility");
 
   const busy = await loadBusyRanges(workers.map((w) => w._id), [booking.preferredDate]);
@@ -153,9 +172,41 @@ export const findEligibleWorkers = async (booking) => {
   );
 };
 
+const hoursUntilStart = (booking, now = Date.now()) => (jobTimeRange(booking).start.getTime() - now) / 3_600_000;
+
+/**
+ * Board mode, first offer of a new job: the best-matching free cleaners
+ * (POLICIES.assignment.priorityTopN, ranked like the automatic assignment:
+ * distance, rating, reliability, customer preference, skills, workload) get
+ * it exclusively for priorityMinutes. The window never runs past the
+ * fallback point (fallbackHours before the start). Returns the number of
+ * cleaners notified, or null when no window applies.
+ */
+const offerToTopCleaners = async (booking, now = Date.now()) => {
+  const rules = POLICIES.assignment ?? {};
+  const topN = rules.priorityTopN ?? 0;
+  const minutes = rules.priorityMinutes ?? 0;
+  if (topN <= 0 || minutes <= 0 || booking.requestedWorker || booking.jobOffer?.priorityWorker) return null;
+  if (booking.jobOffer?.priorityWorkers?.length || booking.jobOffer?.openedAt) return null; // already offered
+  const latest = jobTimeRange(booking).start.getTime() - (rules.fallbackHours ?? 0) * 3_600_000;
+  const until = Math.min(now + minutes * 60_000, latest);
+  if (until - now < 10 * 60_000) return null; // too close to the start for a window
+  const ranked = (await rankCandidates(booking)).filter((r) => r.suitable).slice(0, topN);
+  if (ranked.length === 0) return null;
+  booking.set("jobOffer.priorityWorkers", ranked.map((r) => r.worker._id));
+  booking.set("jobOffer.priorityUntil", new Date(until));
+  for (const { worker } of ranked) {
+    await trySend("New job (priority)", () => sendNewJobAvailableEmail({ worker, booking }));
+  }
+  booking.set("jobOffer.notifiedAt", new Date());
+  return ranked.length;
+};
+
 /** Email all eligible cleaners about a new open job. Does NOT save the booking. */
 export const offerJob = async (booking) => {
   if (!isOpenJob(booking)) return 0;
+  const top = await offerToTopCleaners(booking);
+  if (top !== null) return top;
   const workers = await findEligibleWorkers(booking);
   for (const worker of workers) {
     await trySend("New job", () => sendNewJobAvailableEmail({ worker, booking }));
@@ -193,6 +244,59 @@ export const notifyAssignment = async (booking, worker, { byAdmin }) => {
   if (byAdmin) {
     await trySend("Job assigned", () => sendJobAssignedToWorkerEmail({ worker, booking }));
   }
+};
+
+/**
+ * Board mode, every minute:
+ *  1. priority window over → offer the job to every other free cleaner
+ *  2. still nobody fallbackHours before the start → assign the best free
+ *     cleaner automatically (nobody → needs attention: admin + customer informed)
+ */
+export const advanceOpenJobs = async (now = Date.now()) => {
+  const { isAutoMode } = await import("./assignment-mode.js");
+  if (isAutoMode()) return { skipped: "auto mode" };
+  const rules = POLICIES.assignment ?? {};
+  let opened = 0;
+  let fallback = 0;
+
+  const due = await Booking.find({
+    status: "confirmed",
+    assignedWorker: null,
+    "jobOffer.priorityWorkers.0": { $exists: true },
+    "jobOffer.priorityUntil": { $lte: new Date(now) },
+    "jobOffer.openedAt": { $exists: false },
+  }).limit(100);
+  for (const booking of due) {
+    booking.set("jobOffer.openedAt", new Date(now));
+    booking.set("jobOffer.priorityUntil", new Date(Math.min(Date.now(), new Date(booking.jobOffer.priorityUntil).getTime()))); // window over from now on
+    if (isOpenJob(booking)) {
+      const already = new Set(booking.jobOffer.priorityWorkers.map(String));
+      for (const worker of await findEligibleWorkers(booking)) {
+        if (already.has(String(worker._id))) continue;
+        await trySend("New job", () => sendNewJobAvailableEmail({ worker, booking }));
+      }
+      opened += 1;
+    }
+    await booking.save();
+  }
+
+  if ((rules.fallbackHours ?? 0) > 0) {
+    const horizon = new Date(now + rules.fallbackHours * 3_600_000);
+    const candidates = await Booking.find({
+      status: "confirmed",
+      assignedWorker: null,
+      preferredDate: { $lte: new Date(horizon.getTime() + DAY_MS) },
+      "jobOffer.fallbackAt": { $exists: false },
+    }).limit(100);
+    const { autoAssign } = await import("./auto-assign.service.js");
+    for (const booking of candidates) {
+      if (!isOpenJob(booking) || hoursUntilStart(booking, now) > rules.fallbackHours) continue;
+      await Booking.updateOne({ _id: booking._id }, { $set: { "jobOffer.fallbackAt": new Date(now) } });
+      const result = await autoAssign(booking._id, { reason: "nobody accepted in time – automatic assignment" });
+      if (result?.state === "assigned") fallback += 1;
+    }
+  }
+  return { opened, fallback };
 };
 
 /**

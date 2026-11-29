@@ -20,6 +20,7 @@ import {
   notifyAssignment,
   offerJob,
   priorityBlocks,
+  priorityFor,
 } from "../services/job-dispatch.service.js";
 import { OPERATIONS, POLICIES } from "../config/pricing.js";
 import { RELIABILITY } from "../config/pricing.js"; // [E]
@@ -27,7 +28,7 @@ import { addStrike, isPaused } from "../services/reliability.service.js"; // [E]
 import { eligibilityProblem, rejectIfIneligible } from "../services/work-eligibility.service.js";
 import { distanceKm, postcodeFromAddress } from "../data/berlin-postcodes.js"; // [E]
 import { jobMismatch, MISMATCH_MESSAGES } from "../services/worker-profile.service.js";
-import { previewPayCents, workerPayContext } from "../services/payout.service.js";
+import { cleanerFundedDiscountCents, previewPayCents, workerPayContext } from "../services/payout.service.js";
 import { assertWorkerMayTakeCash } from "../services/money-policies.service.js";
 import { unreadCounts } from "../services/booking-message.service.js";
 import { EXTRA_TIME, requestExtraTime } from "../services/extra-time.service.js";
@@ -62,9 +63,12 @@ const OPEN_JOB_FIELDS = [
   "status",
   "assignedWorker",
   "jobOffer",
+  "requestedWorker",
   "pets",
   "payment.method",
   "pricing.totalCents",
+  "pricing.promotion",
+  "pricing.promotionDiscountCents",
   "estimate.totalCents",
 ].join(" ");
 
@@ -514,7 +518,11 @@ const jobGrossCents = (booking) => booking.pricing?.totalCents ?? booking.estima
 
 /** What THIS cleaner earns for the job (their tier % or hourly rate). */
 const payFor = (ctx, booking) => ({
-  amountCents: previewPayCents(ctx, { grossCents: jobGrossCents(booking), minutes: booking.estimate?.durationMinutes ?? 120 }),
+  amountCents: previewPayCents(ctx, {
+    grossCents: jobGrossCents(booking),
+    minutes: booking.estimate?.durationMinutes ?? 120,
+    cleanerDiscountCents: cleanerFundedDiscountCents(booking),
+  }),
   basis: ctx.basis,
   ...(ctx.basis === "commission" && { commissionPct: ctx.commissionPct }),
 });
@@ -580,10 +588,12 @@ export const listOpenJobs = async (req, res, next) => {
       .filter((booking) => !jobMismatch(req.user, booking)) // holiday, pets, working hours
       .filter((booking) => !eligibilityProblem(req.user, booking.preferredDate)) // ID / permit valid on the job date
       .filter((booking) => !conflictIn(myBusy, booking))
-      .map((booking) => toOpenJob(booking, payCtx, homePlz))
-      // nearest first, then date/time (unknown distances last)
+      // priority = { until, exclusive } while this cleaner is in the job's top-cleaner window
+      .map((booking) => ({ ...toOpenJob(booking, payCtx, homePlz), priority: priorityFor(booking, req.user._id) }))
+      // jobs reserved for me first, then nearest, then date/time (unknown distances last)
       .sort(
         (a, b) =>
+          (b.priority ? 1 : 0) - (a.priority ? 1 : 0) ||
           (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9) ||
           new Date(a.preferredDate) - new Date(b.preferredDate) ||
           String(a.slot).localeCompare(String(b.slot))
@@ -615,14 +625,6 @@ export const acceptJob = async (req, res, next) => {
       });
     }
 
-    if (priorityBlocks(booking, req.user._id)) {
-      return res.status(409).json({
-        success: false,
-        message: "This job is reserved for the customer's preferred cleaner for now.",
-        reason: "priority",
-      });
-    }
-
     const mismatch = jobMismatch(req.user, booking);
     if (mismatch) {
       return res.status(409).json({ success: false, message: MISMATCH_MESSAGES[mismatch], reason: mismatch });
@@ -636,11 +638,25 @@ export const acceptJob = async (req, res, next) => {
 
     // Overlap check + claim under the cleaner's schedule lock: two parallel
     // accepts of overlapping jobs can never both succeed.
-    const { conflict, claimed } = await withWorkerSchedule(req.user._id, async () => {
+    // The cleaner's own blockers (above, overlap below) are reported first; then
+    // the offer window: preferred cleaner / cleaner code / top-cleaner window.
+    const { conflict, claimed, reserved } = await withWorkerSchedule(req.user._id, async () => {
       const clash = await findWorkerConflict(req.user._id, booking);
       if (clash) return { conflict: clash };
+      if (priorityBlocks(booking, req.user._id)) return { reserved: true };
       return { claimed: await claimJob(booking._id, req.user._id) };
     });
+    if (reserved) {
+      const until = booking.requestedWorker ? null : booking.jobOffer?.priorityUntil ?? null;
+      return res.status(409).json({
+        success: false,
+        message: booking.requestedWorker || booking.jobOffer?.priorityWorker
+          ? "This job is reserved for the customer's chosen cleaner."
+          : "This job is offered to the best-matching cleaners first. It opens for everyone soon.",
+        reason: "priority",
+        ...(until && { opensAt: until }),
+      });
+    }
     if (conflict) {
       return res.status(409).json({
         success: false,

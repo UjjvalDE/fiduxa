@@ -1,0 +1,152 @@
+// Texts of the cleaner "Rabattcodes" page (own discount codes for own
+// customers). German uses "du".
+import { defineMessages } from '@/lib/i18n/config';
+import type { CleanerCodeStatus } from '@/lib/types';
+
+const de = {
+  title: 'Rabattcodes',
+  subtitle: 'Eigene Rabattcodes für deine Kundinnen und Kunden.',
+  loading: 'Rabattcodes werden geladen',
+  how: {
+    title: 'So funktioniert es',
+    discount: 'Wer mit deinem Code bucht, erhält den gewählten Rabatt und wird direkt bei dir gebucht.',
+    share: 'Der Rabatt wird von deinem Verdienst für diesen Auftrag abgezogen.',
+    once: (n: number) => (n === 1 ? 'Jede Kundin und jeder Kunde kann einen Code nur einmal nutzen.' : `Jeder Code kann pro Kunde ${n}-mal genutzt werden.`),
+    validity: (days: number) => `Jeder Code ist ${days} Tage gültig.`,
+    limit: (max: number) => `Du kannst bis zu ${max} aktive Codes gleichzeitig haben.`,
+  },
+  create: {
+    title: 'Neuen Code erstellen',
+    label: 'Rabatt wählen',
+    pct: (pct: string) => `${pct} %`,
+    submit: 'Code erstellen',
+    creating: 'Wird erstellt…',
+    created: (code: string) => `Code ${code} wurde erstellt.`,
+    limit: (max: number) => `Du hast bereits ${max} aktive Codes. Deaktiviere zuerst einen Code, um einen neuen zu erstellen.`,
+    invalidPct: 'Dieser Rabatt ist nicht möglich. Bitte wähle einen der angebotenen Werte.',
+  },
+  list: {
+    title: 'Deine Codes',
+    empty: 'Du hast noch keinen Code erstellt.',
+    discount: (pct: string) => `${pct} % Rabatt`,
+    uses: (n: number) => (n === 1 ? '1-mal genutzt' : `${n}-mal genutzt`),
+    expires: (date: string) => `gültig bis ${date}`,
+    expired: (date: string) => `abgelaufen am ${date}`,
+    created: (date: string) => `erstellt am ${date}`,
+    copyCode: 'Code kopieren',
+    copyLink: 'Link kopieren',
+    copiedCode: 'Code kopiert',
+    copiedLink: 'Link kopiert',
+    copyFailed: 'Kopieren hat nicht geklappt – bitte markiere den Text und kopiere ihn manuell.',
+    deactivate: 'Deaktivieren',
+    deactivateTitle: (code: string) => `Code ${code} deaktivieren?`,
+    deactivateText: 'Der Code kann danach nicht mehr genutzt und auch nicht wieder aktiviert werden. Bereits gebuchte Termine bleiben bestehen.',
+    deactivateConfirm: 'Ja, deaktivieren',
+    deactivated: (code: string) => `Code ${code} wurde deaktiviert.`,
+  },
+  status: {
+    active: 'Aktiv',
+    inactive: 'Deaktiviert',
+    expired: 'Abgelaufen',
+  } as Record<CleanerCodeStatus, string>,
+};
+
+export type CleanerCodeMessages = typeof de;
+
+const en: CleanerCodeMessages = {
+  title: 'Discount codes',
+  subtitle: 'Your own discount codes for your customers.',
+  loading: 'Loading discount codes',
+  how: {
+    title: 'How it works',
+    discount: 'Customers who book with your code get the chosen discount and are booked directly with you.',
+    share: 'The discount is deducted from your earnings for that job.',
+    once: (n) => (n === 1 ? 'Each customer can use a code only once.' : `Each customer can use a code ${n} times.`),
+    validity: (days) => `Each code is valid for ${days} days.`,
+    limit: (max) => `You can have up to ${max} active codes at the same time.`,
+  },
+  create: {
+    title: 'Create a new code',
+    label: 'Choose a discount',
+    pct: (pct) => `${pct} %`,
+    submit: 'Create code',
+    creating: 'Creating…',
+    created: (code) => `Code ${code} has been created.`,
+    limit: (max) => `You already have ${max} active codes. Deactivate a code first to create a new one.`,
+    invalidPct: 'This discount is not possible. Please choose one of the offered values.',
+  },
+  list: {
+    title: 'Your codes',
+    empty: 'You have not created a code yet.',
+    discount: (pct) => `${pct} % off`,
+    uses: (n) => (n === 1 ? 'used once' : `used ${n} times`),
+    expires: (date) => `valid until ${date}`,
+    expired: (date) => `expired on ${date}`,
+    created: (date) => `created on ${date}`,
+    copyCode: 'Copy code',
+    copyLink: 'Copy link',
+    copiedCode: 'Code copied',
+    copiedLink: 'Link copied',
+    copyFailed: 'Copying did not work – please select the text and copy it manually.',
+    deactivate: 'Deactivate',
+    deactivateTitle: (code) => `Deactivate code ${code}?`,
+    deactivateText: 'The code can then no longer be used and cannot be reactivated. Bookings already made stay in place.',
+    deactivateConfirm: 'Yes, deactivate',
+    deactivated: (code) => `Code ${code} has been deactivated.`,
+  },
+  status: {
+    active: 'Active',
+    inactive: 'Deactivated',
+    expired: 'Expired',
+  },
+};
+
+const pl: CleanerCodeMessages = {
+  title: 'Kody rabatowe',
+  subtitle: 'Własne kody rabatowe dla Twoich klientów.',
+  loading: 'Ładowanie kodów rabatowych',
+  how: {
+    title: 'Jak to działa',
+    discount: 'Klienci, którzy rezerwują z Twoim kodem, otrzymują wybrany rabat i są rezerwowani bezpośrednio u Ciebie.',
+    share: 'Rabat jest odliczany od Twojego zarobku za to zlecenie.',
+    once: (n) => (n === 1 ? 'Każdy klient może użyć kodu tylko raz.' : `Każdy klient może użyć kodu ${n} razy.`),
+    validity: (days) => `Każdy kod jest ważny ${days} dni.`,
+    limit: (max) => `Możesz mieć jednocześnie do ${max} aktywnych kodów.`,
+  },
+  create: {
+    title: 'Utwórz nowy kod',
+    label: 'Wybierz rabat',
+    pct: (pct) => `${pct} %`,
+    submit: 'Utwórz kod',
+    creating: 'Tworzenie…',
+    created: (code) => `Kod ${code} został utworzony.`,
+    limit: (max) => `Masz już ${max} aktywnych kodów. Najpierw dezaktywuj jeden kod, aby utworzyć nowy.`,
+    invalidPct: 'Ten rabat nie jest możliwy. Wybierz jedną z oferowanych wartości.',
+  },
+  list: {
+    title: 'Twoje kody',
+    empty: 'Nie masz jeszcze żadnego kodu.',
+    discount: (pct) => `${pct} % rabatu`,
+    uses: (n) => (n === 1 ? 'użyty 1 raz' : `użyty ${n} razy`),
+    expires: (date) => `ważny do ${date}`,
+    expired: (date) => `wygasł ${date}`,
+    created: (date) => `utworzony ${date}`,
+    copyCode: 'Kopiuj kod',
+    copyLink: 'Kopiuj link',
+    copiedCode: 'Kod skopiowany',
+    copiedLink: 'Link skopiowany',
+    copyFailed: 'Kopiowanie się nie udało – zaznacz tekst i skopiuj go ręcznie.',
+    deactivate: 'Dezaktywuj',
+    deactivateTitle: (code) => `Dezaktywować kod ${code}?`,
+    deactivateText: 'Kodu nie będzie można już użyć ani ponownie aktywować. Już zarezerwowane terminy pozostają bez zmian.',
+    deactivateConfirm: 'Tak, dezaktywuj',
+    deactivated: (code) => `Kod ${code} został dezaktywowany.`,
+  },
+  status: {
+    active: 'Aktywny',
+    inactive: 'Dezaktywowany',
+    expired: 'Wygasł',
+  },
+};
+
+export default defineMessages({ de, en, pl });

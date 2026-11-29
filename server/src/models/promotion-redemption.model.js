@@ -7,7 +7,7 @@ import { testDataPlugin } from "./plugins/test-data.plugin.js";
 const promotionRedemptionSchema = new mongoose.Schema(
   {
     promotion: { type: mongoose.Schema.Types.ObjectId, ref: "Promotion", required: true },
-    kind: { type: String, enum: ["welcome", "campaign", "coupon"], required: true },
+    kind: { type: String, enum: ["welcome", "campaign", "coupon", "cleaner"], required: true },
     code: { type: String, default: null },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", required: true, unique: true },

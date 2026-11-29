@@ -27,6 +27,7 @@ import {
 
 import { deleteMyDocument, downloadMyDocument, listMyDocuments, saveMyWorkEligibility, uploadMyDocument } from "../controllers/worker-document.controller.js"; // [E]
 import { getMyReliability } from "../controllers/worker-reliability.controller.js"; // [E]
+import { createMyDiscountCode, deactivateMyDiscountCode, listMyDiscountCodes } from "../controllers/worker-discount-code.controller.js";
 
 export const workerOnboardingRouter = Router();
 
@@ -64,3 +65,7 @@ workerOnboardingRouter.get("/earnings", approvedOnly, getEarnings);
 workerOnboardingRouter.get("/performance", approvedOnly, getWorkerPerformance);
 workerOnboardingRouter.get("/reviews", approvedOnly, listMyReviews);
 workerOnboardingRouter.post("/reviews/:id/dispute", approvedOnly, disputeReview);
+// Own discount codes (bookings with the code go to this cleaner; discount from their share)
+workerOnboardingRouter.get("/discount-codes", approvedOnly, listMyDiscountCodes);
+workerOnboardingRouter.post("/discount-codes", approvedOnly, createMyDiscountCode);
+workerOnboardingRouter.patch("/discount-codes/:id", approvedOnly, deactivateMyDiscountCode);

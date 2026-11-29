@@ -17,6 +17,9 @@ const settingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: "platform", unique: true },
 
+    // Homepage reviews: "showcase" = fixed sample reviews, "real" = published customer reviews
+    homeReviewsMode: { type: String, enum: ["showcase", "real"] },
+
     pricing: {
       hourlyRateCents: { type: Number, min: 500, max: 20000 },
       minimumMinutes: { type: Number, min: 30, max: 720 },

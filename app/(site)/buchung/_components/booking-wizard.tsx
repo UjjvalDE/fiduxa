@@ -10,13 +10,13 @@
 //                  → no checkoutUrl + payment_pending → /zahlung/<id> (retry)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Info, LoaderCircle, UserRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
-import type { Booking, Condition, Frequency, GiftCardConfig, PaymentMethod, Quote, Slot, User } from '@/lib/types';
+import type { Booking, CleanerCodeInfo, Condition, Frequency, GiftCardConfig, PaymentMethod, Quote, Slot, User } from '@/lib/types';
 import { useApi } from '@/app/admin/_components/use-api';
 import pricingMessages from '../../_shared/pricing-messages';
 import { normalizeGiftCode } from '../../_shared/promotions';
@@ -74,6 +74,15 @@ interface CreateBookingResponse {
 }
 
 const POSTCODE_PATTERN = /^\d{5}$/;
+/** Shape of a cleaner discount code ("ANNA-7K2M"); welcome codes look like FX-XXXX-XXXX */
+const CLEANER_CODE_PATTERN = /^[A-Z]{1,8}-[A-Z2-9]{4}$/;
+
+/** A cleaner discount code in use: bookings go to this cleaner only */
+interface ActiveCleaner {
+  code: string;
+  name: string;
+  pct: number | null;
+}
 const DEFAULT_HOLD_MINUTES = 35;
 const DEFAULT_CANCELLATION_HOURS = 24;
 
@@ -113,10 +122,39 @@ export function BookingWizard() {
   const [timeNote, setTimeNote] = useState<string | null>(null);
   /** Applied discount code ('' = none) and entered gift card codes (in order) */
   const [promoCode, setPromoCode] = useState('');
-  // Link from the welcome email: /buchung?code=FX-XXXX-XXXX prefills the code field
+  // Link from the welcome email (/buchung?code=FX-XXXX-XXXX) or a cleaner's
+  // share link (/buchung?code=ANNA-7K2M) prefills the code field
   const codeFromLink = params.get('code');
+  /** Cleaner behind the code from the link (GET /bookings/cleaner-code/:code) */
+  const [linkCleaner, setLinkCleaner] = useState<ActiveCleaner | null>(null);
+  /** Cleaner confirmed by the quote for a code entered at checkout */
+  const [quoteCleaner, setQuoteCleaner] = useState<ActiveCleaner | null>(null);
+  const [cleanerLinkInvalid, setCleanerLinkInvalid] = useState(false);
   useEffect(() => {
-    if (codeFromLink) setPromoCode(codeFromLink.trim().toUpperCase().slice(0, 40));
+    if (!codeFromLink) return;
+    const code = codeFromLink.trim().toUpperCase().slice(0, 40);
+    if (!code) return;
+    setPromoCode(code);
+    let active = true;
+    api
+      .get<{ data: CleanerCodeInfo }>(`/bookings/cleaner-code/${encodeURIComponent(code)}`)
+      .then((res) => {
+        if (!active) return;
+        setLinkCleaner({ code: res.data.code.toUpperCase(), name: res.data.cleaner.name, pct: res.data.discountValue });
+        setCleanerLinkInvalid(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        // Not a (valid) cleaner code. A stale cleaner link is dropped with a note;
+        // other codes (welcome email, campaigns) stay for the normal quote check.
+        if (error instanceof ApiError && error.status === 404 && CLEANER_CODE_PATTERN.test(code)) {
+          setCleanerLinkInvalid(true);
+          setPromoCode((c) => (c === code ? '' : c));
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [codeFromLink]);
   const [giftCodes, setGiftCodes] = useState<string[]>([]);
   /** Shown above the price after the server re-priced on submit */
@@ -242,11 +280,21 @@ export function BookingWizard() {
     isCurrent: estimate.isCurrent || Boolean(preview),
   };
 
+  /* ---------- Cleaner discount code (from the link or confirmed by the quote) ---------- */
+  const activeCleaner: ActiveCleaner | null =
+    promoCode && linkCleaner?.code === promoCode
+      ? linkCleaner
+      : promoCode && quoteCleaner?.code === promoCode
+        ? quoteCleaner
+        : null;
+  const cleanerCode = activeCleaner?.code ?? null;
+
   /* ---------- Days & start times for the total duration ---------- */
-  // Only times where a suitable cleaner (skills, area, pets) is free
+  // Only times where a suitable cleaner (skills, area, pets) is free –
+  // with a cleaner code only times when THAT cleaner is free
   const slotJob = useMemo(
-    () => ({ serviceId: draft.serviceId, extras: draft.extras, postcode: draft.postcode, pets: draft.pets }),
-    [draft.serviceId, draft.extras, draft.postcode, draft.pets]
+    () => ({ serviceId: draft.serviceId, extras: draft.extras, postcode: draft.postcode, pets: draft.pets, cleanerCode }),
+    [draft.serviceId, draft.extras, draft.postcode, draft.pets, cleanerCode]
   );
   const availableDays = useAvailableDays(range.min, range.max, availabilityDuration, slotJob);
   const dateInRange = Boolean(draft.date) && draft.date >= range.min && draft.date <= range.max;
@@ -308,6 +356,27 @@ export function BookingWizard() {
   const quote = useQuote(status === 'loading' ? null : quoteInput, identity);
   const currentQuote = quote.isCurrent ? quote.quote : null;
   const fullyCovered = currentQuote?.lines.payableCents === 0;
+
+  // A code entered at checkout that turns out to be a cleaner code: remember the
+  // cleaner (kept while the quote reloads, so the times don't flicker)
+  useEffect(() => {
+    if (!promoCode) {
+      setQuoteCleaner(null);
+      return;
+    }
+    const result = currentQuote?.codeResult;
+    if (!result || result.code.toUpperCase() !== promoCode) return;
+    if (result.ok && result.cleaner) {
+      const pct = currentQuote.promotion?.kind === 'cleaner' ? currentQuote.promotion.discountValue : null;
+      setQuoteCleaner((c) =>
+        c && c.code === promoCode && c.name === result.cleaner?.name && c.pct === pct ? c : { code: promoCode, name: result.cleaner?.name ?? '', pct }
+      );
+    } else {
+      setQuoteCleaner(null);
+      // The link's code is no longer usable (e.g. already used) → stop filtering by that cleaner
+      if (!result.ok) setLinkCleaner((c) => (c?.code === promoCode ? null : c));
+    }
+  }, [promoCode, currentQuote]);
 
   /* ---------- Payment methods (GET /payments/config) ---------- */
   const paymentConfig = usePaymentConfig();
@@ -721,6 +790,18 @@ export function BookingWizard() {
       setSubmitError(message);
       return;
     }
+    if (error.code === 'CLEANER_NOT_FREE') {
+      // Cleaner code: that cleaner is not free at the chosen time → pick another time
+      const cleaner = error.body?.cleaner as { name?: string } | null | undefined;
+      const text = tq.cleaner.notFree(cleaner?.name || activeCleaner?.name || null);
+      toast.error(text);
+      setDraft((d) => ({ ...d, windowId: null, startTime: '', endTime: '' }));
+      setTimeNote(null);
+      availableDays.reload();
+      availability.reload();
+      showErrors({ startTime: text }, STEP_DETAILS);
+      return;
+    }
     const freshQuote = (error.body?.quote ?? null) as Quote | null;
     if (error.code === 'PRICE_CHANGED') {
       // Price changed meanwhile (offer ended, balance used …): show the new price, ask to confirm again
@@ -854,6 +935,47 @@ export function BookingWizard() {
           <span className="eyebrow-dot" aria-hidden="true" /> {t.eyebrow}
         </div>
         <h1 className="!mb-6 !mt-3 !text-[30px] !leading-tight sm:!text-[40px]">{t.heading}</h1>
+
+        {activeCleaner && (
+          <div className="mb-5 flex items-start justify-between gap-3 rounded-[12px] border border-sage bg-mint py-2 pl-4 pr-2 text-pine-dark" role="status">
+            <p className="m-0 grid gap-0.5 py-1.5 text-sm">
+              <span className="flex items-center gap-2 font-bold">
+                <UserRound className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
+                {tq.cleaner.banner(activeCleaner.name, activeCleaner.pct != null ? f.number(activeCleaner.pct) : '–')}
+              </span>
+              <span className="text-xs">{tq.cleaner.bannerHint}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoCode('');
+                setLinkCleaner(null);
+                setQuoteCleaner(null);
+                setPriceNotice(null);
+                clearErrors(['promoCode']);
+              }}
+              disabled={submitting}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold text-pine hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-pine"
+            >
+              <X className="h-4 w-4" aria-hidden="true" /> {tq.cleaner.remove}
+            </button>
+          </div>
+        )}
+        {cleanerLinkInvalid && !activeCleaner && (
+          <div className="mb-5 flex items-start justify-between gap-3 rounded-[12px] border border-amber-200 bg-amber-50 py-2 pl-4 pr-2 text-amber-950" role="status">
+            <p className="m-0 flex items-start gap-2 py-1.5 text-sm">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {tq.cleaner.invalidLink}
+            </p>
+            <button
+              type="button"
+              onClick={() => setCleanerLinkInvalid(false)}
+              aria-label={tq.cleaner.dismiss}
+              className="inline-grid h-11 w-11 shrink-0 place-items-center rounded-[10px] hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-pine"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         <WizardProgress step={draft.step} onSelect={goToStep} locked={submitting} />
 

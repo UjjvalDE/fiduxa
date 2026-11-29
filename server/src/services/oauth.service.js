@@ -39,8 +39,8 @@ export const isConfigured = (provider) => {
 export const configuredProviders = () => Object.fromEntries(PROVIDERS.map((p) => [p, isConfigured(p)]));
 
 /**
- * Public base of the callback URLs, e.g. https://fiduxa.de/api/v1/auth/oauth
- * → https://fiduxa.de/api/v1/auth/oauth/google/callback. Defaults to the
+ * Public base of the callback URLs, e.g. https://fiduxa-cleaning.com/api/v1/auth/oauth
+ * → https://fiduxa-cleaning.com/api/v1/auth/oauth/google/callback. Defaults to the
  * website origin (the Next.js proxy forwards /api/v1 to the API).
  */
 export const callbackBase = () => (env("OAUTH_CALLBACK_BASE_URL") || `${getSiteUrl()}/api/v1/auth/oauth`).replace(/\/$/, "");

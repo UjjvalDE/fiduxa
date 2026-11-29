@@ -33,11 +33,12 @@ const de = {
     search: 'Name oder Code suchen',
     searchLabel: 'Suche',
   },
-  kinds: { welcome: 'Willkommensangebot', campaign: 'Kampagne', coupon: 'Rabattcode' } as Record<PromotionKind, string>,
+  kinds: { welcome: 'Willkommensangebot', campaign: 'Kampagne', coupon: 'Rabattcode', cleaner: 'Reinigungskraft-Code' } as Record<PromotionKind, string>,
   kindHints: {
     welcome: 'Automatisch für Neukunden mit bestätigter E-Mail bei der ersten Buchung. Es kann nur ein aktives geben.',
     campaign: 'Ohne Code automatisch für alle berechtigten Buchungen, mit Code nur nach Eingabe.',
     coupon: 'Gilt nur, wenn der Code beim Buchen eingegeben wird.',
+    cleaner: 'Von einer Reinigungskraft erstellt: Buchungen gehen nur an sie, der Rabatt wird von ihrem Anteil abgezogen.',
   } as Record<PromotionKind, string>,
   states: { live: 'Läuft', scheduled: 'Geplant', ended: 'Beendet', inactive: 'Deaktiviert' },
   placements: { none: 'Nicht anzeigen', hero: 'Startseite oben (Hero)', banner: 'Banner-Leiste', card: 'Angebotskarte' } as Record<
@@ -166,6 +167,8 @@ const de = {
   detail: {
     back: 'Alle Aktionen',
     edit: 'Bearbeiten',
+    cleanerBy: (name: string) => `von ${name}`,
+    cleanerNoEdit: 'Reinigungskraft-Codes können nicht bearbeitet werden – nur deaktiviert.',
     delete: 'Löschen',
     deleteTitle: (name: string) => `„${name}“ löschen?`,
     deleteText: 'Das geht nur, solange die Aktion noch nie genutzt wurde. Sonst bitte deaktivieren – die Historie bleibt erhalten.',
@@ -244,11 +247,12 @@ const en: PromotionMessages = {
     search: 'Search name or code',
     searchLabel: 'Search',
   },
-  kinds: { welcome: 'Welcome offer', campaign: 'Campaign', coupon: 'Promo code' },
+  kinds: { welcome: 'Welcome offer', campaign: 'Campaign', coupon: 'Promo code', cleaner: 'Cleaner code' },
   kindHints: {
     welcome: 'Automatic for new customers with a verified email on their first booking. Only one can be active.',
     campaign: 'Without a code it applies automatically to all eligible bookings; with a code only when entered.',
     coupon: 'Only applies when the code is entered while booking.',
+    cleaner: 'Created by a cleaner: bookings go to that cleaner only, the discount is deducted from their share.',
   },
   states: { live: 'Live', scheduled: 'Scheduled', ended: 'Ended', inactive: 'Inactive' },
   placements: { none: 'Do not show', hero: 'Homepage top (hero)', banner: 'Banner bar', card: 'Offer card' },
@@ -372,6 +376,8 @@ const en: PromotionMessages = {
   detail: {
     back: 'All promotions',
     edit: 'Edit',
+    cleanerBy: (name) => `by ${name}`,
+    cleanerNoEdit: 'Cleaner codes cannot be edited – only deactivated.',
     delete: 'Delete',
     deleteTitle: (name) => `Delete “${name}”?`,
     deleteText: 'Only possible while the promotion has never been used. Otherwise deactivate it – the history is kept.',
@@ -448,11 +454,12 @@ const pl: PromotionMessages = {
     search: 'Szukaj nazwy lub kodu',
     searchLabel: 'Szukaj',
   },
-  kinds: { welcome: 'Oferta powitalna', campaign: 'Kampania', coupon: 'Kod rabatowy' },
+  kinds: { welcome: 'Oferta powitalna', campaign: 'Kampania', coupon: 'Kod rabatowy', cleaner: 'Kod sprzątającej' },
   kindHints: {
     welcome: 'Automatycznie dla nowych klientów z potwierdzonym e-mailem przy pierwszej rezerwacji. Może być tylko jedna aktywna.',
     campaign: 'Bez kodu działa automatycznie dla wszystkich uprawnionych rezerwacji, z kodem – tylko po jego wpisaniu.',
     coupon: 'Działa tylko po wpisaniu kodu podczas rezerwacji.',
+    cleaner: 'Utworzony przez osobę sprzątającą: rezerwacje trafiają tylko do niej, a rabat jest odliczany od jej udziału.',
   },
   states: { live: 'Trwa', scheduled: 'Zaplanowana', ended: 'Zakończona', inactive: 'Nieaktywna' },
   placements: { none: 'Nie pokazuj', hero: 'Góra strony głównej (hero)', banner: 'Pasek banerowy', card: 'Karta oferty' },
@@ -576,6 +583,8 @@ const pl: PromotionMessages = {
   detail: {
     back: 'Wszystkie promocje',
     edit: 'Edytuj',
+    cleanerBy: (name) => `od: ${name}`,
+    cleanerNoEdit: 'Kodów sprzątających nie można edytować – można je tylko dezaktywować.',
     delete: 'Usuń',
     deleteTitle: (name) => `Usunąć „${name}”?`,
     deleteText: 'Możliwe tylko, dopóki promocja nie została użyta. W przeciwnym razie ją dezaktywuj – historia zostaje zachowana.',

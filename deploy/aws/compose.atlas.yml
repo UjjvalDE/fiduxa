@@ -1,0 +1,17 @@
+# AWS EC2 deployment: same stack as deploy/hetzner, but the database is
+# MongoDB Atlas instead of the bundled mongo container.
+#   cd /opt/fiduxa/deploy/hetzner
+#   docker compose -f docker-compose.yml -f ../aws/compose.atlas.yml --env-file .env up -d --build
+# MONGODB_URI_ATLAS comes from deploy/hetzner/.env (server only, never committed).
+services:
+  api:
+    environment:
+      MONGODB_URI: ${MONGODB_URI_ATLAS:?set MONGODB_URI_ATLAS in deploy/hetzner/.env}
+    depends_on: !reset {}
+  worker:
+    environment:
+      MONGODB_URI: ${MONGODB_URI_ATLAS:?set MONGODB_URI_ATLAS in deploy/hetzner/.env}
+    depends_on: !reset {}
+  # Bundled database not used on AWS (start it only with --profile local-db)
+  mongo:
+    profiles: ["local-db"]

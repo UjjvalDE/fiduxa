@@ -14,7 +14,10 @@ const promotionSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
     // welcome = automatic first-booking offer · campaign = seasonal/marketing · coupon = code only
-    kind: { type: String, enum: ["welcome", "campaign", "coupon"], required: true },
+    // cleaner = code created by a cleaner: only for bookings WITH that cleaner,
+    //           the discount is taken from the cleaner's share (not the platform's)
+    kind: { type: String, enum: ["welcome", "campaign", "coupon", "cleaner"], required: true },
+    worker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     // Optional code (uppercase). Without code a campaign applies automatically.
     code: { type: String, trim: true, uppercase: true, default: null },
 

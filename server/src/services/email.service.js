@@ -4,38 +4,24 @@ import { getSiteUrl } from "../utils/site-url.js";
 import EmailMessage from "../models/email.model.js";
 import { logger } from "../utils/logger.js";
 import { loadBytes } from "./file-store.service.js";
+import { createSmtpTransport, resolveSender } from "../config/mail-senders.js";
 
 // ---------------------------------------------------------------------------
 // Transport
 // ---------------------------------------------------------------------------
 
-const createTransporter = () => {
+const createTransporter = (sender) => {
   // Automated tests only: render mails without sending (never in production)
   if (process.env.NODE_ENV === "test" && process.env.EMAIL_TRANSPORT === "json") {
     return nodemailer.createTransport({ jsonTransport: true });
   }
-  const required = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS"];
-
-  const missing = required.filter((key) => !process.env[key]);
-
-  if (missing.length > 0) {
-    throw new Error(`Missing email configuration: ${missing.join(", ")}`);
-  }
-
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    secure: process.env.SMTP_SECURE === "true",
-    // Mails are delivered by the outbox job (background); the timeouts keep one
-    // slow SMTP server from blocking the job for minutes (nodemailer defaults:
-    // 2 min / 30 s / 10 min). A timeout leaves the mail queued for a retry.
+  // Mails are delivered by the outbox job (background); the timeouts keep one
+  // slow SMTP server from blocking the job for minutes (nodemailer defaults:
+  // 2 min / 30 s / 10 min). A timeout leaves the mail queued for a retry.
+  return createSmtpTransport(sender, {
     connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS) || 10_000,
     greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS) || 10_000,
     socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS) || 20_000,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
   });
 };
 
@@ -66,9 +52,11 @@ export const deliverEmail = async (record) => {
       if (!content) throw new Error(`Attachment ${a.filename} is missing in object storage`);
       attachments.push({ filename: a.filename, contentType: a.contentType, content });
     }
-    const transporter = createTransporter();
+    // support@ for normal mails, billing@ for invoices/payments (config/mail-senders.js)
+    const sender = resolveSender(claimed.template);
+    const transporter = createTransporter(sender);
     const info = await transporter.sendMail({
-      from: process.env.SMTP_FROM,
+      from: sender.from,
       to: claimed.to,
       subject: claimed.subject,
       text: claimed.text,
@@ -1122,7 +1110,7 @@ const GIFT = {
     code: "Gutscheincode",
     value: "Wert",
     validUntil: "Gültig bis",
-    howTo: "So löst du ihn ein: Reinigung auf fiduxa.de buchen und den Code im Bezahlschritt eingeben. Ein Restguthaben bleibt erhalten.",
+    howTo: "So löst du ihn ein: Reinigung auf fiduxa-cleaning.com buchen und den Code im Bezahlschritt eingeben. Ein Restguthaben bleibt erhalten.",
     redeem: "Jetzt Reinigung buchen",
     buyerSubject: (amount) => `Dein Fiduxa-Gutschein über ${amount} ist bezahlt`,
     buyerTitle: "Vielen Dank für deinen Gutschein-Kauf!",
@@ -1139,7 +1127,7 @@ const GIFT = {
     code: "Gift card code",
     value: "Value",
     validUntil: "Valid until",
-    howTo: "How to redeem: book a cleaning on fiduxa.de and enter the code at checkout. Any remaining balance stays on the card.",
+    howTo: "How to redeem: book a cleaning on fiduxa-cleaning.com and enter the code at checkout. Any remaining balance stays on the card.",
     redeem: "Book a cleaning",
     buyerSubject: (amount) => `Your Fiduxa gift card worth ${amount} is paid`,
     buyerTitle: "Thank you for buying a gift card!",
@@ -1156,7 +1144,7 @@ const GIFT = {
     code: "Kod karty",
     value: "Wartość",
     validUntil: "Ważna do",
-    howTo: "Jak wykorzystać: zarezerwuj sprzątanie na fiduxa.de i wpisz kod przy płatności. Pozostałe saldo zostaje na karcie.",
+    howTo: "Jak wykorzystać: zarezerwuj sprzątanie na fiduxa-cleaning.com i wpisz kod przy płatności. Pozostałe saldo zostaje na karcie.",
     redeem: "Zarezerwuj sprzątanie",
     buyerSubject: (amount) => `Twoja karta podarunkowa Fiduxa o wartości ${amount} została opłacona`,
     buyerTitle: "Dziękujemy za zakup karty podarunkowej!",

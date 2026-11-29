@@ -1,3 +1,6 @@
+import Review from "../models/review.model.js";
+import Settings from "../models/settings.model.js";
+import { clearHomeTrustCache, defaultHomeReviewsMode } from "./worker-application.controller.js";
 import mongoose from "mongoose";
 import { z } from "zod";
 
@@ -143,6 +146,11 @@ const settingsSchema = z
             alternativesCount: z.number().int().min(1).max(10),
             retryMinutes: z.number().int().min(1).max(120),
             escalateHours: z.number().int().min(1).max(168),
+            // Board mode: top-N cleaners see a new job first for N minutes, then everyone;
+            // fallback = automatic assignment this many hours before the start (0 = off)
+            priorityTopN: z.number().int().min(0).max(50).optional(),
+            priorityMinutes: z.number().int().min(0).max(1440).optional(),
+            fallbackHours: z.number().int().min(0).max(168).optional(),
           })
           .optional(),
       })
@@ -269,6 +277,30 @@ export const recordBookingCash = async (req, res, next) => {
       after: data,
     });
     return res.json({ success: true, message: "Cash payment recorded.", payment: booking.payment, workerPayout: booking.workerPayout });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Homepage reviews: fixed sample reviews ("showcase") or real customer reviews ("real")
+export const getHomeReviewsMode = async (req, res, next) => {
+  try {
+    const doc = await Settings.findOne({ key: "platform" }).select("homeReviewsMode").lean();
+    const realCount = await Review.countDocuments({ hidden: false });
+    res.json({ success: true, mode: doc?.homeReviewsMode ?? defaultHomeReviewsMode(), realCount });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const setHomeReviewsMode = async (req, res, next) => {
+  try {
+    const mode = req.body?.mode;
+    if (!["showcase", "real"].includes(mode)) return res.status(400).json({ success: false, message: "mode must be showcase or real" });
+    await Settings.updateOne({ key: "platform" }, { $set: { homeReviewsMode: mode } }, { upsert: true });
+    clearHomeTrustCache();
+    await recordAudit({ actor: req.user._id, action: "settings.homeReviewsMode", entityType: "settings", entityId: "platform", after: { mode } });
+    res.json({ success: true, mode });
   } catch (error) {
     next(error);
   }

@@ -24,6 +24,7 @@ import { generateBookingReference } from "../utils/booking-reference.js";
 import { parseCalendarDate, todayInBerlin } from "../utils/helpers.js";
 import { unreadCounts } from "../services/booking-message.service.js";
 import { buildQuote, pricingSnapshot, publicQuote } from "../services/quote.service.js";
+import { resolveCleanerCode } from "../services/promotion.service.js";
 import { reserveBookingDiscounts, rollbackBookingDiscounts } from "../services/booking-discounts.service.js";
 import { withLocks } from "../utils/lock.js";
 import { POLICIES } from "../config/pricing.js";
@@ -142,6 +143,24 @@ export const getEstimate = (req, res, next) => {
   }
 };
 
+// Optional ?cleanerCode=… (cleaner discount code): only times when THAT cleaner
+// is free. An unknown/expired code is ignored (the checkout explains why).
+const jobFilterWithCleaner = async (query) => {
+  const cleaner = query.cleanerCode ? await resolveCleanerCode(String(query.cleanerCode).slice(0, 40)) : null;
+  return slotJobFilter({ ...query, requestedWorker: cleaner?.worker ?? null });
+};
+
+// GET /api/v1/bookings/cleaner-code/:code (public) – who the code books, and the discount
+export const getCleanerCode = async (req, res, next) => {
+  try {
+    const found = await resolveCleanerCode(String(req.params.code || "").slice(0, 40));
+    if (!found) return res.status(404).json({ success: false, code: "CLEANER_CODE_INVALID", message: "This cleaner code is not valid." });
+    return res.json({ success: true, data: { code: found.code, cleaner: found.cleaner, discountType: found.discountType, discountValue: found.discountValue } });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // GET /api/v1/bookings/availability?date=YYYY-MM-DD&duration=MINUTES (public)
 // Start times that fit a job of that total duration on that day.
 export const getAvailableSlots = async (req, res, next) => {
@@ -149,7 +168,7 @@ export const getAvailableSlots = async (req, res, next) => {
     const date = assertBookableDate(req.query.date);
     // Optional job details (service, extras, postcode, pets): only start
     // times where a SUITABLE cleaner is free are listed
-    const slots = await getSlotsForDate(date, Number(req.query.duration) || undefined, slotJobFilter(req.query));
+    const slots = await getSlotsForDate(date, Number(req.query.duration) || undefined, await jobFilterWithCleaner(req.query));
 
     return res.json({ success: true, data: slots });
   } catch (error) {
@@ -169,7 +188,7 @@ export const getAvailableDaysHandler = async (req, res, next) => {
       from < range.from ? range.from : from,
       to > range.to ? range.to : to,
       Number(req.query.duration) || undefined,
-      slotJobFilter(req.query)
+      await jobFilterWithCleaner(req.query)
     );
 
     return res.json({ success: true, data: days });
@@ -245,6 +264,8 @@ export const createBookingRequest = async (req, res, next) => {
 
       const reference = await generateBookingReference();
       const estimate = quote.estimate;
+      // Cleaner discount code → this booking belongs to that cleaner
+      const requestedWorker = quote.promotion?.kind === "cleaner" ? quote.promotion.worker ?? null : null;
 
       // Take the start time inside the admin's availability window (locked → no overbooking)
       const booking = await reserveAndCreate(
@@ -253,13 +274,21 @@ export const createBookingRequest = async (req, res, next) => {
           date: preferredDate,
           startTime: data.startTime,
           durationMinutes: estimate.durationMinutes,
-          job: { serviceId: data.serviceId, extras: estimate.extras.map((e) => e.id), postcode: data.postcode, pets: data.pets, customer: req.user._id },
+          job: {
+            serviceId: data.serviceId,
+            extras: estimate.extras.map((e) => e.id),
+            postcode: data.postcode,
+            pets: data.pets,
+            customer: req.user._id,
+            requestedWorker: requestedWorker ? String(requestedWorker) : null,
+          },
         },
         async (slot, { startTime, endTime }) => {
           const doc = new Booking({
             _id: bookingId,
             reference,
             customer: req.user._id,
+            requestedWorker,
 
             serviceId: data.serviceId,
             areaM2: data.areaM2,
@@ -304,7 +333,7 @@ export const createBookingRequest = async (req, res, next) => {
 
       if (!booking) {
         await rollbackBookingDiscounts({ bookingId, quote, reserved, actor: req.user._id });
-        return { slotTaken: true };
+        return requestedWorker ? { cleanerNotFree: quote.codeResult?.cleaner ?? true } : { slotTaken: true };
       }
       return { booking, method, onlinePayment, fullyCovered, quote };
     });
@@ -333,6 +362,14 @@ export const createBookingRequest = async (req, res, next) => {
         reason: outcome.invalidGiftCard.reason,
         message: "This gift card cannot be used.",
         quote: publicQuote(outcome.quote),
+      });
+    }
+    if (outcome.cleanerNotFree) {
+      return res.status(409).json({
+        success: false,
+        code: "CLEANER_NOT_FREE",
+        cleaner: outcome.cleanerNotFree === true ? null : outcome.cleanerNotFree,
+        message: "Your cleaner is not free at this time. Please choose another time.",
       });
     }
     if (outcome.slotTaken) {

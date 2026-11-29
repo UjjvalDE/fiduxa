@@ -89,7 +89,7 @@ export const getExtrasContent = (locale: Locale): ExtraContent[] =>
 
 /** Contact details as shown on the homepage and contact page. */
 export const CONTACT = {
-  email: 'service.fiduxa@gmail.com',
+  email: 'support@fiduxa-cleaning.com',
   phoneDisplay: '+49 155 6607 4974',
   phoneHref: 'tel:+4915566074974',
 };

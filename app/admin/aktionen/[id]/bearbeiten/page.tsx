@@ -30,7 +30,11 @@ export default function EditPromotionPage({ params }: { params: { id: string } }
         backLabel={data.promotion.name}
         title={t.form.editTitle(data.promotion.name)}
       />
-      <PromotionForm promotion={data.promotion} />
+      {data.promotion.kind === 'cleaner' ? (
+        <ErrorState message={t.detail.cleanerNoEdit} />
+      ) : (
+        <PromotionForm promotion={data.promotion} />
+      )}
     </>
   );
 }

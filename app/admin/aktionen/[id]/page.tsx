@@ -106,7 +106,14 @@ function PromotionDetail({ id }: { id: string }) {
             <PromotionStateBadge state={p.state} />
           </span>
         }
-        description={`${t.kinds[p.kind]} · ${p.code ? p.code : t.automatic} · ${discountLabel(p, f.euro, f.number)}`}
+        description={[
+          t.kinds[p.kind],
+          p.kind === 'cleaner' && p.worker?.name ? t.detail.cleanerBy(p.worker.email ? `${p.worker.name} (${p.worker.email})` : p.worker.name) : null,
+          p.code ? p.code : t.automatic,
+          discountLabel(p, f.euro, f.number),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           <>
             <Button asChild variant="outline">
@@ -119,12 +126,17 @@ function PromotionDetail({ id }: { id: string }) {
               {p.active ? <PowerOff className="mr-2 h-4 w-4" aria-hidden="true" /> : <Power className="mr-2 h-4 w-4" aria-hidden="true" />}
               {p.active ? td.deactivate : td.activate}
             </Button>
-            <Button asChild>
-              <Link href={`/admin/aktionen/${p._id}/bearbeiten`}>
-                <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
-                {td.edit}
-              </Link>
-            </Button>
+            {/* Cleaner codes are created by the cleaner – the admin can only deactivate them */}
+            {p.kind === 'cleaner' ? (
+              <p className="max-w-xs self-center text-xs text-muted-grey">{td.cleanerNoEdit}</p>
+            ) : (
+              <Button asChild>
+                <Link href={`/admin/aktionen/${p._id}/bearbeiten`}>
+                  <Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {td.edit}
+                </Link>
+              </Button>
+            )}
           </>
         }
       />

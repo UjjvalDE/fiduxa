@@ -45,6 +45,7 @@ const de = {
     notAssigned: 'Nicht zugewiesen',
     holdUntil: (time: string) => `Reserviert bis ${time}`,
     holdExpired: 'Reservierung abgelaufen',
+    notCharged: 'Nicht berechnet',
     invoice: 'Rechnung',
   },
   detail: {
@@ -318,6 +319,7 @@ const en: BookingMessages = {
     notAssigned: 'Not assigned',
     holdUntil: (time) => `Held until ${time}`,
     holdExpired: 'Reservation expired',
+    notCharged: 'Not charged',
     invoice: 'Invoice',
   },
   detail: {
@@ -588,6 +590,7 @@ const pl: BookingMessages = {
     notAssigned: 'Nieprzydzielona',
     holdUntil: (time) => `Zarezerwowano do ${time}`,
     holdExpired: 'Rezerwacja wygasła',
+    notCharged: 'Nie pobrano',
     invoice: 'Faktura',
   },
   detail: {

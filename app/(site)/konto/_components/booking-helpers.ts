@@ -66,3 +66,7 @@ const berlinDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Eur
 export const isAwaitingConfirmation = (booking: Pick<Booking, 'status' | 'preferredDate' | 'awaitingConfirmation'>, now = new Date()) =>
   booking.awaitingConfirmation ??
   ((booking.status === 'confirmed' || booking.status === 'in_progress') && !!booking.preferredDate && booking.preferredDate.slice(0, 10) < berlinDay(now));
+
+/** Confirmed booking that no cleaner has accepted yet */
+export const isWaitingForCleaner = (booking: Pick<Booking, 'status' | 'assignedWorker'>) =>
+  booking.status === 'confirmed' && !booking.assignedWorker;

@@ -80,6 +80,24 @@ const NAV: { href: string; key: keyof AdminMessages['nav']; icon: typeof LayoutD
   // [slot-F-nav]
 ];
 
+// Extra search words per menu item (all languages), so e.g. "Rabatt" finds Aktionen
+const NAV_KEYWORDS: Record<string, string[]> = {
+  '/admin/aktionen': ['rabatt', 'code', 'coupon', 'gutscheincode', 'discount', 'promo', 'kampagne', 'campaign', 'rabat', 'kod', 'kupon', 'reinigungskraft-code', 'cleaner code'],
+  '/admin/gutscheine': ['geschenk', 'gift', 'voucher', 'karta', 'bon', 'guthaben', 'balance'],
+  '/admin/termine': ['verfügbarkeit', 'kalender', 'zeitfenster', 'slot', 'availability', 'calendar', 'window', 'dostępn', 'kalendarz', 'tag schließen', 'close day'],
+  '/admin/disposition': ['zuweisung', 'zuweisen', 'auftrag', 'assign', 'dispatch', 'börse', 'job board', 'przydział'],
+  '/admin/reinigungskraefte': ['cleaner', 'mitarbeiter', 'team', 'personal', 'sprzątając', 'pracownik'],
+  '/admin/kunden': ['customer', 'client', 'klient', 'nutzer', 'user'],
+  '/admin/zahlungen': ['paypal', 'payment', 'rückerstattung', 'refund', 'erstattung', 'płatno', 'zwrot'],
+  '/admin/auszahlungen': ['payout', 'lohn', 'überweisung', 'wypłat', 'bank'],
+  '/admin/beschwerden': ['complaint', 'reklamation', 'problem', 'skarg', 'reklamacj'],
+  '/admin/bewertungen': ['review', 'sterne', 'rating', 'opini', 'ocen'],
+  '/admin/dokumente': ['ausweis', 'arbeitserlaubnis', 'document', 'id', 'permit', 'dokument'],
+  '/admin/emails': ['mail', 'e-mail', 'versand', 'outbox', 'wiadomo'],
+  '/admin/protokoll': ['audit', 'log', 'verlauf', 'history', 'dziennik'],
+  '/admin/putzplaene': ['abo', 'wiederkehrend', 'recurring', 'regelmäßig', 'subscription', 'cykliczn'],
+};
+
 type GroupKey = keyof AdminMessages['shell']['groups'];
 
 // Sidebar groups (desktop-first). Every NAV entry must appear in exactly one group;
@@ -161,7 +179,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
   const q = query.trim().toLowerCase();
   const matches = (item: (typeof NAV)[number], groupKey: GroupKey) =>
-    !q || t.nav[item.key].toLowerCase().includes(q) || t.shell.groups[groupKey].toLowerCase().includes(q) || item.href.includes(q);
+    !q ||
+    t.nav[item.key].toLowerCase().includes(q) ||
+    t.shell.groups[groupKey].toLowerCase().includes(q) ||
+    item.href.includes(q) ||
+    (q.length >= 2 && (NAV_KEYWORDS[item.href] ?? []).some((k) => k.includes(q) || q.includes(k)));
   const visible = groups.map((g) => ({ ...g, items: g.items.filter((i) => matches(i, g.key)) })).filter((g) => g.items.length > 0);
   const settingsHits =
     q.length < 2

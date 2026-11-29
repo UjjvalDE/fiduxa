@@ -146,12 +146,23 @@ const rateLimitsOff = process.env.NODE_ENV === "test" && process.env.DISABLE_RAT
 // production keeps the strict limits.
 const devLimitFactor = process.env.NODE_ENV === "development" ? 50 : 1;
 
+// Server-side rendering: the website container calls the API directly over
+// the private Docker network (no Caddy → no X-Forwarded-For). Without this,
+// every visitor's page render would share ONE rate-limit bucket (the web
+// container's IP) and e.g. the homepage reviews would vanish under load.
+// The API port is never published (only Caddy is), so a private address
+// without X-Forwarded-For can only be an internal call.
+const PRIVATE_IP = /^(::ffff:)?(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$/;
+export const isInternalRequest = (req) =>
+  !req.headers["x-forwarded-for"] && PRIVATE_IP.test(String(req.socket?.remoteAddress || ""));
+
 const limiter = (windowMinutes, limit) =>
   rateLimitsOff
     ? (req, res, next) => next()
     : rateLimit({
     windowMs: windowMinutes * 60 * 1000,
     limit: limit * devLimitFactor,
+    skip: isInternalRequest,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: {
@@ -160,7 +171,7 @@ const limiter = (windowMinutes, limit) =>
     },
   });
 
-app.use("/api", limiter(15, 300)); // general API
+app.use("/api", limiter(15, 1500)); // general API (an admin at work or several people behind one office IP easily pass 300)
 app.use("/api/v1/auth/login", limiter(15, 20)); // brute-force protection
 app.use("/api/v1/auth/register", limiter(60, 10));
 app.use("/api/v1/auth/forgot-password", limiter(60, 5));
@@ -178,6 +189,7 @@ app.use("/api/v1/auth/2fa/verify", limiter(15, 20)); // 2FA code guessing (packa
 // Guessing gift card codes / coupons
 app.use("/api/v1/gift-cards/check", limiter(15, 20));
 app.use("/api/v1/bookings/quote", limiter(15, 200));
+app.use("/api/v1/bookings/cleaner-code", limiter(15, 60)); // no code guessing
 app.use("/api/v1/auth/verify-email", limiter(60, 20));
 app.use("/api/v1/auth/resend-verification", limiter(60, 5));
 

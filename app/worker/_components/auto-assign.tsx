@@ -46,7 +46,9 @@ export type MatchingProfile = {
   excludedExtras: string[];
   options: { services: { id: string; name: string; nameEn: string }[]; extras: { id: string; label: string; labelEn: string }[] };
 };
-export type AvailabilityResponse = { settings: AvailabilitySettings; matching: MatchingProfile };
+/** Can customers book this cleaner? (GET/PUT /worker/availability, PUT /worker/matching-profile) */
+export type Bookable = { ok: boolean; problems: string[] };
+export type AvailabilityResponse = { settings: AvailabilitySettings; matching: MatchingProfile; bookable?: Bookable };
 export type AutoOverview = { assignmentMode?: 'auto' | 'board'; availabilityPrompt?: 'no_pattern' | 'no_location' | null; newAssignments?: number };
 
 /** Auto mode unless the backend says "board" */
@@ -177,7 +179,7 @@ const parityOf = (iso: string) => {
 };
 const isoWeekday = (iso: string) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 
-export function OverridesCalendar({ settings, editable, onSaved }: { settings: AvailabilitySettings; editable: boolean; onSaved: (s: AvailabilitySettings) => void }) {
+export function OverridesCalendar({ settings, editable, onSaved }: { settings: AvailabilitySettings; editable: boolean; onSaved: (s: AvailabilitySettings, bookable?: Bookable) => void }) {
   const t = useMessages(autoMessages);
   const weekdays = useMessages(portalMessages).availability.weekdays;
   const f = useFormat();
@@ -216,10 +218,10 @@ export function OverridesCalendar({ settings, editable, onSaved }: { settings: A
     const next = kind === 'normal' ? rest : [...rest, { date: selected, kind, start: kind === 'extra' ? range.start : '', end: kind === 'extra' ? range.end : '', note }];
     setPending(true);
     try {
-      const res = await api.put<{ settings: AvailabilitySettings }>('/worker/availability', {
+      const res = await api.put<{ settings: AvailabilitySettings; bookable?: Bookable }>('/worker/availability', {
         overrides: next.map((o) => ({ date: o.date, kind: o.kind, ...(o.kind === 'extra' && { start: o.start, end: o.end }), note: o.note })),
       });
-      onSaved(res.settings);
+      onSaved(res.settings, res.bookable);
       toast.success(t.daySaved);
       setSelected(null);
     } catch (err) {
@@ -313,7 +315,7 @@ export function OverridesCalendar({ settings, editable, onSaved }: { settings: A
 const WORKLOAD_KEYS = ['maxJobsPerDay', 'maxHoursPerDay', 'maxJobsPerWeek', 'maxHoursPerWeek'] as const;
 const WORKLOAD_MAX = { maxJobsPerDay: 10, maxHoursPerDay: 14, maxJobsPerWeek: 50, maxHoursPerWeek: 70 };
 
-export function WorkloadCard({ settings, editable, onSaved }: { settings: AvailabilitySettings; editable: boolean; onSaved: (s: AvailabilitySettings) => void }) {
+export function WorkloadCard({ settings, editable, onSaved }: { settings: AvailabilitySettings; editable: boolean; onSaved: (s: AvailabilitySettings, bookable?: Bookable) => void }) {
   const t = useMessages(autoMessages);
   const errorText = useErrorText();
   const [values, setValues] = useState<Record<string, string>>(() =>
@@ -324,8 +326,8 @@ export function WorkloadCard({ settings, editable, onSaved }: { settings: Availa
     setPending(true);
     try {
       const workload = Object.fromEntries(WORKLOAD_KEYS.map((k) => [k, values[k] ? Math.min(WORKLOAD_MAX[k], Math.max(1, Math.round(Number(values[k])))) : null]));
-      const res = await api.put<{ settings: AvailabilitySettings }>('/worker/availability', { workload });
-      onSaved(res.settings);
+      const res = await api.put<{ settings: AvailabilitySettings; bookable?: Bookable }>('/worker/availability', { workload });
+      onSaved(res.settings, res.bookable);
       toast.success(t.workloadSaved);
     } catch (err) {
       toast.error(errorText(err));
@@ -354,14 +356,26 @@ export function WorkloadCard({ settings, editable, onSaved }: { settings: Availa
 }
 
 // ---------------------------------------------------------------------------
-// Location + skills
+// Services / extras the cleaner does (location is edited on the page itself)
 // ---------------------------------------------------------------------------
-export function MatchingCard({ matching, editable, onSaved }: { matching: MatchingProfile; editable: boolean; onSaved: (m: MatchingProfile) => void }) {
+export function SkillsCard({
+  matching,
+  editable,
+  onSaved,
+  title,
+  hint,
+  saveLabel,
+}: {
+  matching: MatchingProfile;
+  editable: boolean;
+  onSaved: (m: MatchingProfile, bookable?: Bookable) => void;
+  title: string;
+  hint: string;
+  saveLabel: string;
+}) {
   const t = useMessages(autoMessages);
   const { locale } = useLocale();
   const errorText = useErrorText();
-  const [postcode, setPostcode] = useState(matching.homePostcode || matching.effectivePostcode || '');
-  const [km, setKm] = useState(String(matching.maxTravelKm));
   const [noServices, setNoServices] = useState<string[]>(matching.excludedServices);
   const [noExtras, setNoExtras] = useState<string[]>(matching.excludedExtras);
   const [error, setError] = useState<string | null>(null);
@@ -370,16 +384,16 @@ export function MatchingCard({ matching, editable, onSaved }: { matching: Matchi
 
   const save = async () => {
     setError(null);
-    if (postcode && !/^1[0-4]\d{3}$/.test(postcode.trim())) return setError(t.errPostcode);
     setPending(true);
     try {
-      const res = await api.put<{ matching: MatchingProfile }>('/worker/matching-profile', {
-        homePostcode: postcode.trim(),
-        maxTravelKm: Math.min(40, Math.max(1, Math.round(Number(km) || 10))),
+      // The endpoint takes the whole matching profile – keep the saved location
+      const res = await api.put<{ matching: MatchingProfile; bookable?: Bookable }>('/worker/matching-profile', {
+        homePostcode: matching.homePostcode,
+        maxTravelKm: matching.maxTravelKm,
         excludedServices: noServices,
         excludedExtras: noExtras,
       });
-      onSaved(res.matching);
+      onSaved(res.matching, res.bookable);
       toast.success(t.matchingSaved);
     } catch (err) {
       setError(errorText(err));
@@ -389,29 +403,18 @@ export function MatchingCard({ matching, editable, onSaved }: { matching: Matchi
   };
   const de = locale === 'de';
   const box = (checked: boolean, label: string, onChange: () => void, key: string) => (
-    <label key={key} className="flex min-h-[44px] items-center gap-3 rounded-xl border border-border px-3">
-      <input type="checkbox" className="h-4 w-4 accent-pine" checked={checked} disabled={!editable || pending} onChange={onChange} />
-      <span className="text-sm text-charcoal">{label}</span>
+    <label key={key} className="flex min-h-[48px] items-center gap-3 rounded-xl border border-border px-3">
+      <input type="checkbox" className="h-5 w-5 accent-pine" checked={checked} disabled={!editable || pending} onChange={onChange} />
+      <span className="text-base text-charcoal">{label}</span>
     </label>
   );
 
   return (
-    <PortalCard title={t.locationTitle}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="home-plz">{t.homePostcode}</Label>
-          <Input id="home-plz" inputMode="numeric" maxLength={5} value={postcode} disabled={!editable || pending} onChange={(e) => setPostcode(e.target.value)} className="h-12 text-base" />
-          <p className="text-xs text-muted-grey">{t.homePostcodeHint(matching.effectivePostcode)}</p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="max-km">{t.maxTravelKm}</Label>
-          <Input id="max-km" type="number" min={1} max={40} value={km} disabled={!editable || pending} onChange={(e) => setKm(e.target.value)} className="h-12 text-base" />
-        </div>
-      </div>
-      <fieldset className="mt-5">
+    <PortalCard title={title} description={hint}>
+      <fieldset>
         <legend className="mb-2 text-sm font-medium text-charcoal">{t.services}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
-          {matching.options.services.map((s) => box(!noServices.includes(s.id), de ? s.name : s.nameEn, () => toggle(noServices, setNoServices, s.id), s.id))}
+          {matching.options.services.map((x) => box(!noServices.includes(x.id), de ? x.name : x.nameEn, () => toggle(noServices, setNoServices, x.id), x.id))}
         </div>
       </fieldset>
       <fieldset className="mt-5">
@@ -426,9 +429,9 @@ export function MatchingCard({ matching, editable, onSaved }: { matching: Matchi
         </p>
       )}
       {editable && (
-        <Button type="button" onClick={save} disabled={pending} className="mt-4 h-12">
+        <Button type="button" onClick={save} disabled={pending} className="mt-4 h-12 w-full text-base sm:w-auto">
           {pending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <Save className="mr-2 h-5 w-5" aria-hidden="true" />}
-          {t.saveMatching}
+          {saveLabel}
         </Button>
       )}
     </PortalCard>

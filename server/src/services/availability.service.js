@@ -12,6 +12,7 @@ import {
   DAY_MS,
   httpError,
   parseCalendarDate,
+  slotStartInstant,
   slotStartTime,
   todayInBerlin,
 } from "../utils/helpers.js";
@@ -25,13 +26,13 @@ export const assertBookableDate = (value) => {
   }
 
   const today = todayInBerlin();
-  const earliest = new Date(today.getTime() + DAY_MS); // from tomorrow
+  const earliest = sameDayAllowed() ? today : new Date(today.getTime() + DAY_MS);
   const latest = new Date(
     today.getTime() + OPERATIONS.maxBookingDaysAhead * DAY_MS
   );
 
   if (date < earliest) {
-    throw httpError(400, "Bookings are possible from tomorrow onwards.");
+    throw httpError(400, sameDayAllowed() ? "This date is in the past." : "Bookings are possible from tomorrow onwards.");
   }
 
   if (date > latest) {
@@ -44,10 +45,17 @@ export const assertBookableDate = (value) => {
   return date;
 };
 
+/** Same-day bookings on (OPERATIONS.minLeadHours > 0): today is bookable for start times far enough ahead */
+const sameDayAllowed = () => (OPERATIONS.minLeadHours ?? 0) > 0;
+
+/** Earliest start instant a customer may book now (lead time) */
+const earliestStart = () => Date.now() + (OPERATIONS.minLeadHours ?? 0) * 3_600_000;
+const tooSoon = (date, minutes) => sameDayAllowed() && slotStartInstant(date, toHHMM(minutes)).getTime() < earliestStart();
+
 export const bookableRange = () => {
   const today = todayInBerlin();
   return {
-    from: new Date(today.getTime() + DAY_MS),
+    from: sameDayAllowed() ? today : new Date(today.getTime() + DAY_MS),
     to: new Date(today.getTime() + OPERATIONS.maxBookingDaysAhead * DAY_MS),
   };
 };
@@ -120,7 +128,7 @@ const overlapping = (intervals, start, end) => {
 // ---------------------------------------------------------------------------
 export const cleanerAwareSlots = () => (OPERATIONS.slotCapacity?.mode ?? "cleaners") === "cleaners";
 
-const UNASSIGNED_FIELDS = "preferredDate slot estimate.durationMinutes serviceId extras pets customer customerDetails.postcode assignment.excluded";
+const UNASSIGNED_FIELDS = "preferredDate slot estimate.durationMinutes serviceId extras pets customer customerDetails.postcode assignment.excluded requestedWorker";
 
 const loadCleanerPool = async (dates, excludeId) => {
   if (!cleanerAwareSlots()) return null;
@@ -200,6 +208,10 @@ const startOptions = (slot, intervals, duration, pool = null, job = null) => {
   const step = OPERATIONS.startStepMinutes || 30;
   const options = [];
   for (let t = start; t + duration <= end; t += step) {
+    if (tooSoon(slot.date, t)) {
+      if (fixed) break;
+      continue;
+    }
     const remaining = remainingAt(slot, intervals, pool, t, duration, null, job);
     if (remaining > 0) {
       options.push({
@@ -231,17 +243,19 @@ export const bumpAvailability = () => cache.clear();
 userEvents.on("changed", bumpAvailability);
 
 /** Job filter from query/body: { serviceId, extras, postcode, pets } (all optional) */
-export const slotJobFilter = ({ serviceId, extras, postcode, pets } = {}) => {
+export const slotJobFilter = ({ serviceId, extras, postcode, pets, requestedWorker } = {}) => {
   const list = Array.isArray(extras) ? extras : String(extras ?? "").split(",");
   const job = {
     serviceId: serviceId ? String(serviceId).slice(0, 40) : null,
     extras: list.map((e) => String(e).trim()).filter(Boolean).slice(0, 30).sort(),
     postcode: /^\d{5}$/.test(String(postcode ?? "").trim()) ? String(postcode).trim() : null,
     pets: pets === true || pets === "true" || pets === "1",
+    // Set by the controller from a cleaner discount code (never from the client directly)
+    requestedWorker: requestedWorker ? String(requestedWorker) : null,
   };
-  return job.serviceId || job.extras.length || job.postcode || job.pets ? job : null;
+  return job.serviceId || job.extras.length || job.postcode || job.pets || job.requestedWorker ? job : null;
 };
-const jobKey = (job) => (job ? `${job.serviceId}|${job.extras.join(",")}|${job.postcode}|${job.pets}` : "-");
+const jobKey = (job) => (job ? `${job.serviceId}|${job.extras.join(",")}|${job.postcode}|${job.pets}|${job.requestedWorker ?? ""}` : "-");
 const cached = async (key, fn) => {
   const hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.value;
@@ -301,6 +315,33 @@ const computeAvailableDays = async (from, to, durationMinutes, job = null) => {
     .map(([date, freeSlots]) => ({ date, freeSlots }));
 };
 
+/**
+ * Every bookable day (today … maxBookingDaysAhead) gets the default window
+ * when it has none yet, so the calendar follows the cleaners' own hours
+ * instead of hand-made admin windows. Days the admin closed keep their
+ * (inactive) window and are never re-opened here. Idempotent.
+ */
+export const ensureDefaultWindows = async () => {
+  const def = OPERATIONS.defaultWindow;
+  if (!def?.startTime || !def?.endTime || !(def.capacity > 0)) return 0;
+  const today = todayInBerlin();
+  const last = new Date(today.getTime() + OPERATIONS.maxBookingDaysAhead * DAY_MS);
+  const existing = new Set(
+    (await AvailabilitySlot.find({ date: { $gte: today, $lte: last } }).select("date").lean()).map((w) => w.date.getTime())
+  );
+  const docs = [];
+  for (let t = today.getTime(); t <= last.getTime(); t += DAY_MS) {
+    if (!existing.has(t)) docs.push({ date: new Date(t), startTime: def.startTime, endTime: def.endTime, capacity: def.capacity, active: true, note: "auto" });
+  }
+  if (docs.length) {
+    await AvailabilitySlot.insertMany(docs, { ordered: false }).catch((error) => {
+      if (error?.code !== 11000 && !error?.writeErrors) throw error; // parallel run created some already
+    });
+    bumpAvailability();
+  }
+  return docs.length;
+};
+
 /** Highest number of jobs running at the same time in a window (for admin edits) */
 export const peakConcurrency = async (slot) => {
   const intervals = (
@@ -324,6 +365,7 @@ const fitsWindow = (slot, start, duration, intervals, pool = null, excludeId = n
   if (fixed && start !== ws) return false;
   const step = OPERATIONS.startStepMinutes || 30;
   if (!fixed && (start - ws) % step !== 0) return false;
+  if (tooSoon(slot.date, start)) return false;
   return remainingAt(slot, intervals, pool, start, duration, excludeId, job) > 0;
 };
 

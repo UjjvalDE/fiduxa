@@ -44,6 +44,9 @@ function PaymentInfo({ booking }: { booking: Booking }) {
   const cash = useMessages(cashMessages);
   const f = useFormat();
   if (!booking.payment) return <span className="text-muted-grey">–</span>;
+  // Ended without any payment (cancelled / expired / quote declined): nothing is owed
+  const ended = ['cancelled', 'expired', 'rejected', 'quotation_rejected'].includes(booking.status);
+  if (ended && booking.payment.status === 'unpaid') return <span className="text-xs text-muted-grey">{t.list.notCharged}</span>;
   const hold =
     booking.status === 'payment_pending' && booking.holdExpiresAt ? new Date(booking.holdExpiresAt) : null;
   return (

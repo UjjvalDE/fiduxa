@@ -7,6 +7,8 @@ import { LocaleProvider } from '@/lib/i18n/client';
 import { getLocale } from '@/lib/i18n/server';
 import { Toaster } from '@/componets/ui/sonner';
 import { NetworkStatusProvider } from '@/componets/resilience/network-status';
+import { Suspense } from 'react';
+import { NavProgress } from '@/componets/site/nav-progress';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
@@ -57,6 +59,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: translationGuard }} />
       </head>
       <body className={inter.className}>
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <LocaleProvider initialLocale={locale}>
           <NetworkStatusProvider>
             <AuthProvider>{children}</AuthProvider>

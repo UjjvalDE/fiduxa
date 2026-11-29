@@ -48,6 +48,7 @@ export const PROBLEM_LABELS = {
   inactive: "not active",
   paused: "paused",
   excluded: "removed from this booking",
+  requested_other: "customer booked another cleaner (cleaner code)",
   customer_blocked: "customer asked for another cleaner",
   holiday: "holiday",
   day_off: "marked the day as unavailable",
@@ -78,6 +79,7 @@ export const jobProfile = (b) => ({
   customer: b.customer ?? null,
   series: b.series ?? null,
   excluded: (b.assignment?.excluded ?? b.excluded ?? []).map(String),
+  requestedWorker: b.requestedWorker ? String(b.requestedWorker) : null,
 });
 
 const dayKey = (date) => new Date(date).toISOString().slice(0, 10);
@@ -173,6 +175,8 @@ export const suitabilityProblem = (worker, job, ctx = {}, { strictHours = true, 
   const id = String(worker._id);
   if (worker.role !== "worker" || worker.workerStatus !== "approved" || worker.isActive === false || !worker.emailVerified) return "inactive";
   if (isPaused(worker)) return "paused";
+  // Booked with a cleaner discount code → only that cleaner
+  if (job.requestedWorker && String(job.requestedWorker) !== id) return "requested_other";
   if (ctx.excluded?.has(id) || job.excluded?.includes(id)) return "excluded";
   if (ctx.blocked?.has(id)) return "customer_blocked";
   const mismatch = jobMismatch(worker, job, { strictHours });

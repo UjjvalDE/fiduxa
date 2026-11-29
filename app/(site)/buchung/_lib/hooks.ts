@@ -82,12 +82,20 @@ export function useExtras(serviceId: string | null) {
  * `duration` minutes. `duration` null = not known yet (idle).
  */
 /** Job details known so far: only times with a SUITABLE cleaner are listed */
-export type SlotJobFilter = { serviceId?: string | null; extras?: string[]; postcode?: string | null; pets?: boolean | null };
+export type SlotJobFilter = {
+  serviceId?: string | null;
+  extras?: string[];
+  postcode?: string | null;
+  pets?: boolean | null;
+  /** Cleaner discount code: only times when THAT cleaner is free */
+  cleanerCode?: string | null;
+};
 const jobParams = (job?: SlotJobFilter) => ({
   serviceId: job?.serviceId ?? undefined,
   extras: job?.extras?.length ? [...job.extras].sort().join(',') : undefined,
   postcode: job?.postcode && /^\d{5}$/.test(job.postcode) ? job.postcode : undefined,
   pets: job?.pets ? true : undefined,
+  cleanerCode: job?.cleanerCode?.trim() ? job.cleanerCode.trim().toUpperCase() : undefined,
 });
 
 export function useAvailableDays(from: string, to: string, duration: number | null, job?: SlotJobFilter) {

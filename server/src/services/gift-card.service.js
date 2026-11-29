@@ -35,9 +35,11 @@ export const expiryFor = (date = new Date(), years = GIFT_CARDS.validityYears) =
 
 /**
  * Usable card for a code, or { reason }.
- * reasons: invalid, not_found, not_active, disabled, expired, empty
+ * reasons: invalid, not_found, not_active, disabled, expired, empty,
+ *          other_account (already used by another customer account)
+ * `userId`: the customer who wants to use it (omit for a pure balance lookup)
  */
-export const findUsableGiftCard = async (input) => {
+export const findUsableGiftCard = async (input, { userId = null } = {}) => {
   const code = normalizeGiftCardCode(input);
   if (!code) return { reason: "invalid" };
   const card = await GiftCard.findOne({ code }).lean();
@@ -46,6 +48,7 @@ export const findUsableGiftCard = async (input) => {
   if (card.status === "expired" || (card.expiresAt && card.expiresAt <= new Date())) return { reason: "expired", code };
   if (!["active", "redeemed"].includes(card.status)) return { reason: "not_active", code };
   if (card.balanceCents <= 0) return { reason: "empty", code };
+  if (userId && card.owner && String(card.owner) !== String(userId)) return { reason: "other_account", code };
   return { card, code };
 };
 
@@ -59,16 +62,27 @@ const ledger = async (entry) => {
   }
 };
 
-/** Take `amountCents` from a card for a booking. Throws 409 if not possible. */
-export const reserveGiftCardAmount = async ({ cardId, bookingId, amountCents, actor, attempt = 0 }) => {
+/**
+ * Take `amountCents` from a card for a booking. Throws 409 if not possible.
+ * `ownerId`: the customer of the booking. The first customer to use a card
+ * becomes its owner (atomically, in the same update); afterwards only that
+ * account can use the remaining balance.
+ */
+export const reserveGiftCardAmount = async ({ cardId, bookingId, amountCents, actor, ownerId = null, attempt = 0 }) => {
   const updated = await GiftCard.findOneAndUpdate(
     {
       _id: cardId,
       status: "active",
       balanceCents: { $gte: amountCents },
-      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+      $and: [
+        { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] },
+        ...(ownerId ? [{ $or: [{ owner: null }, { owner: ownerId }] }] : []),
+      ],
     },
-    { $inc: { balanceCents: -amountCents } },
+    {
+      $inc: { balanceCents: -amountCents },
+      ...(ownerId && { $set: { owner: ownerId }, $min: { claimedAt: new Date() } }),
+    },
     { returnDocument: "after" }
   );
   if (!updated) throw httpError(409, "The gift card balance has changed. Please check the price again.");

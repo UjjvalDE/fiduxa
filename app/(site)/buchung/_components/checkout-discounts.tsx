@@ -38,7 +38,7 @@ export function PromoCodeField({
   error?: string;
   disabled?: boolean;
 }) {
-  const t = useMessages(pricingMessages).promo;
+  const { promo: t, cleaner: tc } = useMessages(pricingMessages);
   const f = useFormat();
   const [value, setValue] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -48,7 +48,11 @@ export function PromoCodeField({
 
   let status: { tone: 'ok' | 'info' | 'error'; text: string } | null = null;
   if (result) {
-    if (result.ok && !result.superseded) status = { tone: 'ok', text: t.applied(result.code, f.euro(result.discountCents)) };
+    if (result.ok && !result.superseded) {
+      const applied = t.applied(result.code, f.euro(result.discountCents));
+      // Cleaner code: the booking goes directly to that cleaner
+      status = { tone: 'ok', text: result.cleaner ? `${applied} ${tc.applied(result.cleaner.name)}` : applied };
+    }
     else if (result.ok) status = { tone: 'info', text: quote.quote?.promotion?.kind === 'welcome' ? t.supersededWelcome : t.supersededOther };
     else status = { tone: 'error', text: (result.reason && t.reasons[result.reason]) || t.reasons.not_found };
   }
