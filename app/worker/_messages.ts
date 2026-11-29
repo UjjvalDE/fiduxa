@@ -26,6 +26,9 @@ const de = {
     cancelled: 'Abgesagt',
   } as Record<JobStatusKey, string>,
   card: {
+    earnLabel: 'Dein Verdienst',
+    earnFinal: 'verdient',
+    earnPreview: 'nach Provision',
     approx: (duration: string) => `ca. ${duration}`,
     details: 'Details',
   },
@@ -180,8 +183,8 @@ const de = {
     onTheWaySuccess: 'Die Kundschaft wurde informiert. Gute Fahrt!',
     onTheWaySince: (time: string) => `Du bist unterwegs seit ${time}. Die Kundschaft weiß Bescheid.`,
     startOn: (date: string) => `Am ${date} kannst du hier starten.`,
-    release: 'Auftrag abgeben',
-    releaseHint: (hours: number) => `Abgeben ist bis ${hours} Stunden vor Beginn möglich.`,
+    release: 'Schicht absagen',
+    releaseHint: (hours: number) => `Absagen ist bis ${hours} Stunden vor Beginn möglich.`,
     releaseTooLate: (hours: number) =>
       `Weniger als ${hours} Stunden bis zum Start – abgeben geht jetzt nur noch telefonisch über das Büro.`,
     checklist: 'Checkliste',
@@ -227,15 +230,15 @@ const de = {
     priorityBlockedAt: (time: string) => `Dieser Auftrag ist noch reserviert. Ab ${time} Uhr kannst du ihn annehmen.`,
   },
   releaseDialog: {
-    title: 'Auftrag abgeben?',
+    title: 'Schicht absagen?',
     description:
-      'Der Auftrag geht zurück ans Büro und wird anderen Reinigungskräften angeboten. Bitte nenne kurz den Grund.',
+      'Die Schicht wird sofort allen anderen freien Reinigungskräften angeboten. Bitte nenne kurz den Grund.',
     reason: 'Grund',
     reasonHint: 'Mindestens 3 Zeichen. Das Büro sieht deinen Grund.',
     errReason: 'Bitte gib einen Grund an (mind. 3 Zeichen).',
     cancel: 'Behalten',
-    submit: 'Verbindlich abgeben',
-    success: 'Auftrag abgegeben.',
+    submit: 'Schicht verbindlich absagen',
+    success: 'Schicht abgesagt – sie ist jetzt für andere Reinigungskräfte offen.',
   },
   /** English API messages of the job marketplace (see translateWorkerError) */
   apiErrors: {
@@ -246,7 +249,7 @@ const de = {
       `Aufträge können bis ${hours} Stunden vor Beginn abgegeben werden. Bitte ruf im Büro an.`,
     jobAccepted: 'Auftrag angenommen.',
     jobDeclined: 'Auftrag abgelehnt.',
-    jobReleased: 'Auftrag abgegeben.',
+    jobReleased: 'Schicht abgesagt.',
     customerInformed: 'Die Kundschaft wurde informiert.',
   },
   completeDialog: {
@@ -299,6 +302,9 @@ const en: WorkerMessages = {
     cancelled: 'Cancelled',
   },
   card: {
+    earnLabel: 'Your earnings',
+    earnFinal: 'earned',
+    earnPreview: 'after commission',
     approx: (duration) => `approx. ${duration}`,
     details: 'Details',
   },
@@ -449,8 +455,8 @@ const en: WorkerMessages = {
     onTheWaySuccess: 'The customer has been informed. Safe travels!',
     onTheWaySince: (time) => `You have been on your way since ${time}. The customer knows.`,
     startOn: (date) => `You can start here on ${date}.`,
-    release: 'Hand job back',
-    releaseHint: (hours) => `You can hand a job back up to ${hours} hours before the start.`,
+    release: 'Cancel shift',
+    releaseHint: (hours) => `You can cancel a shift up to ${hours} hours before the start.`,
     releaseTooLate: (hours) =>
       `Less than ${hours} hours until the start – you can now only hand it back by calling the office.`,
     checklist: 'Checklist',
@@ -494,14 +500,14 @@ const en: WorkerMessages = {
     priorityBlockedAt: (time) => `This job is still reserved. You can accept it from ${time}.`,
   },
   releaseDialog: {
-    title: 'Hand this job back?',
-    description: 'The job goes back to the office and is offered to other cleaners. Please give a short reason.',
+    title: 'Cancel this shift?',
+    description: 'The shift is offered to all other free cleaners right away. Please give a short reason.',
     reason: 'Reason',
     reasonHint: 'At least 3 characters. The office will see your reason.',
     errReason: 'Please give a reason (at least 3 characters).',
-    cancel: 'Keep job',
-    submit: 'Hand back',
-    success: 'Job handed back.',
+    cancel: 'Keep shift',
+    submit: 'Cancel shift',
+    success: 'Shift cancelled – it is now open to other cleaners.',
   },
   apiErrors: {
     noLongerAvailable: 'This job is no longer available – someone was faster.',
@@ -560,6 +566,9 @@ const pl: WorkerMessages = {
     cancelled: 'Odwołane',
   },
   card: {
+    earnLabel: 'Twój zarobek',
+    earnFinal: 'zarobione',
+    earnPreview: 'po prowizji',
     approx: (duration) => `ok. ${duration}`,
     details: 'Szczegóły',
   },
@@ -714,7 +723,7 @@ const pl: WorkerMessages = {
     onTheWaySuccess: 'Klient został poinformowany. Szerokiej drogi!',
     onTheWaySince: (time) => `Jesteś w drodze od ${time}. Klient już o tym wie.`,
     startOn: (date) => `Rozpocząć możesz tutaj w dniu zlecenia: ${date}.`,
-    release: 'Oddaj zlecenie',
+    release: 'Odwołaj zmianę',
     releaseHint: (hours) => `Zlecenie możesz oddać najpóźniej ${hours} ${plPlural(hours, 'godzinę', 'godziny', 'godzin')} przed rozpoczęciem.`,
     releaseTooLate: (hours) =>
       `Do rozpoczęcia zostało mniej niż ${hours} ${plPlural(hours, 'godzina', 'godziny', 'godzin')} – oddać zlecenie możesz już tylko telefonicznie przez biuro.`,
@@ -760,15 +769,15 @@ const pl: WorkerMessages = {
     priorityBlockedAt: (time) => `To zlecenie jest jeszcze zarezerwowane. Możesz je przyjąć od ${time}.`,
   },
   releaseDialog: {
-    title: 'Oddać to zlecenie?',
+    title: 'Odwołać tę zmianę?',
     description:
-      'Zlecenie wróci do biura i zostanie zaproponowane innym osobom sprzątającym. Podaj proszę krótko powód.',
+      'Zmiana zostanie od razu zaproponowana wszystkim innym wolnym osobom sprzątającym. Podaj krótko powód.',
     reason: 'Powód',
     reasonHint: 'Co najmniej 3 znaki. Biuro zobaczy podany powód.',
     errReason: 'Podaj powód (co najmniej 3 znaki).',
     cancel: 'Zostaw zlecenie',
-    submit: 'Oddaj zlecenie',
-    success: 'Zlecenie oddane.',
+    submit: 'Odwołaj zmianę',
+    success: 'Zmiana odwołana – jest teraz otwarta dla innych osób sprzątających.',
   },
   apiErrors: {
     noLongerAvailable: 'To zlecenie nie jest już dostępne – ktoś był szybszy.',
@@ -778,7 +787,7 @@ const pl: WorkerMessages = {
       `Zlecenie można oddać najpóźniej ${hours} ${plPlural(hours, 'godzinę', 'godziny', 'godzin')} przed rozpoczęciem. Zadzwoń proszę do biura.`,
     jobAccepted: 'Zlecenie przyjęte.',
     jobDeclined: 'Zlecenie odrzucone.',
-    jobReleased: 'Zlecenie oddane.',
+    jobReleased: 'Zmiana odwołana.',
     customerInformed: 'Klient został poinformowany.',
   },
   completeDialog: {

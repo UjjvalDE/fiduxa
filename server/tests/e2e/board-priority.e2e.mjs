@@ -104,6 +104,28 @@ const race = await Promise.all([outT, inT].map((t) => call("POST", `/worker/jobs
 check("two cleaners accept at once: exactly one gets it", race.filter((x) => x.status === 200).length === 1 && race.filter((x) => x.status === 409).length === 1, race.map((x) => x.status));
 check("job assigned to the winner", (await Booking.findById(job._id)).assignedWorker != null, null);
 
+// ---------- Cancelled shift goes to everyone at once ----------
+{
+  const { b: shift } = await confirmNew(carlT, day(7), "09:00");
+  const tops = shift.jobOffer.priorityWorkers.map(String);
+  const inW = workers.find((w) => tops.includes(String(w._id)));
+  const outW = workers.find((w) => !tops.includes(String(w._id)));
+  const inTok = await login(inW.email);
+  const outTok = await login(outW.email);
+  let x = await call("POST", `/worker/jobs/${shift._id}/accept`, {}, inTok);
+  check("top cleaner accepts during the window", x.status === 200, [x.status, x.body.message]);
+  x = await call("POST", `/worker/jobs/${shift._id}/release`, { reason: "Krank" }, inTok);
+  check("cleaner cancels the shift", x.status === 200, [x.status, x.body.message]);
+  x = await call("GET", "/worker/jobs/open", null, outTok);
+  const seen = x.body.jobs?.find((j) => j.reference === shift.reference);
+  check("cancelled shift is open to EVERY free cleaner at once (no window), with pay shown", Boolean(seen) && !seen.priority && seen.pay?.amountCents > 0, seen);
+  x = await call("POST", `/worker/jobs/${shift._id}/accept`, {}, outTok);
+  check("…and another cleaner can take it right away", x.status === 200, [x.status, x.body.message]);
+  x = await call("GET", "/worker/jobs", null, outTok);
+  const mine = (x.body.jobs ?? []).find((j) => j.reference === shift.reference);
+  check("own upcoming shift shows the earnings after commission", mine?.pay?.amountCents > 0 && mine.pay.final === false, mine?.pay);
+}
+
 // ---------- Nobody accepts → automatic fallback 24 h before ----------
 const { b: lonely } = await confirmNew(doraT, day(6), "10:00", contact("dora@t.local"));
 check("second job also offered to the top 10", lonely.jobOffer.priorityWorkers.length === 10 && !lonely.assignedWorker, lonely.jobOffer);

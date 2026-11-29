@@ -85,7 +85,8 @@ export function JobCard({ job, unread = 0 }: { job: WorkerJobWithSlot; unread?: 
           </span>
         )}
       </div>
-      <ul className="mt-3 space-y-1.5 text-sm text-charcoal">
+      <div className="mt-3 flex items-center justify-between gap-4">
+      <ul className="min-w-0 space-y-1.5 text-sm text-charcoal">
         <li className="flex items-center gap-2">
           <CalendarDays className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
           {f.dateLong(job.preferredDate)}
@@ -101,6 +102,21 @@ export function JobCard({ job, unread = 0 }: { job: WorkerJobWithSlot; unread?: 
           </span>
         </li>
       </ul>
+      {job.pay && (
+        // What the cleaner earns for this shift (after commission) – final once the job is done
+        <div className="shrink-0 text-right">
+          <p className="text-xs font-medium text-muted-grey">{t.card.earnLabel}</p>
+          <p className="text-xl font-bold text-pine-dark">{f.euro(job.pay.amountCents)}</p>
+          <p className="text-xs text-muted-grey">
+            {job.pay.final
+              ? t.card.earnFinal
+              : job.pay.basis === 'commission' && job.pay.commissionPct != null
+                ? t.open.payAfterCommission(job.pay.commissionPct)
+                : t.card.earnPreview}
+          </p>
+        </div>
+      )}
+      </div>
       {(job.pets || unread > 0 || job.cash) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {job.cash && <CashBadge amount={job.cash.collected ? undefined : f.euro(job.cash.amountCents)} />}

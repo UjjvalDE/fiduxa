@@ -749,6 +749,21 @@ export const releaseJob = async (req, res, next) => {
     booking.assignedBy = undefined;
     booking.jobOffer.releasedBy.addToSet(req.user._id);
     booking.set("jobOffer.unassignedAlertSentAt", undefined);
+    // A cancelled shift is offered to EVERY free cleaner at once – no top-cleaner
+    // window, no reservation for the cleaner who just cancelled
+    booking.set("jobOffer.priorityWorkers", []);
+    booking.set("jobOffer.priorityWorker", null);
+    booking.set("jobOffer.priorityUntil", null);
+    booking.set("jobOffer.openedAt", new Date());
+    if (booking.requestedWorker && String(booking.requestedWorker) === String(req.user._id)) {
+      // Booked with this cleaner's code: another cleaner takes over, so the
+      // discount is no longer paid from the cancelling cleaner's share
+      booking.requestedWorker = null;
+      if (booking.pricing?.promotion?.funding === "cleaner") {
+        booking.set("pricing.promotion.funding", "shared");
+        booking.markModified("pricing.promotion");
+      }
+    }
     booking.statusHistory.push({
       status: "confirmed",
       changedBy: req.user._id,
