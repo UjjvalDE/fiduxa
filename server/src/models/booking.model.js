@@ -309,6 +309,8 @@ const bookingSchema = new mongoose.Schema(
       paidAt: Date,
       refundedAt: Date,
       checkoutSessionId: { type: String, default: null },
+      // PayPal mode of the online payment: "sandbox" = demo money (test invoice, no cleaner pay)
+      mode: { type: String, enum: ["live", "sandbox", null], default: null },
       // "stripe" = online checkout, "invoice" = Stripe not configured / manual
       // gift_card = fully covered by gift cards (nothing left to pay)
       method: { type: String, enum: ["stripe", "paypal", "cash", "invoice", "gift_card"], default: "stripe" },

@@ -1,4 +1,5 @@
 // Buying a gift card: create (pending) → pay (PayPal / Stripe) → activate → email.
+import { isDemoPaymentMode } from "./paypal-mode.js";
 import GiftCard from "../models/gift-card.model.js";
 import Payment from "../models/payment.model.js";
 import User from "../models/user.model.js";
@@ -61,9 +62,10 @@ export const startGiftCardPayment = async (card, user, method) => {
   let sessionId;
   let url;
   let expiresAt;
+  let mode = null;
 
   if (chosen === "paypal") {
-    ({ orderId: sessionId, url } = await createPayPalOrder({
+    ({ orderId: sessionId, url, mode } = await createPayPalOrder({
       referenceId: String(card._id),
       invoiceId: `GC-${card._id}-${Date.now().toString(36)}`,
       description: `${label} für ${card.recipientName}`,
@@ -103,12 +105,15 @@ export const startGiftCardPayment = async (card, user, method) => {
         currency: "EUR",
         status: "created",
         checkoutUrl: url,
+        mode,
         expiresAt,
       },
     },
     { upsert: true }
   );
   card.set("payment.method", chosen);
+  // Paid with demo money → a demo card (refused once payments are live again)
+  card.set("demo", isDemoPaymentMode(mode));
   card.set("payment.checkoutSessionId", sessionId);
   card.pendingExpiresAt = new Date(Date.now() + PENDING_MINUTES * 60 * 1000);
   await card.save();

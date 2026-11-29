@@ -17,6 +17,7 @@
 // § 35a EStG (haushaltsnahe Dienstleistungen): Fiduxa charges working time,
 // so the WHOLE invoice amount (incl. VAT) counts as labour costs. Cash
 // payments do not qualify (§ 35a Abs. 5 S. 3 EStG requires a bank transfer).
+import { isDemoPaymentMode } from "./paypal-mode.js";
 import PDFDocument from "pdfkit";
 import { keys, loadBytes, removeStoredKeys, storeBytes } from "./file-store.service.js";
 
@@ -223,16 +224,23 @@ const T = {
 // Numbers
 // ---------------------------------------------------------------------------
 
-/** Next sequential invoice number for the year, e.g. FX-2026-000001 */
-export const nextInvoiceNumber = async (date = new Date()) => {
+/**
+ * Next sequential invoice number for the year, e.g. FX-2026-000001.
+ * Demo payments (PayPal sandbox) get their own series TEST-2026-000001, so the
+ * real numbers stay gapless (GoBD) and test invoices are never mistaken for real ones.
+ */
+export const nextInvoiceNumber = async (date = new Date(), { demo = false } = {}) => {
   const year = date.getFullYear();
   const counter = await Counter.findOneAndUpdate(
-    { _id: `invoice-${year}` },
+    { _id: `${demo ? "invoice-test" : "invoice"}-${year}` },
     { $inc: { sequence: 1 } },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   );
-  return `FX-${year}-${String(counter.sequence).padStart(6, "0")}`;
+  return `${demo ? "TEST" : "FX"}-${year}-${String(counter.sequence).padStart(6, "0")}`;
 };
+
+/** Paid with PayPal demo money (payments were in demo mode) */
+export const isDemoBooking = (booking) => isDemoPaymentMode(booking?.payment?.mode);
 
 // ---------------------------------------------------------------------------
 // Figures (from the booking's pricing snapshot)
@@ -344,6 +352,13 @@ export const renderInvoicePdf = async ({ booking, number, issuedAt, figures }) =
   const out = toBuffer(doc);
 
   header(doc, t.invoice, number);
+  if (isDemoBooking(booking)) {
+    // Demo payment: unmistakable test invoice
+    doc.save();
+    doc.fillColor("#b45309").font("Helvetica-Bold").fontSize(12)
+      .text(l === "de" ? "TESTRECHNUNG – Demo-Zahlung, kein echtes Geld" : l === "pl" ? "FAKTURA TESTOWA – płatność demo, bez prawdziwych pieniędzy" : "TEST INVOICE – demo payment, no real money", PAGE.left, 95, { width: PAGE.width, align: "right" });
+    doc.restore();
+  }
 
   // Address blocks
   const cd = booking.customerDetails ?? {};
@@ -473,7 +488,7 @@ export const issueInvoiceForBooking = async (booking) => {
   }
 
   const issuedAt = new Date();
-  const number = await nextInvoiceNumber(issuedAt);
+  const number = await nextInvoiceNumber(issuedAt, { demo: isDemoBooking(booking) });
   const figures = invoiceFigures(booking);
   const pdf = await renderInvoicePdf({ booking, number, issuedAt, figures });
   const file = await storeBytes(keys.invoice(number, issuedAt), pdf, "application/pdf", { inlineField: "pdf" });

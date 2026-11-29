@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { demoModeActive, paypalMode } from "../services/paypal-mode.js";
 import { EXTRAS, SERVICES, extraAvailableFor, findService } from "../data/catalogue.js";
 import { OPERATIONS, PRICING } from "../config/pricing.js";
 import { cashAllowed } from "../services/payment.service.js";
@@ -66,6 +67,9 @@ export const getPublicPricing = (req, res) => {
       maxBookingDaysAhead: OPERATIONS.maxBookingDaysAhead,
       startStepMinutes: OPERATIONS.startStepMinutes,
       cashEnabled: cashAllowed(),
+      // "sandbox" = demo payments: the site shows a test-mode notice, no real money
+      paymentMode: paypalMode(),
+      paymentDemo: demoModeActive(),
     },
   });
 };

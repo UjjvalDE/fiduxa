@@ -17,6 +17,7 @@ import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import type { CustomerGiftCard, GiftCardConfig, GiftCardDesign, PaymentMethod } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { berlinToday, useApi, useErrorText } from '@/app/admin/_components/use-api';
+import { PaymentDemoNotice } from '../../_shared/payment-demo-notice';
 import { PaymentMethodPicker, payButtonClass } from '../../_shared/payment-methods';
 import { ErrorBox, FieldError, FormField, inputClass, textareaClass } from '../../buchung/_components/form-field';
 import messages from '../_messages';
@@ -551,6 +552,8 @@ export function GiftCardShop() {
               <ErrorBox message={submitError} />
             </div>
           )}
+
+          {(method === 'paypal' || (!method && methods.includes('paypal'))) && <PaymentDemoNotice className="mt-4" />}
 
           <button
             type="submit"

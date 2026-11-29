@@ -24,6 +24,8 @@ const paymentSchema = new mongoose.Schema(
       index: true,
     },
     provider: { type: String, enum: ["stripe", "paypal", "cash"], default: "stripe" },
+    // PayPal system the order was created in: "live" (real money) | "sandbox" (demo money)
+    mode: { type: String, enum: ["live", "sandbox", null], default: null },
     // Stripe: Checkout Session id · PayPal: order id
     // Dev/test only (PAYPAL_SIMULATE=true): order "approved" via the simulator –
     // capturePayPalOrder() then completes it without calling PayPal.

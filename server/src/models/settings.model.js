@@ -19,6 +19,8 @@ const settingsSchema = new mongoose.Schema(
 
     // Homepage reviews: "showcase" = fixed sample reviews, "real" = published customer reviews
     homeReviewsMode: { type: String, enum: ["showcase", "real"] },
+    // Admin switch: PayPal "live" (real money) or "sandbox" (demo money). Unset = PAYPAL_MODE env.
+    paypalMode: { type: String, enum: ["live", "sandbox"] },
 
     pricing: {
       hourlyRateCents: { type: Number, min: 500, max: 20000 },

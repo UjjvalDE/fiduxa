@@ -17,6 +17,7 @@ import { RefundDialog, refundableCents } from '../_components/refund-dialog';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, PaginationBar } from '../_components/states';
 import { useApi, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
+import { PaymentModeCard } from './payment-mode-card';
 
 const KEYS = ['status', 'page', 'bookingId'] as const;
 
@@ -76,6 +77,8 @@ function PaymentsList() {
         title={t.title}
         description={t.description}
       />
+
+      <PaymentModeCard />
 
       {data && !data.onlinePaymentAvailable && (
         <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">

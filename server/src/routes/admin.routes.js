@@ -73,7 +73,9 @@ import {
   setWorkerPayRate,
 } from "../controllers/admin-payout.controller.js";
 
-import { getHomeReviewsMode, getSettings, recordBookingCash, setHomeReviewsMode, updateSettings } from "../controllers/admin-settings.controller.js";
+import { getHomeReviewsMode, getSettings, recordBookingCash, setHomeReviewsMode,
+  getPaymentMode,
+  setPaymentMode, updateSettings } from "../controllers/admin-settings.controller.js";
 import { createAdmin, listAdmins, resendAdminInvite, setAdminActive } from "../controllers/admin-team.controller.js";
 
 import {
@@ -162,6 +164,9 @@ adminRouter.get("/settings", getSettings);
 adminRouter.put("/settings", updateSettings);
 adminRouter.get("/home-reviews", getHomeReviewsMode);
 adminRouter.put("/home-reviews", setHomeReviewsMode);
+// Payment mode switch: live (real money) / demo (PayPal sandbox)
+adminRouter.get("/payment-mode", getPaymentMode);
+adminRouter.put("/payment-mode", setPaymentMode);
 
 // Promotions (welcome offer, campaigns, coupons)
 adminRouter.get("/promotions", listPromotions);

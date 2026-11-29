@@ -45,6 +45,7 @@ import { useMessages } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 
 import adminMessages, { type AdminMessages } from '../_messages';
+import { PaymentDemoBanner } from './payment-demo-banner';
 
 const NAV: { href: string; key: keyof AdminMessages['nav']; icon: typeof LayoutDashboard; exact?: boolean }[] = [
   { href: '/admin', key: 'overview', icon: LayoutDashboard, exact: true },
@@ -387,6 +388,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </Sheet>
           </div>
         </header>
+
+        <div className="lg:ml-64">
+          <PaymentDemoBanner />
+        </div>
 
         <main id="admin-main" tabIndex={-1} className="focus:outline-none px-4 py-6 sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
           <div className="mx-auto max-w-7xl">{children}</div>

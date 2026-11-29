@@ -76,7 +76,13 @@ export interface PublicPricing {
   startStepMinutes?: number;
   /** Customers may pay the cleaner in cash after the job */
   cashEnabled?: boolean;
+  /** PayPal mode: live = real money, sandbox = test money */
+  paymentMode?: PaymentMode;
+  /** true only in production when payments are switched to demo (sandbox) */
+  paymentDemo?: boolean;
 }
+
+export type PaymentMode = 'live' | 'sandbox';
 
 export interface Estimate {
   /** Booked duration (customer choice, or the recommendation by default) */
@@ -255,6 +261,8 @@ export interface BookingPayment {
   refundedAt?: string;
   checkoutSessionId?: string | null;
   method?: 'stripe' | 'paypal' | 'cash' | 'invoice' | 'gift_card';
+  /** PayPal mode the payment was made in (sandbox = demo money) */
+  mode?: PaymentMode | null;
   cashCollectedCents?: number;
   cashCollectedAt?: string;
 }
@@ -303,6 +311,8 @@ export interface StatusHistoryEntry {
 }
 
 export interface Booking {
+  /** Invoice issued once paid; demo payments get "TEST-YYYY-NNNNNN" numbers */
+  invoice?: { number?: string; issuedAt?: string };
   /** Automatic assignment (round 3) – customer-visible part */
   assignment?: { state?: 'assigned' | 'needs_attention' | null; reason?: string; customerChoice?: 'wait' | 'rescheduled' | 'cancelled' | null; alternatives?: BookingAlternative[] };
   _id: string;
@@ -903,7 +913,9 @@ export type PromotionReason =
 
 export type GiftCardReason = 'invalid' | 'not_found' | 'not_active' | 'disabled' | 'expired' | 'empty' | 'too_many' | 'not_needed'
   /** already linked to another customer account */
-  | 'other_account';
+  | 'other_account'
+  /** bought with demo (test) money – only valid while demo mode is on */
+  | 'demo_card';
 
 /** POST /bookings/quote → quote (all amounts in cents, computed on the server) */
 export interface Quote {

@@ -1,16 +1,18 @@
 // PayPal Orders v2 (REST, no SDK).
-//   PAYPAL_MODE=live → live API with PAYPAL_CLIENT_ID + PAYPAL_SECRET_KEY (real money)
-//   otherwise        → sandbox API with PAYPALAPIKEY + PAYPALSECRET_KEY (test money)
-// Live keys are never used unless PAYPAL_MODE=live is set explicitly.
+//   mode "live"    → live API with PAYPAL_CLIENT_ID + PAYPAL_SECRET_KEY (real money)
+//   mode "sandbox" → sandbox API with PAYPALAPIKEY + PAYPALSECRET_KEY (demo money)
+// The current mode comes from paypal-mode.js (admin switch, else PAYPAL_MODE).
+// Capture/refund use the mode stored on the Payment, never the current switch.
 import Payment from "../models/payment.model.js";
 import { findService } from "../data/catalogue.js";
 import { OPERATIONS } from "../config/pricing.js";
 import { httpError, slotLabel } from "../utils/helpers.js";
+import { keysConfigured, paypalMode } from "./paypal-mode.js";
 
 const LOCALES = { de: "de-DE", en: "en-GB", pl: "pl-PL" };
 export const ORDER_LIFETIME_MINUTES = 30;
 
-export const isPayPalLive = () => process.env.PAYPAL_MODE === "live";
+export const isPayPalLive = (mode = paypalMode()) => mode === "live";
 
 /**
  * Dev/test PayPal approval simulator. Allowed ONLY when NODE_ENV is
@@ -27,47 +29,45 @@ export const isPayPalSimulationAllowed = () => {
 };
 export const SIMULATED_CAPTURE_PREFIX = "SIMCAP-";
 
-const credentials = () =>
-  isPayPalLive()
+const credentials = (mode = paypalMode()) =>
+  isPayPalLive(mode)
     ? { id: process.env.PAYPAL_CLIENT_ID, secret: process.env.PAYPAL_SECRET_KEY }
     : { id: process.env.PAYPALAPIKEY, secret: process.env.PAYPALSECRET_KEY };
 
-export const isPayPalConfigured = () => {
-  const { id, secret } = credentials();
-  return Boolean(id && secret);
-};
+export const isPayPalConfigured = (mode = paypalMode()) => keysConfigured(mode);
 
-const apiBase = () =>
+const apiBase = (mode = paypalMode()) =>
   (process.env.PAYPAL_API_BASE ||
-    (isPayPalLive() ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com")
+    (isPayPalLive(mode) ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com")
   ).replace(/\/$/, "");
 
-let cachedToken = null; // { value, expiresAt }
+const tokens = new Map(); // mode → { value, expiresAt }
 
-const accessToken = async () => {
-  if (!isPayPalConfigured()) throw httpError(503, "PayPal is not configured.");
+const accessToken = async (mode = paypalMode()) => {
+  if (!isPayPalConfigured(mode)) throw httpError(503, "PayPal is not configured.");
+  const cachedToken = tokens.get(mode);
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
 
-  const res = await fetch(`${apiBase()}/v1/oauth2/token`, {
+  const res = await fetch(`${apiBase(mode)}/v1/oauth2/token`, {
     method: "POST",
     headers: {
-      Authorization: `Basic ${Buffer.from(`${credentials().id}:${credentials().secret}`).toString("base64")}`,
+      Authorization: `Basic ${Buffer.from(`${credentials(mode).id}:${credentials(mode).secret}`).toString("base64")}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
   });
   if (!res.ok) throw Object.assign(new Error(`PayPal auth failed (${res.status})`), { paypal: true });
   const body = await res.json();
-  cachedToken = { value: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
-  return cachedToken.value;
+  tokens.set(mode, { value: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 });
+  return body.access_token;
 };
 
-/** Call the PayPal API. Returns { status, body }. */
-export const paypalRequest = async (method, path, body, requestId) => {
-  const res = await fetch(`${apiBase()}${path}`, {
+/** Call the PayPal API (in `mode`, default: the current switch). Returns { status, body }. */
+export const paypalRequest = async (method, path, body, requestId, mode = paypalMode()) => {
+  const res = await fetch(`${apiBase(mode)}${path}`, {
     method,
     headers: {
-      Authorization: `Bearer ${await accessToken()}`,
+      Authorization: `Bearer ${await accessToken(mode)}`,
       "Content-Type": "application/json",
       Prefer: "return=representation",
       ...(requestId && { "PayPal-Request-Id": requestId }),
@@ -87,10 +87,11 @@ const paypalError = (label, response) =>
 export const centsToValue = (cents) => (cents / 100).toFixed(2);
 
 /**
- * Create a PayPal order. Returns { orderId, url }.
+ * Create a PayPal order in the current mode. Returns { orderId, url, mode }.
  * Generic: used for bookings and gift card purchases.
  */
 export const createPayPalOrder = async ({ referenceId, invoiceId, description, amountCents, locale = "de", returnUrl, cancelUrl, requestKey }) => {
+  const mode = paypalMode();
   const response = await paypalRequest(
     "POST",
     "/v2/checkout/orders",
@@ -118,13 +119,14 @@ export const createPayPalOrder = async ({ referenceId, invoiceId, description, a
         },
       },
     },
-    requestKey
+    requestKey && `${requestKey}-${mode}`,
+    mode
   );
   if (response.status >= 300) throw paypalError("PayPal order failed", response);
   const order = response.body;
   const url = order.links?.find((l) => l.rel === "payer-action" || l.rel === "approve")?.href;
   if (!url) throw paypalError("PayPal order without approval link", response);
-  return { orderId: order.id, url };
+  return { orderId: order.id, url, mode };
 };
 
 /**
@@ -136,6 +138,7 @@ export const createPayPalOrderForBooking = async (booking, customerId, { amountC
     booking: booking._id,
     provider: "paypal",
     status: "created",
+    mode: paypalMode(), // never reuse a demo order in live mode (or vice versa)
     amountCents,
     expiresAt: { $gt: new Date(Date.now() + 2 * 60 * 1000) },
   }).sort({ createdAt: -1 });
@@ -145,7 +148,7 @@ export const createPayPalOrderForBooking = async (booking, customerId, { amountC
   const service = findService(booking.serviceId);
   const appointment = `${new Date(booking.preferredDate).toLocaleDateString("de-DE", { timeZone: "UTC" })}, ${slotLabel(booking.slot, booking.slotEnd)}`;
 
-  const { orderId, url } = await createPayPalOrder({
+  const { orderId, url, mode } = await createPayPalOrder({
     referenceId: String(booking._id),
     // Unique per attempt: PayPal refuses a second capture with the same invoice id
     invoiceId: `${booking.reference}-${Date.now().toString(36)}`,
@@ -170,6 +173,7 @@ export const createPayPalOrderForBooking = async (booking, customerId, { amountC
         currency: "EUR",
         status: "created",
         checkoutUrl: url,
+        mode,
         expiresAt: new Date(Date.now() + ORDER_LIFETIME_MINUTES * 60 * 1000),
       },
     },
@@ -177,6 +181,7 @@ export const createPayPalOrderForBooking = async (booking, customerId, { amountC
   );
 
   booking.set("payment.method", "paypal");
+  booking.set("payment.mode", mode);
   booking.set("payment.amountCents", amountCents);
   booking.set("payment.checkoutSessionId", orderId);
   if (booking.status === "payment_pending") {
@@ -197,10 +202,12 @@ export const capturePayPalOrder = async (orderId) => {
       return { status: "COMPLETED", captureId: `${SIMULATED_CAPTURE_PREFIX}${orderId}`, amountCents: simulated.amountCents, currency: simulated.currency || "EUR" };
     }
   }
-  let response = await paypalRequest("POST", `/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {}, `capture-${orderId}`);
+  // The order lives in the PayPal system it was created in
+  const mode = (await Payment.findOne({ checkoutSessionId: orderId }).select("mode").lean())?.mode ?? paypalMode();
+  let response = await paypalRequest("POST", `/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {}, `capture-${orderId}`, mode);
 
   if (response.status === 422 && response.body?.details?.[0]?.issue === "ORDER_ALREADY_CAPTURED") {
-    response = await paypalRequest("GET", `/v2/checkout/orders/${encodeURIComponent(orderId)}`);
+    response = await paypalRequest("GET", `/v2/checkout/orders/${encodeURIComponent(orderId)}`, undefined, undefined, mode);
   }
   if (response.status >= 300) throw paypalError("PayPal capture failed", response);
 
@@ -227,11 +234,13 @@ export const refundPayPalCapture = async (captureId, paymentId, { amountCents, r
     if (!isPayPalSimulationAllowed()) throw httpError(409, "Simulated PayPal payments cannot be refunded here.");
     return `SIMREF-${paymentId}-${Date.now().toString(36)}`;
   }
+  const mode = (await Payment.findById(paymentId).select("mode").lean())?.mode ?? paypalMode();
   const response = await paypalRequest(
     "POST",
     `/v2/payments/captures/${encodeURIComponent(captureId)}/refund`,
     amountCents != null ? { amount: { currency_code: "EUR", value: centsToValue(amountCents) } } : {},
-    requestKey ?? `refund-${paymentId}`
+    requestKey ?? `refund-${paymentId}`,
+    mode
   );
   if (response.status >= 300) throw paypalError("PayPal refund failed", response);
   return response.body.id;
@@ -248,6 +257,10 @@ export const refundPayPalCapture = async (captureId, paymentId, { amountCents, r
  * Returns { batchId, status } (status e.g. PENDING).
  */
 export const createPayPalPayout = async ({ senderBatchId, receiverEmail, amountCents, note, currency = "EUR" }) => {
+  // Cleaner payouts are real money: never sent from the demo (sandbox) mode
+  if (paypalMode() !== "live" && process.env.NODE_ENV !== "test") {
+    throw httpError(409, "PayPal payouts are switched off while payments are in demo mode. Switch payments to live first, or pay by bank transfer.");
+  }
   const response = await paypalRequest("POST", "/v1/payments/payouts", {
     sender_batch_header: {
       sender_batch_id: senderBatchId,
@@ -275,8 +288,8 @@ export const createPayPalPayout = async ({ senderBatchId, receiverEmail, amountC
  * Status of a payout batch → { status: "SUCCESS"|"DENIED"|"PENDING"|"PROCESSING"...,
  * itemId, transactionId, errorMessage }.
  */
-export const getPayPalPayoutStatus = async (batchId) => {
-  const response = await paypalRequest("GET", `/v1/payments/payouts/${encodeURIComponent(batchId)}`);
+export const getPayPalPayoutStatus = async (batchId, mode = paypalMode()) => {
+  const response = await paypalRequest("GET", `/v1/payments/payouts/${encodeURIComponent(batchId)}`, undefined, undefined, mode);
   if (response.status >= 300) throw paypalError("PayPal payout lookup failed", response);
   const item = response.body.items?.[0];
   return {
@@ -292,15 +305,32 @@ export const getPayPalPayoutStatus = async (batchId) => {
 // Webhooks: PayPal signs every notification; we let PayPal verify the
 // transmission (headers + body) against our webhook id before trusting it.
 // ---------------------------------------------------------------------------
-export const verifyPayPalWebhookSignature = async (headers, event, webhookId) => {
-  const response = await paypalRequest("POST", "/v1/notifications/verify-webhook-signature", {
-    auth_algo: headers["paypal-auth-algo"],
-    cert_url: headers["paypal-cert-url"],
-    transmission_id: headers["paypal-transmission-id"],
-    transmission_sig: headers["paypal-transmission-sig"],
-    transmission_time: headers["paypal-transmission-time"],
-    webhook_id: webhookId,
-    webhook_event: event,
-  });
+const verifyIn = async (mode, headers, event, webhookId) => {
+  if (!webhookId || !isPayPalConfigured(mode)) return false;
+  const response = await paypalRequest(
+    "POST",
+    "/v1/notifications/verify-webhook-signature",
+    {
+      auth_algo: headers["paypal-auth-algo"],
+      cert_url: headers["paypal-cert-url"],
+      transmission_id: headers["paypal-transmission-id"],
+      transmission_sig: headers["paypal-transmission-sig"],
+      transmission_time: headers["paypal-transmission-time"],
+      webhook_id: webhookId,
+      webhook_event: event,
+    },
+    undefined,
+    mode
+  );
   return response.status < 300 && response.body?.verification_status === "SUCCESS";
 };
+
+/**
+ * Live and demo PayPal each have their own webhook (PAYPAL_WEBHOOK_ID,
+ * PAYPAL_WEBHOOK_ID_SANDBOX). `webhookId` (legacy) = the live one.
+ */
+export const verifyPayPalWebhookSignature = async (headers, event, webhookId = process.env.PAYPAL_WEBHOOK_ID) =>
+  (await verifyIn("live", headers, event, webhookId)) ||
+  (await verifyIn("sandbox", headers, event, process.env.PAYPAL_WEBHOOK_ID_SANDBOX)) ||
+  // single-key setups (tests, older env): verify against the current mode
+  (await verifyIn(paypalMode(), headers, event, webhookId));

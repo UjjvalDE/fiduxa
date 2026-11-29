@@ -28,6 +28,7 @@ import { GiftCardField, PromoCodeField, WelcomeHint } from '../checkout-discount
 import { QuoteBreakdown } from '../../../_shared/price-breakdown';
 import { AddressInput } from '../../../_shared/address-input';
 import pricingMessages from '../../../_shared/pricing-messages';
+import { PaymentDemoNotice } from '../../../_shared/payment-demo-notice';
 import { PriceSplit } from '../price-split';
 import { SectionCard, StepHeader } from './step-header';
 import type { EstimateState, QuoteState } from '../../_lib/hooks';
@@ -405,6 +406,7 @@ export function StepCheckout({
 
       <div className="grid gap-4 rounded-2xl border border-border bg-white p-5 sm:p-6">
         <OfflineActionNote id="checkout-offline-note" />
+        {showPayment && (chosen === 'paypal' || (!chosen && methods?.includes('paypal'))) && <PaymentDemoNotice />}
         <button
           type="button"
           onClick={onSubmit}

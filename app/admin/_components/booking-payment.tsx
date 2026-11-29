@@ -18,6 +18,21 @@ export function PaymentBadge({ status }: { status: BookingPaymentStatus }) {
   return <StatusBadge kind="payment" status={status} />;
 }
 
+/** Demo-mode invoices are numbered "TEST-YYYY-NNNNNN" (real numbers stay gapless) */
+export const isTestInvoice = (number: string | null | undefined) => Boolean(number?.startsWith('TEST-'));
+
+/** Small amber "Testrechnung" pill next to an invoice number */
+export function TestInvoiceBadge({ label, hint }: { label: string; hint?: string }) {
+  return (
+    <span
+      className="inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900"
+      title={hint}
+    >
+      {label}
+    </span>
+  );
+}
+
 /** Payment summary on the admin booking detail page */
 export function BookingPaymentCard({ booking, onChanged }: { booking: Booking; onChanged?: () => void }) {
   const t = useMessages(bookingMessages);
@@ -71,6 +86,16 @@ export function BookingPaymentCard({ booking, onChanged }: { booking: Booking; o
     }
   } else {
     items.push([t.payment.paidAt, f.dateTime(payment.paidAt)]);
+  }
+  const invoiceNumber = booking.invoice?.number;
+  if (invoiceNumber) {
+    items.push([
+      t.payment.invoiceNumber,
+      <span key="invoice" className="flex flex-wrap items-center gap-2">
+        <span className="tabular-nums">{invoiceNumber}</span>
+        {isTestInvoice(invoiceNumber) && <TestInvoiceBadge label={t.payment.testInvoice} hint={t.payment.testInvoiceHint} />}
+      </span>,
+    ]);
   }
   if (payment.refundedAt) items.push([t.payment.refundedAt, f.dateTime(payment.refundedAt)]);
   if (booking.consents?.earlyStartRequestedAt) {

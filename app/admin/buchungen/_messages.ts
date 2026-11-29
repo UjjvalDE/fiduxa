@@ -274,6 +274,9 @@ const de = {
     earlyStart: 'Leistungsbeginn vor Widerrufsfrist verlangt',
     refundPending: 'Die Buchung wurde nach der Zahlung storniert. Bitte die Erstattung unter „Zahlungen“ auslösen.',
     attempts: 'Zahlungsversuche ansehen',
+    invoiceNumber: 'Rechnungsnummer',
+    testInvoice: 'Testrechnung',
+    testInvoiceHint: 'Im Demo-Modus mit Testgeld bezahlt – keine echte Einnahme.',
   },
 };
 
@@ -548,6 +551,9 @@ const en: BookingMessages = {
     earlyStart: 'Service start before end of withdrawal period requested',
     refundPending: 'The booking was cancelled after payment. Please trigger the refund under “Payments”.',
     attempts: 'View payment attempts',
+    invoiceNumber: 'Invoice number',
+    testInvoice: 'Test invoice',
+    testInvoiceHint: 'Paid with test money in demo mode – no real revenue.',
   },
 };
 
@@ -821,6 +827,9 @@ const pl: BookingMessages = {
     earlyStart: 'Żądanie rozpoczęcia usługi przed upływem terminu na odstąpienie',
     refundPending: 'Rezerwację anulowano po dokonaniu płatności. Zleć zwrot w sekcji „Płatności”.',
     attempts: 'Zobacz próby płatności',
+    invoiceNumber: 'Numer faktury',
+    testInvoice: 'Faktura testowa',
+    testInvoiceHint: 'Opłacono pieniędzmi testowymi w trybie demo – brak prawdziwego przychodu.',
   },
 };
 

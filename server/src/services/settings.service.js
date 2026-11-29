@@ -6,6 +6,7 @@ import { FINANCE, GIFT_CARDS, INVOICING, OPERATIONS, PAYMENT_OPTIONS, PRICING, W
 import { RELIABILITY, RELIABILITY_DEFAULTS, SECURITY, SECURITY_DEFAULTS, VERIFICATION, VERIFICATION_DEFAULTS } from "../config/pricing.js"; // [E]
 import { EXTRAS } from "../data/catalogue.js";
 import { isPayPalConfigured, isPayPalLive } from "./paypal.service.js";
+import { setPayPalModeOverride } from "./paypal-mode.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -25,6 +26,8 @@ const defined = (obj = {}) => Object.fromEntries(Object.entries(obj).filter(([, 
 /** Apply a settings document (or null = defaults) to the in-memory config */
 export const applySettings = (doc) => {
   const s = doc?.toObject ? doc.toObject() : doc ?? {};
+  // Payment mode switch (live / demo) – every process picks it up on the next settings reload
+  setPayPalModeOverride(s.paypalMode);
 
   const pricing = defined(s.pricing);
   Object.assign(PRICING, clone(DEFAULTS.pricing), pricing, {

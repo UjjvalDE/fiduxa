@@ -10,6 +10,7 @@ import { OPERATIONS, POLICIES, WORKER_PAY } from "../config/pricing.js";
 import { netPayout } from "./cash.service.js";
 import { withLock } from "../utils/lock.js";
 import { createPayPalPayout, getPayPalPayoutStatus, isPayPalConfigured } from "./paypal.service.js";
+import { isDemoPaymentMode, paypalMode } from "./paypal-mode.js";
 import { sendPayoutEmail, trySend } from "./email.service.js";
 import { commissionCounters, effectiveCommissionPct, tierForCounters } from "./commission.service.js";
 
@@ -72,6 +73,8 @@ export const recordWorkerEarning = async (booking) => {
   // Idempotent: once a payout record exists (status set), it is immutable –
   // duplicate completion events and later tier changes never rewrite it.
   if (!booking.assignedWorker || booking.workerPayout?.status) return;
+  // Paid with PayPal demo money (test booking): no real pay for the cleaner
+  if (isDemoPaymentMode(booking.payment?.mode)) return;
   const worker = await User.findById(booking.assignedWorker).select("workerPayRateCents workerCommission");
   const rateCents = workerRateCents(worker);
   const minutes = booking.estimate?.durationMinutes ?? 120;
@@ -245,6 +248,7 @@ export const settleWorker = async ({ workerId, bookingIds, includeNotYetDue = fa
         note: `Fiduxa Auszahlung ${payout.reference}`,
       });
       payout.providerBatchId = batchId;
+      payout.providerMode = paypalMode();
       await payout.save();
 
       // Short poll – the sandbox usually settles quickly; otherwise it stays
@@ -278,7 +282,7 @@ export const refreshPayout = async (payoutId, { forceFail = false } = {}) => {
   if (payout.status !== "processing") return payout;
 
   if (payout.provider === "paypal" && payout.providerBatchId) {
-    const status = await getPayPalPayoutStatus(payout.providerBatchId);
+    const status = await getPayPalPayoutStatus(payout.providerBatchId, payout.providerMode ?? undefined);
     if (status.status === "SUCCESS") {
       return finalizePayout(payout, { batchId: payout.providerBatchId, itemId: status.itemId, transactionId: status.transactionId });
     }

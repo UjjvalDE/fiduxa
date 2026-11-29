@@ -7,6 +7,7 @@ import GiftCard from "../models/gift-card.model.js";
 import GiftCardTransaction from "../models/gift-card-transaction.model.js";
 import { GIFT_CARDS } from "../config/pricing.js";
 import { httpError } from "../utils/helpers.js";
+import { demoModeActive } from "./paypal-mode.js";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 
@@ -49,6 +50,8 @@ export const findUsableGiftCard = async (input, { userId = null } = {}) => {
   if (!["active", "redeemed"].includes(card.status)) return { reason: "not_active", code };
   if (card.balanceCents <= 0) return { reason: "empty", code };
   if (userId && card.owner && String(card.owner) !== String(userId)) return { reason: "other_account", code };
+  // Bought with demo money: never usable once payments are live
+  if (card.demo && !demoModeActive()) return { reason: "demo_card", code };
   return { card, code };
 };
 

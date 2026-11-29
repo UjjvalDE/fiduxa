@@ -340,6 +340,7 @@ export const createAdjustmentCheckout = async (booking, adjustment, { method } =
   let sessionId;
   let url;
   let expiresAt;
+  let mode = null;
   if (chosen === "paypal") {
     const order = await createPayPalOrder({
       referenceId: String(booking._id),
@@ -353,6 +354,7 @@ export const createAdjustmentCheckout = async (booking, adjustment, { method } =
     });
     sessionId = order.orderId;
     url = order.url;
+    mode = order.mode;
     expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   } else {
     const session = await createStripeSession({
@@ -385,6 +387,7 @@ export const createAdjustmentCheckout = async (booking, adjustment, { method } =
         currency: "EUR",
         status: "created",
         checkoutUrl: url,
+        mode,
         expiresAt,
       },
     },

@@ -1,4 +1,6 @@
 import Review from "../models/review.model.js";
+import Payment from "../models/payment.model.js";
+import { demoModeActive, envPayPalMode, keysConfigured, paypalMode, setPayPalModeOverride } from "../services/paypal-mode.js";
 import Settings from "../models/settings.model.js";
 import { clearHomeTrustCache, defaultHomeReviewsMode } from "./worker-application.controller.js";
 import mongoose from "mongoose";
@@ -297,11 +299,49 @@ export const setHomeReviewsMode = async (req, res, next) => {
   try {
     const mode = req.body?.mode;
     if (!["showcase", "real"].includes(mode)) return res.status(400).json({ success: false, message: "mode must be showcase or real" });
-    await Settings.updateOne({ key: "platform" }, { $set: { homeReviewsMode: mode } }, { upsert: true });
+    const doc = await Settings.findOneAndUpdate({ key: "platform" }, { $set: { homeReviewsMode: mode } }, { upsert: true, returnDocument: "after" });
     clearHomeTrustCache();
-    await recordAudit({ actor: req.user._id, action: "settings.homeReviewsMode", entityType: "settings", entityId: "platform", after: { mode } });
+    await recordAudit({ actor: req.user._id, action: "settings.homeReviewsMode", entityType: "settings", entityId: doc._id, after: { mode } });
     res.json({ success: true, mode });
   } catch (error) {
     next(error);
   }
 };
+
+// Payment mode: PayPal "live" (real money) or "sandbox" (demo money for testing).
+// GET → { mode, envMode, keys: { live, sandbox }, openOrders }
+export const getPaymentMode = async (req, res, next) => {
+  try {
+    const openOrders = await Payment.countDocuments({ provider: "paypal", status: "created", expiresAt: { $gt: new Date() } });
+    res.json({
+      success: true,
+      mode: paypalMode(),
+      envMode: envPayPalMode(),
+      keys: { live: keysConfigured("live"), sandbox: keysConfigured("sandbox") },
+      openOrders,
+      sandboxWebhook: Boolean(process.env.PAYPAL_WEBHOOK_ID_SANDBOX),
+      demoActive: demoModeActive(),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PUT { mode } – takes effect at once for new payments; running payments finish in their own mode
+export const setPaymentMode = async (req, res, next) => {
+  try {
+    const mode = req.body?.mode;
+    if (!["live", "sandbox"].includes(mode)) return res.status(400).json({ success: false, message: "mode must be live or sandbox" });
+    if (!keysConfigured(mode)) {
+      return res.status(409).json({ success: false, code: "PAYPAL_KEYS_MISSING", message: `PayPal ${mode} keys are not configured on the server.` });
+    }
+    const before = paypalMode();
+    const doc = await Settings.findOneAndUpdate({ key: "platform" }, { $set: { paypalMode: mode } }, { upsert: true, returnDocument: "after" });
+    setPayPalModeOverride(mode);
+    await recordAudit({ actor: req.user._id, action: "settings.paymentMode", entityType: "settings", entityId: doc._id, before: { mode: before }, after: { mode } });
+    res.json({ success: true, mode });
+  } catch (error) {
+    next(error);
+  }
+};
+

@@ -20,6 +20,7 @@ const payoutSchema = new mongoose.Schema(
     // PayPal payouts: receiver + provider references for reconciliation
     paypalEmail: { type: String, default: "" },
     providerBatchId: { type: String, default: null },
+    providerMode: { type: String, enum: ["live", "sandbox", null], default: null },
     providerItemId: { type: String, default: null },
     failureReason: { type: String, default: "" },
     initiatedAt: { type: Date, default: null },

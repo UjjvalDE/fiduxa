@@ -19,6 +19,8 @@ const giftCardSchema = new mongoose.Schema(
     // Owner = the first customer account that redeemed it. From then on only
     // that account can use the (remaining) balance.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    // Bought with PayPal demo money (payments in demo mode): only usable while demo mode is on
+    demo: { type: Boolean, default: false },
     claimedAt: { type: Date, default: null },
     senderName: { type: String, trim: true, maxlength: 100, default: "" },
     senderEmail: { type: String, trim: true, lowercase: true, default: "" },
