@@ -101,6 +101,16 @@ const withCode = (await slotsOf(d, `&cleanerCode=${benCode}`)).map((s) => s.star
 check("without code: afternoon offered (Anna)", all.includes("14:00"), all);
 check("with code: only Ben's hours (08:00–12:00 → last start 09:00)", withCode.length > 0 && withCode.every((t) => t <= "09:00") && withCode.includes("09:00"), withCode);
 
+// ---------- Logged in via the session cookie only (browser after a reload) ----------
+{
+  const port = server.address().port;
+  const login = await fetch(`http://127.0.0.1:${port}/api/v1/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "carl@t.local", password: "Password12345" }) });
+  const cookie = (login.headers.getSetCookie?.() ?? [login.headers.get("set-cookie")]).filter(Boolean).map((c) => c.split(";")[0]).join("; ");
+  const res = await fetch(`http://127.0.0.1:${port}/api/v1/bookings/quote`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify({ ...base, promoCode: benCode }) });
+  const q = (await res.json()).quote;
+  check("cookie-only session is recognised by the quote (no 'please log in')", Boolean(cookie) && q?.codeResult?.ok === true && q.lines.promotionDiscountCents === 750, { cookie: Boolean(cookie), code: q?.codeResult });
+}
+
 // ---------- Quote + booking ----------
 r = await call("POST", "/bookings/quote", { ...base, promoCode: benCode, contact: contact("carl@t.local") }, carlT);
 const q = r.body.quote;

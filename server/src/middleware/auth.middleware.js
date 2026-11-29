@@ -65,10 +65,14 @@ export const protect = async (req, res, next) => {
 // Like protect, but anonymous requests continue without req.user
 // (public endpoints that personalise their answer, e.g. price quotes).
 export const optionalAuth = async (req, res, next) => {
+  // Same sources as protect(): Bearer header OR the HttpOnly session cookie.
+  // (Header-only missed every logged-in customer after a page reload – their
+  // quote was priced as anonymous: "please log in to use this code".)
   const header = req.headers.authorization;
-  if (!header?.startsWith("Bearer ")) return next();
+  const token = header?.startsWith("Bearer ") ? header.split(" ")[1] : req.cookies?.[SESSION_COOKIE_NAME];
+  if (!token) return next();
   try {
-    const decoded = jwt.verify(header.split(" ")[1], process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     if (decoded.purpose) return next();
     const user = await User.findById(decoded.userId);
     if (user?.isActive && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) req.user = user;
