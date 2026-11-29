@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { getMessages } from '@/lib/i18n/server';
+import { CleanerRedirect } from './_home/cleaner-redirect';
 import { HomePage } from './_home/home-page';
 import homeMessages from './_home/messages';
 import { fetchActivePromotions, fetchGiftConfig } from './_home/promotions';
@@ -17,5 +18,10 @@ export function generateMetadata(): Metadata {
 
 export default async function Home() {
   const [promotions, giftConfig, trust] = await Promise.all([fetchActivePromotions(), fetchGiftConfig(), fetchHomeTrust()]);
-  return <HomePage promotions={promotions} giftConfig={giftConfig} trust={trust} />;
+  return (
+    <>
+      <CleanerRedirect />
+      <HomePage promotions={promotions} giftConfig={giftConfig} trust={trust} />
+    </>
+  );
 }
