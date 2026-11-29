@@ -1,6 +1,7 @@
 import "dotenv/config";
 import mongoose from "mongoose";
 import connectDB from "./src/config/db.js";
+import { warmAddressCache } from "./src/services/address.service.js";
 import app from "./src/app.js";
 import { loadSettings } from "./src/services/settings.service.js";
 import { ensureDefaultPromotions } from "./src/services/promotion.service.js";
@@ -46,6 +47,8 @@ const startServer = async () => {
 
   // Connect with retry/backoff – never crash because MongoDB is not up yet
   await connectDB();
+  // Address suggestions: load the Berlin street list in the background
+  void warmAddressCache();
 
   // Admin-managed prices & rules (Admin → Einstellungen); retried if the DB blips
   for (let attempt = 1; ; attempt++) {

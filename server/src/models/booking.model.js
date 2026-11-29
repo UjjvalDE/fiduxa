@@ -69,6 +69,10 @@ const bookingSchema = new mongoose.Schema(
       postcode: { type: String, required: true },
       address: { type: String, required: true },
       accessNotes: { type: String, default: "", maxlength: 1000 },
+      // Found in the official Berlin address register (street + house number + postcode).
+      // false = not found (e.g. new building) – the office double-checks.
+      addressVerified: { type: Boolean, default: null },
+      district: { type: String, default: "" },
     },
 
     // Calendar day stored as UTC midnight

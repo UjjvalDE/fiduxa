@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
+import addressMessages from '../../_shared/address-messages';
 import type { Booking, CleanerCodeInfo, Condition, Frequency, GiftCardConfig, PaymentMethod, Quote, Slot, User } from '@/lib/types';
 import { useApi } from '@/app/admin/_components/use-api';
 import pricingMessages from '../../_shared/pricing-messages';
@@ -102,6 +103,7 @@ export function BookingWizard() {
   const t = useMessages(messages);
   const tf = useMessages(flowMessages);
   const tq = useMessages(pricingMessages);
+  const addressT = useMessages(addressMessages);
   const v = t.validation;
 
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -802,6 +804,12 @@ export function BookingWizard() {
       showErrors({ startTime: text }, STEP_DETAILS);
       return;
     }
+    if (error.code === 'ADDRESS_POSTCODE_MISMATCH') {
+      // The address exists – but in another postcode: say which one
+      const pc = typeof error.body?.postcode === 'string' ? error.body.postcode : '';
+      showErrors({ address: addressT.otherPostcode(pc, draft.postcode) + ' ' + addressT.usePostcode(pc) + '?' });
+      return;
+    }
     const freshQuote = (error.body?.quote ?? null) as Quote | null;
     if (error.code === 'PRICE_CHANGED') {
       // Price changed meanwhile (offer ended, balance used …): show the new price, ask to confirm again
@@ -1080,6 +1088,10 @@ export function BookingWizard() {
                 }}
                 postcode={draft.postcode}
                 onEditPostcode={() => goToStep(STEP_POSTCODE)}
+                onPostcodeAdopt={(pc) => {
+                  onPostcodeChange(pc);
+                  clearErrors(['address', 'postcode']);
+                }}
                 date={dateInRange ? draft.date : ''}
                 slotStart={draft.startTime}
                 slotEnd={draft.endTime}

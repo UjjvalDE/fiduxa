@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { authRouter } from "./routes/auth.routes.js";
 import { userRouter } from "./routes/user.routes.js";
 import { bookingFlowRouter } from "./routes/booking-flow.routes.js";
+import { getAddressSuggestions } from "./controllers/address.controller.js";
 import { adminRouter } from "./routes/admin.routes.js";
 import { customerBookingRouter, customerSeriesRouter } from "./routes/customer-booking.routes.js";
 import { customerInvoiceRouter } from "./routes/invoice.routes.js";
@@ -199,6 +200,8 @@ app.use("/api/v1", publicFormRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/users", userRouter);
 app.use("/api/v1/bookings", bookingFlowRouter);
+// Address suggestions (official Berlin register) – typing sends a request per pause, so a roomier limit
+app.get("/api/v1/addresses/suggest", limiter(15, 900), getAddressSuggestions);
 app.use("/api/v1/customer/bookings", customerBookingRouter);
 app.use("/api/v1/customer", customerInvoiceRouter);
 app.use("/api/v1/customer/series", customerSeriesRouter);

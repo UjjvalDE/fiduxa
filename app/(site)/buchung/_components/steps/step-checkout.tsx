@@ -26,6 +26,7 @@ import { LoginForm, RegisterForm } from '../auth-forms';
 import { SocialLogin } from '../social-login';
 import { GiftCardField, PromoCodeField, WelcomeHint } from '../checkout-discounts';
 import { QuoteBreakdown } from '../../../_shared/price-breakdown';
+import { AddressInput } from '../../../_shared/address-input';
 import pricingMessages from '../../../_shared/pricing-messages';
 import { PriceSplit } from '../price-split';
 import { SectionCard, StepHeader } from './step-header';
@@ -45,6 +46,7 @@ export function StepCheckout({
   onContactChange,
   postcode,
   onEditPostcode,
+  onPostcodeAdopt,
   date,
   slotStart,
   slotEnd,
@@ -82,6 +84,8 @@ export function StepCheckout({
   onContactChange: (field: keyof Contact, value: string) => void;
   postcode: string;
   onEditPostcode: () => void;
+  /** The picked address lies in another postcode → adopt it */
+  onPostcodeAdopt: (postcode: string) => void;
   date: string;
   slotStart: string;
   slotEnd: string;
@@ -213,7 +217,17 @@ export function StepCheckout({
           </div>
           <div className="sm:col-span-2">
             <FormField id="contact-address" label={t.address} error={errors.address} hint={t.addressHint}>
-              {(p) => <Input {...p} autoComplete="street-address" maxLength={250} className={inputClass} {...field('address')} />}
+              {(p) => (
+                <AddressInput
+                  {...p}
+                  maxLength={250}
+                  inputClassName={inputClass}
+                  value={contact.address}
+                  onValueChange={(v) => onContactChange('address', v)}
+                  postcode={postcode}
+                  onPostcodeAdopt={onPostcodeAdopt}
+                />
+              )}
             </FormField>
           </div>
           <div className="sm:col-span-2">

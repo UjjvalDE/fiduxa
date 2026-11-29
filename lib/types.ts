@@ -323,6 +323,9 @@ export interface Booking {
     postcode: string;
     address: string;
     accessNotes?: string;
+    /** true = found in the official Berlin address register, false = not found (check), null = not checked */
+    addressVerified?: boolean | null;
+    district?: string;
   };
   preferredDate: string; // ISO, UTC midnight of the calendar day
   slot: SlotId;

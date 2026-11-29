@@ -229,8 +229,14 @@ export default function AdminBookingDetailPage({ params }: { params: { id: strin
                     className="inline-flex items-center gap-1 text-pine hover:underline"
                   >
                     {c.address}, {c.postcode}
+                    {c.district ? ` (${c.district})` : ''}
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="sr-only">{t.detail.opensMaps}</span>
+                    {c.addressVerified === false && (
+                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                        {t.detail.addressUnverified}
+                      </span>
+                    )}
                   </a>,
                 ],
                 [t.detail.access, c.accessNotes ? <span className="whitespace-pre-line">{c.accessNotes}</span> : '–'],
