@@ -161,8 +161,8 @@ export function SummaryCard({
   const t = useMessages(messages);
   const tf = useMessages(flowMessages).summary;
   return (
-    <aside aria-labelledby="summary-title" className="hidden lg:block">
-      <div className="sticky top-28 rounded-2xl border border-border bg-white p-6 shadow-[0_12px_25px_rgba(36,49,43,0.05)]">
+    <aside aria-labelledby="summary-title" className="hidden self-stretch lg:block">
+      <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-white p-6 shadow-[0_12px_25px_rgba(36,49,43,0.05)]">
         <div className="mb-2 flex items-center justify-between">
           <h2 id="summary-title" className="m-0 text-lg font-bold tracking-tight text-pine-dark">
             {t.summary.title}
