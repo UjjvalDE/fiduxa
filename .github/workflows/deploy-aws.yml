@@ -1,0 +1,78 @@
+name: Deploy production (AWS)
+
+# Runs after CI succeeds on main (or by hand) and deploys to the AWS server:
+# copies the code with rsync over SSH (never .env files or keys), then runs
+# deploy/aws/deploy.sh, which rebuilds the containers and waits for /ready.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   AWS_DEPLOY_HOST   server IP or hostname, e.g. 16.171.30.173
+#   AWS_DEPLOY_USER   SSH user on the server (needs sudo for rsync + deploy.sh)
+#   AWS_DEPLOY_KEY    private SSH key of that user (whole file incl. BEGIN/END lines)
+#   AWS_KNOWN_HOSTS   output of: ssh-keyscan -t ed25519 <host>
+# Until AWS_DEPLOY_HOST exists the job is skipped.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets
+        id: check
+        env:
+          HOST: ${{ secrets.AWS_DEPLOY_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then echo "AWS_DEPLOY_HOST not set – skipping deploy"; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          # the commit CI tested (workflow_run) – not whatever main is now
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up SSH
+        if: steps.check.outputs.skip != 'true'
+        env:
+          SSH_KEY: ${{ secrets.AWS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.AWS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy code to the server
+        if: steps.check.outputs.skip != 'true'
+        env:
+          HOST: ${{ secrets.AWS_DEPLOY_HOST }}
+          USER_: ${{ secrets.AWS_DEPLOY_USER }}
+        run: |
+          rsync -az --rsync-path="sudo rsync" -e "ssh -i ~/.ssh/deploy_key -o BatchMode=yes" \
+            --exclude .git --exclude node_modules --exclude .next \
+            --exclude '.env' --exclude '.env.*' --exclude '*.pem' --exclude 'deploy/hetzner/.env' \
+            ./ "$USER_@$HOST:/opt/fiduxa/"
+
+      - name: Rebuild and restart
+        if: steps.check.outputs.skip != 'true'
+        env:
+          HOST: ${{ secrets.AWS_DEPLOY_HOST }}
+          USER_: ${{ secrets.AWS_DEPLOY_USER }}
+        run: ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$USER_@$HOST" 'sudo bash /opt/fiduxa/deploy/aws/deploy.sh'
+
+      - name: Live check
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://fiduxa-cleaning.com/ready || true)
+            [ "$code" = "200" ] && echo "live: /ready 200" && exit 0
+            sleep 10
+          done
+          echo "site not ready after deploy"; exit 1
