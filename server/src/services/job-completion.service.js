@@ -132,8 +132,8 @@ export const completeJob = async (
     booking.set("job.actualDurationMinutes", actualDurationMinutes);
     await flagDurationMismatch(booking);
   }
-  // Unanswered extra-time requests end with the job (nothing is charged)
-  expireOpenRequestsOnJobEnd(booking);
+  // Unanswered or unpaid extensions end with the job (nothing is charged)
+  await expireOpenRequestsOnJobEnd(booking);
   await recordWorkerEarning(booking);
   const takeCash = cashOpen && cashCollectedCents !== undefined;
   if (takeCash) {

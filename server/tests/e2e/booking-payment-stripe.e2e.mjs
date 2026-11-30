@@ -251,7 +251,8 @@ await Booking.updateOne({ _id: b4 }, { preferredDate: todayInBerlin() });
 r = await call("POST", `/worker/jobs/${b4}/start`, null, workerToken);
 check("worker starts job", r.body.job?.status === "in_progress", r.body);
 r = await call("GET", `/worker/jobs/${b4}`, null, workerToken);
-check("worker job shows slot time", r.body.job?.slot === "08:00" && r.body.job?.slotEnd === "12:00", r.body.job);
+// Started hours "late" (job moved to today): the late-start rule moves the end, the booked end stays visible
+check("worker job shows slot time (booked end kept, adjusted end shown)", r.body.job?.slot === "08:00" && r.body.job?.shiftTime?.originalEnd === "12:00" && r.body.job?.slotEnd === r.body.job?.shiftTime?.expectedEnd, r.body.job?.shiftTime);
 r = await call("POST", `/worker/jobs/${b4}/complete`, { note: "ok" }, workerToken);
 check("worker completes job", r.body.job?.status === "completed", r.body);
 

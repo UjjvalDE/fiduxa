@@ -26,7 +26,11 @@ const TONE: Record<PriceAdjustment['status'], string> = {
   waived: 'border-border bg-white text-muted-grey',
   declined: 'border-border bg-white text-muted-grey',
   expired: 'border-border bg-white text-muted-grey',
+  withdrawn: 'border-border bg-white text-muted-grey',
 };
+
+/** Paid time extension (asked by the cleaner or by the customer) */
+const isExtension = (a: PriceAdjustment) => a.origin === 'cleaner' || a.origin === 'customer';
 
 export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; onChanged: () => void }) {
   const t = useMessages(messages).adjustments;
@@ -41,7 +45,7 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
   const isExpired = (a: PriceAdjustment) => a.status === 'expired' || (a.status === 'proposed' && !!a.expiresAt && new Date(a.expiresAt).getTime() <= Date.now());
   if (adjustments.length === 0) return null;
 
-  const run = async (adjustment: PriceAdjustment, action: 'approve' | 'decline' | 'pay') => {
+  const run = async (adjustment: PriceAdjustment, action: 'approve' | 'decline' | 'pay' | 'withdraw') => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyId(adjustment._id);
@@ -52,11 +56,21 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
         window.location.assign(res.url);
         return;
       }
+      if (action === 'withdraw') {
+        await api.post(`/customer/bookings/${booking._id}/extensions/${adjustment._id}/withdraw`);
+        toast.success(tx.withdrawnToast);
+        onChanged();
+        return;
+      }
       const res = await api.post<{ adjustment: PriceAdjustment; slotEnd?: string; totalCents?: number }>(`/customer/bookings/${booking._id}/adjustments/${adjustment._id}`, { decision: action });
-      if (adjustment.origin === 'cleaner') {
-        // Extra time: show new end + final price; the pay link stays one tap away
+      if (isExtension(adjustment)) {
+        // Extra time is only booked after the payment: straight on to PayPal
         toast.success(action === 'approve' ? tx.approvedToast : tx.declinedToast);
-        setResult((r) => ({ ...r, [adjustment._id]: action === 'approve' ? tx.approvedText(res.slotEnd || '–', f.euro(res.totalCents ?? null)) : tx.declinedText }));
+        if (action === 'approve' && res.adjustment?.status === 'open' && res.adjustment.checkoutUrl) {
+          window.location.assign(res.adjustment.checkoutUrl);
+          return;
+        }
+        setResult((r) => ({ ...r, [adjustment._id]: action === 'approve' ? tx.approvedPay : tx.declinedText }));
         onChanged();
         return;
       }
@@ -90,17 +104,40 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
       <ul className="m-0 mt-4 grid list-none gap-3 p-0">
         {adjustments.map((a) => {
           const busy = busyId === a._id;
-          if (a.origin === 'cleaner') {
+          if (isExtension(a)) {
             const expired = isExpired(a);
+            const mine = a.origin === 'customer';
+            const statusText = expired
+              ? tx.expired
+              : a.status === 'proposed' && mine
+                ? tx.waitingCleaner(a.expiresAt ? f.dateTime(a.expiresAt) : '–')
+                : a.status === 'open'
+                  ? mine
+                    ? tx.acceptedPay
+                    : tx.approvedPay
+                  : a.status === 'paid'
+                    ? tx.active(a.newSlotEnd || '–')
+                    : a.status === 'declined'
+                      ? mine
+                        ? tx.declinedByCleaner
+                        : tx.declinedText
+                      : a.status === 'withdrawn'
+                        ? tx.withdrawn
+                        : '';
+            const canWithdraw = !expired && ((a.status === 'proposed' && mine) || a.status === 'open');
             return (
-              <li key={a._id} className={cn('rounded-xl border p-4 text-sm', a.status === 'proposed' && !expired ? 'border-amber-300 bg-amber-50 text-amber-950' : TONE[a.status])}>
+              <li key={a._id} className={cn('rounded-xl border p-4 text-sm', (a.status === 'proposed' && !expired) || a.status === 'open' ? 'border-amber-300 bg-amber-50 text-amber-950' : TONE[a.status])}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-base font-bold">{tx.title(a.minutes ?? 0)}</span>
+                  <span className="text-base font-bold">{mine ? tx.customerTitle(a.minutes ?? 0) : tx.title(a.minutes ?? 0)}</span>
                   <span className="text-xs font-semibold uppercase tracking-wide">{expired ? tx.statusExpired : t.status[a.status as keyof typeof t.status]}</span>
                 </div>
                 <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                  <dt className="text-muted-grey">{tx.reason}</dt>
-                  <dd className="m-0">{a.reason}</dd>
+                  {a.reason && (
+                    <>
+                      <dt className="text-muted-grey">{tx.reason}</dt>
+                      <dd className="m-0">{a.reason}</dd>
+                    </>
+                  )}
                   <dt className="text-muted-grey">{tx.price}</dt>
                   <dd className="m-0 font-semibold tabular-nums">+{f.euro(a.deltaCents)}</dd>
                   {a.newSlotEnd && (
@@ -110,8 +147,12 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
                     </>
                   )}
                 </dl>
-                {result[a._id] && <p className="m-0 mt-2 font-semibold">{result[a._id]}</p>}
-                {a.status === 'proposed' && !expired && (
+                {result[a._id] ? (
+                  <p className="m-0 mt-2 font-semibold">{result[a._id]}</p>
+                ) : (
+                  statusText && <p className={cn('m-0 mt-2', expired && 'text-xs text-muted-grey')}>{statusText}</p>
+                )}
+                {a.status === 'proposed' && !expired && !mine && (
                   <>
                     {a.expiresAt && <p className="m-0 mt-2 text-xs">{tx.answerBy(f.dateTime(a.expiresAt))} {t.noConsent}</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -125,12 +166,20 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
                     </div>
                   </>
                 )}
-                {expired && <p className="m-0 mt-2 text-xs text-muted-grey">{tx.expired}</p>}
-                {a.status === 'open' && a.deltaCents > 0 && (
-                  <button type="button" onClick={() => run(a, 'pay')} disabled={busy} className="button button-small mt-3 bg-[#FFC439] text-[#003087] hover:bg-[#f2b92f]">
-                    {busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    {tx.payPaypal}
-                  </button>
+                {(canWithdraw || (a.status === 'open' && a.deltaCents > 0)) && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {a.status === 'open' && a.deltaCents > 0 && (
+                      <button type="button" onClick={() => run(a, 'pay')} disabled={busy} className="button button-small bg-[#FFC439] text-[#003087] hover:bg-[#f2b92f]">
+                        {busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                        {tx.payPaypal}
+                      </button>
+                    )}
+                    {canWithdraw && (
+                      <button type="button" onClick={() => run(a, 'withdraw')} disabled={busy} className="button button-quiet button-small">
+                        {tx.withdraw}
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             );

@@ -18,6 +18,7 @@ import {
   reportJobIssue,
   reportEmergency,
   requestMyExtraTime,
+  decideMyExtension,
   startMyJob,
 } from "../controllers/worker-job.controller.js";
 import { dismissWorkerFeedback, getWorkerPendingFeedback, submitWorkerFeedback } from "../controllers/job-feedback.controller.js";
@@ -49,6 +50,8 @@ workerJobRouter.post("/:id/confirm-late", confirmMyJobLate);
 workerJobRouter.post("/:id/not-happened", reportJobNotHappened);
 workerJobRouter.post("/:id/report-issue", reportJobIssue);
 workerJobRouter.post("/:id/extra-time", requestMyExtraTime);
+// The customer asked for more time: accept / decline
+workerJobRouter.post("/:id/extra-time/:reqId", decideMyExtension);
 workerJobRouter.post("/:id/feedback", submitWorkerFeedback);
 workerJobRouter.post("/:id/feedback/dismiss", dismissWorkerFeedback);
 workerJobRouter.get("/:id/messages", workerMessages.list);

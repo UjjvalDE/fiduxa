@@ -238,6 +238,50 @@ const bookingSchema = new mongoose.Schema(
       },
     },
 
+    // Shift time management (late-start.service.js / extra-time.service.js):
+    // booked vs. actual times. The billable duration stays estimate.durationMinutes.
+    timing: {
+      scheduledStart: { type: String, default: undefined }, // "HH:MM" as booked
+      originalSlotEnd: { type: String, default: undefined }, // end as booked (before late start / extensions)
+      originalDurationMinutes: Number,
+      actualStartAt: Date, // cleaner tapped "Start"
+      lateMinutes: Number, // minutes after the booked start (0 = on time / early)
+      // > 15 min late: missed time added to the end – NOT billable, no extra pay
+      recoveredMinutes: { type: Number, default: undefined },
+      // Late minutes that could not be added because of the cleaner's next job
+      unrecoveredMinutes: { type: Number, default: undefined },
+      cappedBy: { type: String, default: undefined }, // reference of that next job
+      // Accepted extension waiting for payment: time held in the cleaner's schedule
+      holdMinutes: { type: Number, default: undefined },
+    },
+    // Every time adjustment (late start, extension requested/accepted/declined/
+    // paid/expired/withdrawn) – shown to customer and cleaner
+    timeLog: {
+      type: [
+        new mongoose.Schema(
+          {
+            at: { type: Date, default: Date.now },
+            type: {
+              type: String,
+              enum: ["started", "late_start", "extension_requested", "extension_accepted", "extension_declined", "extension_active", "extension_expired", "extension_withdrawn"],
+              required: true,
+            },
+            byRole: { type: String, enum: ["customer", "worker", "admin", "system"], default: "system" },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: undefined },
+            minutes: Number,
+            fromEnd: String,
+            toEnd: String,
+            fromDurationMinutes: Number,
+            toDurationMinutes: Number,
+            adjustment: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+            note: { type: String, maxlength: 500, default: "" },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+
     // Post-cleaning follow-up (feedback email, customer-reported facts)
     feedback: {
       emailedAt: Date, // "How was your cleaning?" sent once per booking
@@ -269,16 +313,20 @@ const bookingSchema = new mongoose.Schema(
             // edit = admin/customer edit · duration = cleaning took longer/shorter
             kind: { type: String, enum: ["edit", "duration"], default: "edit" },
             minutes: Number, // duration adjustments: extra (+) / fewer (−) minutes
-            // expired = a cleaner's extra-time request nobody answered in time
-            status: { type: String, enum: ["proposed", "open", "paid", "refunded", "waived", "declined", "expired"], required: true },
-            // Who started it: admin/system (edits, duration reviews) or the cleaner
-            // during the job (extra-time request, see extra-time.service.js)
-            origin: { type: String, enum: ["admin", "cleaner", "system"], default: undefined },
-            // Cleaner requests: the customer must answer before this instant
+            // expired = an extension request nobody answered in time (or the job ended
+            // while it waited for payment) · withdrawn = the customer took it back
+            status: { type: String, enum: ["proposed", "open", "paid", "refunded", "waived", "declined", "expired", "withdrawn"], required: true },
+            // Who started it: admin/system (edits, duration reviews), the cleaner
+            // during the job or the customer (time extension, see extra-time.service.js)
+            origin: { type: String, enum: ["admin", "cleaner", "customer", "system"], default: undefined },
+            // Extensions: the other party must answer before this instant
             expiresAt: Date,
-            // Cleaner requests: duration/end time before → after approval
+            // Extensions: duration/end time before → after activation
             previousDurationMinutes: Number,
             newSlotEnd: String,
+            // Extensions: who accepted/declined; when the paid time became active
+            decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+            appliedAt: Date,
             at: { type: Date, default: Date.now },
             by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
             decidedAt: Date, // customer approved/declined

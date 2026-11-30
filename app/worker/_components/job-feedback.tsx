@@ -17,11 +17,16 @@ import { cn } from '@/lib/utils';
 
 import feedbackMessages from '../_feedback-messages';
 
-const MINUTE_OPTIONS = Array.from({ length: 16 }, (_, i) => (i + 1) * 15);
+// Owner rule: a cleaner asks for 15, 30, 45 or 60 more minutes
+const MINUTE_OPTIONS = [15, 30, 45, 60];
 const DIFFICULTY_TAGS = ['no_access', 'missing_supplies', 'very_dirty', 'more_rooms_than_booked', 'pets', 'time_too_short', 'customer_absent', 'safety', 'other'];
 const CONDITION_TAGS = ['clutter', 'hoarding', 'mould', 'pests', 'no_water_or_power', 'strong_odour', 'smoking', 'aggressive_pet', 'other'];
 
-/** "Mehr Zeit anfragen" + own request history for a job in progress */
+/**
+ * Paid time extensions of a job: "Mehr Zeit anfragen" while the job runs,
+ * customer requests to accept / decline, and the history with status
+ * (waiting for answer / for payment / active / declined …). No prices.
+ */
 export function ExtraTimePanel({
   jobId,
   inProgress,
@@ -38,30 +43,28 @@ export function ExtraTimePanel({
   const id = useId();
   const [minutes, setMinutes] = useState(30);
   const [reason, setReason] = useState('');
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const waiting = requests.some((r) => r.status === 'proposed' && (!r.expiresAt || new Date(r.expiresAt) > new Date()));
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const notExpired = (r: WorkerExtraTimeRequest) => !r.expiresAt || new Date(r.expiresAt) > new Date();
+  // One open extension per job: waiting for an answer or for the payment
+  const open = requests.some((r) => (r.status === 'proposed' && notExpired(r)) || r.status === 'open');
 
-  // While the customer decides: refresh every 30 s
+  // While the other side decides / pays: refresh every 30 s
   useEffect(() => {
-    if (!waiting) return;
+    if (!open) return;
     const timer = setInterval(onChange, 30_000);
     return () => clearInterval(timer);
-  }, [waiting, onChange]);
+  }, [open, onChange]);
 
   if (!inProgress && requests.length === 0) return null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (reason.trim().length < 5) {
-      setFieldError(t.reasonError);
-      return;
-    }
     setPending(true);
     setError(null);
     try {
-      await api.post(`/worker/jobs/${jobId}/extra-time`, { minutes, reason: reason.trim() });
+      await api.post(`/worker/jobs/${jobId}/extra-time`, { minutes, ...(reason.trim() && { reason: reason.trim() }) });
       toast.success(t.sent);
       setReason('');
       onChange();
@@ -72,17 +75,36 @@ export function ExtraTimePanel({
     }
   };
 
+  const answer = async (r: WorkerExtraTimeRequest, decision: 'accept' | 'decline') => {
+    if (busyId) return;
+    setBusyId(r.id);
+    setError(null);
+    try {
+      await api.post(`/worker/jobs/${jobId}/extra-time/${r.id}`, { decision });
+      toast.success(decision === 'accept' ? t.acceptedToast : t.declinedToast);
+      onChange();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const statusText = (r: WorkerExtraTimeRequest) => {
+    if (r.status === 'proposed' && !notExpired(r)) return t.status.expired;
     switch (r.status) {
       case 'proposed':
-        return t.status.proposed(r.expiresAt ? f.dateTime(r.expiresAt) : '–');
+        return r.origin === 'customer' ? t.answerBy(r.expiresAt ? f.dateTime(r.expiresAt) : '–') : t.status.proposed(r.expiresAt ? f.dateTime(r.expiresAt) : '–');
       case 'open':
+        return t.status.open(r.newSlotEnd || '–');
       case 'paid':
         return t.status.paid(r.newSlotEnd || '–');
       case 'declined':
-        return t.status.declined;
+        return r.origin === 'customer' ? t.youDeclined : t.status.declined;
       case 'expired':
         return t.status.expired;
+      case 'withdrawn':
+        return t.status.withdrawn;
       default:
         return t.status.other;
     }
@@ -92,28 +114,56 @@ export function ExtraTimePanel({
     <section aria-labelledby={`${id}-title`} className="rounded-2xl border border-border bg-white p-5 shadow-sm">
       <h2 id={`${id}-title`} className="flex items-center gap-2 text-base font-semibold text-pine-dark">
         <Clock className="h-5 w-5" aria-hidden="true" />
-        {t.title}
+        {inProgress ? t.title : t.history}
       </h2>
       {requests.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.history}</h3>
+          {inProgress && <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.history}</h3>}
           <ul className="mt-1 space-y-2">
-            {requests.map((r) => (
-              <li
-                key={r.id}
-                className={cn(
-                  'rounded-xl border px-3 py-2 text-sm',
-                  r.status === 'declined' || r.status === 'expired' ? 'border-amber-200 bg-amber-50 text-amber-900' : r.status === 'proposed' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-sage bg-mint text-pine-dark'
-                )}
-              >
-                <span className="font-semibold">{t.minutesLabel(r.minutes)}</span> · {statusText(r)}
-                <span className="block text-xs opacity-80">{r.reason}</span>
-              </li>
-            ))}
+            {requests.map((r) => {
+              const ask = r.needsMyAnswer && r.status === 'proposed';
+              return (
+                <li
+                  key={r.id}
+                  className={cn(
+                    'rounded-xl border px-3 py-2 text-sm',
+                    ask
+                      ? 'border-amber-300 bg-amber-50 text-amber-950'
+                      : r.status === 'declined' || r.status === 'expired' || r.status === 'withdrawn'
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : r.status === 'proposed' || r.status === 'open'
+                          ? 'border-sky-200 bg-sky-50 text-sky-900'
+                          : 'border-sage bg-mint text-pine-dark'
+                  )}
+                >
+                  <span className="font-semibold">{r.origin === 'customer' ? t.customerRequest(r.minutes) : t.minutesLabel(r.minutes)}</span> · {statusText(r)}
+                  {r.reason && <span className="block text-xs opacity-80">{r.reason}</span>}
+                  {ask && (
+                    <>
+                      <p className="mt-2 text-xs">{t.customerHint}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button type="button" onClick={() => answer(r, 'accept')} disabled={busyId === r.id} className="h-11">
+                          {busyId === r.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                          {t.accept}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => answer(r, 'decline')} disabled={busyId === r.id} className="h-11">
+                          {t.decline}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
-      {inProgress && !waiting && (
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {inProgress && !open && (
         <form onSubmit={submit} className="mt-4 space-y-3" noValidate>
           <p className="text-sm text-muted-grey">{t.intro}</p>
           <div className="space-y-1">
@@ -133,27 +183,11 @@ export function ExtraTimePanel({
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${id}-reason`}>{t.reason}</Label>
-            <Textarea
-              id={`${id}-reason`}
-              value={reason}
-              maxLength={500}
-              onChange={(e) => {
-                setReason(e.target.value);
-                if (fieldError) setFieldError(null);
-              }}
-              aria-invalid={Boolean(fieldError)}
-              aria-describedby={`${id}-hint`}
-            />
+            <Textarea id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} aria-describedby={`${id}-hint`} />
             <p id={`${id}-hint`} className="text-xs text-muted-grey">
               {t.reasonHint}
             </p>
-            {fieldError && <p className="text-sm text-red-700">{fieldError}</p>}
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
           <Button type="submit" variant="outline" disabled={pending} className="h-12 w-full text-base">
             {pending && <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />}
             {t.submit}

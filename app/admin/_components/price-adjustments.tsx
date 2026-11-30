@@ -24,6 +24,7 @@ const STATUS_CLASSES: Record<PriceAdjustment['status'], string> = {
   waived: 'bg-gray-100 text-gray-600 border-gray-200',
   declined: 'bg-red-50 text-red-700 border-red-200',
   expired: 'bg-gray-100 text-gray-600 border-gray-200',
+  withdrawn: 'bg-gray-100 text-gray-600 border-gray-200',
 };
 
 /** Hourly rate the booking was priced with (estimate snapshot, fallback 25 €) */
@@ -217,11 +218,11 @@ export function PriceAdjustmentsCard({ booking, onChanged }: { booking: Booking;
                 </span>
               </div>
               <p className="m-0 mt-1 text-xs text-muted-grey">
-                {a.origin === 'cleaner' ? t.kindCleaner : a.kind === 'duration' ? t.kindDuration : t.kindEdit}
+                {a.origin === 'cleaner' ? t.kindCleaner : a.origin === 'customer' ? t.kindCustomer : a.kind === 'duration' ? t.kindDuration : t.kindEdit}
                 {a.minutes ? ` · ${t.minutes(a.minutes)}` : ''} · {f.dateTime(a.at)}
                 {a.reason ? ` · ${a.reason}` : ''}
-                {a.origin === 'cleaner' && a.status === 'proposed' && a.expiresAt ? ` · ${t.expiresAt(f.dateTime(a.expiresAt))}` : ''}
-                {a.origin === 'cleaner' && a.newSlotEnd && ['open', 'paid'].includes(a.status) ? ` · ${t.newEnd(a.newSlotEnd)}` : ''}
+                {(a.origin === 'cleaner' || a.origin === 'customer') && a.status === 'proposed' && a.expiresAt ? ` · ${t.expiresAt(f.dateTime(a.expiresAt))}` : ''}
+                {(a.origin === 'cleaner' || a.origin === 'customer') && a.newSlotEnd && ['open', 'paid'].includes(a.status) ? ` · ${t.newEnd(a.newSlotEnd)}` : ''}
               </p>
               {(a.status === 'open' || a.status === 'proposed') && <ResolveActions booking={booking} adjustment={a} onChanged={onChanged} />}
             </li>

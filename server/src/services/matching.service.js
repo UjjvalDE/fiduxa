@@ -34,6 +34,7 @@ import { jobMismatch } from "./worker-profile.service.js";
 import { eligibilityProblem } from "./work-eligibility.service.js";
 import { activeStrikes, isPaused } from "./reliability.service.js";
 import { isAutoMode } from "./assignment-mode.js";
+import { JOB_SPAN_FIELDS, occupiedMinutes } from "../utils/job-span.js";
 
 /** Statuses that occupy a cleaner (same as job-dispatch BUSY_STATUSES) */
 const BUSY = ["payment_pending", "confirmed", "in_progress", "accepted"];
@@ -91,7 +92,7 @@ const weekKey = (date) => {
 const overlaps = (a, b, bufferMs) => a.start.getTime() < b.end.getTime() + bufferMs && b.start.getTime() < a.end.getTime() + bufferMs;
 const rangeOf = (b) => {
   const start = slotStartInstant(b.preferredDate, b.slot);
-  return { start, end: new Date(start.getTime() + (b.estimate?.durationMinutes ?? 120) * 60_000) };
+  return { start, end: new Date(start.getTime() + occupiedMinutes(b) * 60_000) };
 };
 
 /**
@@ -110,7 +111,7 @@ export const loadSchedules = async (workerIds, dates, { excludeId = null } = {})
     status: { $in: [...BUSY, "completed"] },
     ...(excludeId && { _id: { $ne: excludeId } }),
   })
-    .select("assignedWorker reference preferredDate slot status estimate.durationMinutes")
+    .select(`assignedWorker reference preferredDate slot status ${JOB_SPAN_FIELDS}`)
     .lean();
   for (const row of rows) {
     const s = schedules.get(String(row.assignedWorker));

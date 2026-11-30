@@ -31,7 +31,15 @@ import { jobMismatch, MISMATCH_MESSAGES } from "../services/worker-profile.servi
 import { cleanerFundedDiscountCents, previewPayCents, workerPayContext } from "../services/payout.service.js";
 import { assertWorkerMayTakeCash } from "../services/money-policies.service.js";
 import { unreadCounts } from "../services/booking-message.service.js";
-import { EXTRA_TIME, requestExtraTime } from "../services/extra-time.service.js";
+import {
+  EXTRA_TIME,
+  decideExtension,
+  isExtension,
+  requestExtraTime,
+  shiftTimeView,
+  workerExtensionView,
+} from "../services/extra-time.service.js";
+import { recordActualStart } from "../services/late-start.service.js";
 import { recordAudit } from "../services/audit.service.js";
 import { isAutoMode } from "../services/assignment-mode.js";
 import { emergencyStrikeDue, replaceAssignment } from "../services/auto-assign.service.js";
@@ -104,11 +112,13 @@ const WORKER_JOB_FIELDS = [
   "priceAdjustments",
   "assignedWorker",
   "assignment.workerSeenAt",
+  "timing",
+  "timeLog",
 ].join(" ");
 
 // Workers see the price only when they have to collect it in cash
 const forWorker = (job, payCtx) => {
-  const { payment, pricing, priceAdjustments, assignment, ...rest } = job;
+  const { payment, pricing, priceAdjustments, assignment, timeLog, timing, ...rest } = job;
   const confirmable = needsConfirmation(job) && !lateConfirmProblem(job);
   return {
     ...rest,
@@ -121,10 +131,10 @@ const forWorker = (job, payCtx) => {
     confirmation: needsConfirmation(job)
       ? { needed: true, possible: confirmable, deadline: confirmDeadline(job.preferredDate), defaults: bookedTimes(job), graceDays: JOB_CONFIRMATION.graceDays }
       : null,
-    // Own extra-time requests (no prices – the customer decides and pays)
-    extraTimeRequests: (priceAdjustments ?? [])
-      .filter((a) => a.origin === "cleaner")
-      .map((a) => ({ id: a._id, minutes: a.minutes, reason: a.reason, status: a.status, expiresAt: a.expiresAt ?? null, newSlotEnd: a.newSlotEnd ?? "", at: a.at, decidedAt: a.decidedAt ?? null })),
+    // Time extensions: own requests + customer requests to answer (no prices – the customer pays)
+    extraTimeRequests: (priceAdjustments ?? []).filter(isExtension).map(workerExtensionView),
+    // Booked vs. actual times: original start/end, arrival, late-start recovery, extensions
+    shiftTime: shiftTimeView({ ...job, timing, timeLog, priceAdjustments }, { audience: "worker" }),
     // Cleaner pay: the immutable record after completion, a preview before
     pay: job.workerPayout?.status
       ? { amountCents: job.workerPayout.amountCents, basis: job.workerPayout.basis ?? "hourly", commissionPct: job.workerPayout.commissionPct, final: true }
@@ -254,14 +264,22 @@ export const startMyJob = async (req, res, next) => {
       });
     }
 
-    booking.setStatus("in_progress", req.user._id, "Started by worker");
-    booking.set("job.startedAt", new Date());
-    await booking.save();
+    // Actual start + late-start rule (> 15 min late → end moved, not billable,
+    // capped by the next job) under the cleaner's schedule lock
+    const now = new Date();
+    const lateStart = await withWorkerSchedule(req.user._id, async () => {
+      booking.setStatus("in_progress", req.user._id, "Started by worker");
+      booking.set("job.startedAt", now);
+      const result = await recordActualStart(booking, { now, actorId: req.user._id });
+      await booking.save();
+      return result;
+    });
 
     return res.json({
       success: true,
       message: "Job started.",
-      job: { id: booking._id, status: booking.status, job: booking.job },
+      job: { id: booking._id, status: booking.status, job: booking.job, slotEnd: booking.slotEnd },
+      lateStart,
     });
   } catch (error) {
     next(error);
@@ -448,10 +466,8 @@ export const requestMyExtraTime = async (req, res, next) => {
         minutes: z
           .number()
           .int()
-          .min(EXTRA_TIME.minMinutes)
-          .max(EXTRA_TIME.maxMinutes)
-          .refine((m) => m % EXTRA_TIME.stepMinutes === 0, `Minutes must be in ${EXTRA_TIME.stepMinutes}-minute steps.`),
-        reason: z.string().trim().min(5, "Please explain why you need more time.").max(500),
+          .refine((m) => EXTRA_TIME.options.includes(m), `Please choose ${EXTRA_TIME.options.join(", ")} minutes.`),
+        reason: z.string().trim().max(500).optional().default(""),
       })
       .parse(req.body ?? {});
     const booking = await findAssignedJob(req, res);
@@ -461,6 +477,26 @@ export const requestMyExtraTime = async (req, res, next) => {
       success: true,
       message: "Extra time requested. The customer has been asked to approve it.",
       request: { id: adjustment._id, minutes: adjustment.minutes, reason: adjustment.reason, status: adjustment.status, expiresAt: adjustment.expiresAt, newSlotEnd: adjustment.newSlotEnd },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/worker/jobs/:id/extra-time/:reqId  { decision: "accept" | "decline" }
+// The customer asked for more time: accept (→ customer pays → active) or decline
+// (e.g. another commitment afterwards). See extra-time.service.js.
+export const decideMyExtension = async (req, res, next) => {
+  try {
+    const { decision } = z.object({ decision: z.enum(["accept", "decline"]) }).parse(req.body ?? {});
+    const booking = await findAssignedJob(req, res);
+    if (!booking) return;
+    if (!mongoose.isValidObjectId(req.params.reqId)) return res.status(404).json({ success: false, message: "Request not found." });
+    const { adjustment } = await decideExtension(booking._id, req.params.reqId, decision === "accept" ? "approve" : "decline", { actor: req.user, role: "worker" });
+    return res.json({
+      success: true,
+      message: decision === "accept" ? "Accepted. The extension becomes active once the customer has paid." : "Declined. The customer has been informed.",
+      request: workerExtensionView(adjustment),
     });
   } catch (error) {
     next(error);

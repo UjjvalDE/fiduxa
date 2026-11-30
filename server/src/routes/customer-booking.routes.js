@@ -10,6 +10,8 @@ import {
   getCancelPreview,
   getMyBooking,
   payMyAdjustment,
+  requestMyExtension,
+  withdrawMyExtension,
 } from "../controllers/customer-booking.controller.js";
 import { messageHandlers } from "../controllers/booking-message.controller.js";
 import { createReview } from "../controllers/review.controller.js";
@@ -35,6 +37,9 @@ customerBookingRouter.post("/:id/alternatives", chooseMyAlternative);
 // Price adjustments (duration review / edits of paid bookings): customer decides, pays
 customerBookingRouter.post("/:id/adjustments/:adjId", decideMyAdjustment);
 customerBookingRouter.post("/:id/adjustments/:adjId/pay", requireCompleteProfile, payMyAdjustment);
+// More time: ask the cleaner (15/30/45/60 min) / take back an unpaid extension
+customerBookingRouter.post("/:id/extensions", requestMyExtension);
+customerBookingRouter.post("/:id/extensions/:adjId/withdraw", withdrawMyExtension);
 customerBookingRouter.patch("/:id", editOwnBooking);
 customerBookingRouter.get("/:id/messages", customerMessages.list);
 customerBookingRouter.post("/:id/messages", customerMessages.create);

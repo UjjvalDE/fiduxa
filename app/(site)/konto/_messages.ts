@@ -173,7 +173,8 @@ const de = {
       waived: 'Erlassen',
       declined: 'Abgelehnt',
       expired: 'Abgelaufen',
-    } as Record<'proposed' | 'open' | 'paid' | 'refunded' | 'waived' | 'declined' | 'expired', string>,
+      withdrawn: 'Zurückgezogen',
+    } as Record<'proposed' | 'open' | 'paid' | 'refunded' | 'waived' | 'declined' | 'expired' | 'withdrawn', string>,
     proposedDuration: (minutes: number, amount: string, more: boolean) =>
       more
         ? `Deine Reinigung hat ${minutes} Minuten länger gedauert als gebucht. Wir schlagen eine Nachzahlung von ${amount} vor.`
@@ -435,6 +436,7 @@ const en: AccountMessages = {
       waived: 'Waived',
       declined: 'Declined',
       expired: 'Expired',
+      withdrawn: 'Withdrawn',
     },
     proposedDuration: (minutes, amount, more) =>
       more
@@ -695,6 +697,7 @@ const pl: AccountMessages = {
       waived: 'Anulowana',
       declined: 'Odrzucona',
       expired: 'Wygasła',
+      withdrawn: 'Wycofana',
     },
     proposedDuration: (minutes, amount, more) =>
       more
