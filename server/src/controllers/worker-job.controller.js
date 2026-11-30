@@ -45,6 +45,7 @@ import {
   needsConfirmation,
   resolveActualTimes,
 } from "../services/job-completion.service.js";
+import { findCustomerRating, rateCustomer } from "../services/customer-rating.service.js";
 
 // Open jobs: no customer name, phone or street until the cleaner accepts.
 const OPEN_JOB_FIELDS = [
@@ -225,9 +226,32 @@ export const getMyJob = async (req, res, next) => {
 
     const payCtx = await workerPayContext(req.user);
     const out = forWorker(job, payCtx);
+    // Completed: the cleaner's own (internal) rating of the customer, if any
+    if (job.status === "completed") out.customerRating = (await findCustomerRating(job._id)) ?? null;
     // Opening the job marks the "new job" notice as read
     if (!job.assignment?.workerSeenAt) await Booking.updateOne({ _id: job._id, assignedWorker: req.user._id }, { $set: { "assignment.workerSeenAt": new Date() } });
     return res.json({ success: true, job: out });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/worker/jobs/:id/customer-rating  { rating, comment? }
+// The assigned cleaner rates the customer once after completion (INTERNAL –
+// the customer never sees it; admins see it on the customer page).
+export const rateMyCustomer = async (req, res, next) => {
+  try {
+    const data = z
+      .object({
+        rating: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(1000).optional().default(""),
+      })
+      .strict()
+      .parse(req.body ?? {});
+    const booking = await findAssignedJob(req, res);
+    if (!booking) return;
+    const { rating } = await rateCustomer(booking, req.user._id, data);
+    return res.status(201).json({ success: true, message: "Customer rated.", customerRating: rating });
   } catch (error) {
     next(error);
   }

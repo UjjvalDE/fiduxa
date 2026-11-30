@@ -45,6 +45,14 @@ const de = {
   colDate: 'Termin',
   colAmount: 'Betrag',
   colCreated: 'Eingang',
+  // cleaners' ratings of the customer (internal)
+  ratingsTitle: 'Bewertungen durch Reinigungskräfte',
+  ratingsInternal: 'Intern – die Kundschaft sieht diese Bewertungen nicht.',
+  ratingsAverage: (avg: string, n: number) => `Ø ${avg} von 5 · ${n} ${n === 1 ? 'Bewertung' : 'Bewertungen'}`,
+  noRatings: 'Noch keine Bewertungen durch Reinigungskräfte',
+  colRating: 'Bewertung',
+  colCleaner: 'Reinigungskraft',
+  colComment: 'Kommentar',
 };
 
 const en: typeof de = {
@@ -88,6 +96,13 @@ const en: typeof de = {
   colDate: 'Date',
   colAmount: 'Amount',
   colCreated: 'Received',
+  ratingsTitle: 'Ratings by cleaners',
+  ratingsInternal: 'Internal – the customer does not see these ratings.',
+  ratingsAverage: (avg, n) => `Ø ${avg} of 5 · ${n} ${n === 1 ? 'rating' : 'ratings'}`,
+  noRatings: 'No ratings by cleaners yet',
+  colRating: 'Rating',
+  colCleaner: 'Cleaner',
+  colComment: 'Comment',
 };
 
 const pl: typeof de = {
@@ -132,6 +147,13 @@ const pl: typeof de = {
   colDate: 'Termin',
   colAmount: 'Kwota',
   colCreated: 'Wpłynęło',
+  ratingsTitle: 'Oceny od osób sprzątających',
+  ratingsInternal: 'Wewnętrzne – klient nie widzi tych ocen.',
+  ratingsAverage: (avg, n) => `Ø ${avg} na 5 · ${n} ${plPlural(n, 'ocena', 'oceny', 'ocen')}`,
+  noRatings: 'Brak ocen od osób sprzątających',
+  colRating: 'Ocena',
+  colCleaner: 'Osoba sprzątająca',
+  colComment: 'Komentarz',
 };
 
 export default defineMessages({ de, en, pl });

@@ -21,6 +21,7 @@ import {
 } from "../services/job-dispatch.service.js";
 import { recordAudit } from "../services/audit.service.js";
 import { completeJob, findStuckJobs, resolveActualTimes } from "../services/job-completion.service.js";
+import { customerRatingsForAdmin } from "../services/customer-rating.service.js";
 import { EDITABLE_STATUSES, logBookingChange, paidOnline, repriceBooking, rescheduleBooking } from "../services/booking-edit.service.js";
 import { addPriceAdjustment, assertWorkerMayTakeCash, cancellationPreview, settleAdjustment } from "../services/money-policies.service.js";
 import { assertBookableDate, moveBooking } from "../services/availability.service.js";
@@ -428,7 +429,7 @@ export const getCustomers = async (req, res, next) => {
 
     const [customers, total] = await Promise.all([
       User.find(filter)
-        .select("name email phone isActive createdAt")
+        .select("name email phone isActive createdAt +customerRating")
         .sort({ createdAt: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit)
@@ -466,6 +467,8 @@ export const getCustomers = async (req, res, next) => {
           bookingCount: stats?.bookings || 0,
           completedCount: stats?.completed || 0,
           lastBookingAt: stats?.lastBookingAt || null,
+          // Cleaners' internal rating of the customer (signal)
+          customerRating: customer.customerRating?.count ? { average: customer.customerRating.average, count: customer.customerRating.count } : null,
         };
       }),
     });
@@ -498,6 +501,8 @@ export const getCustomerDetails = async (req, res, next) => {
       success: true,
       customer: { id: customer._id, ...customer, _id: undefined },
       bookings,
+      // Cleaners' ratings of this customer – internal, admin only
+      customerRatings: await customerRatingsForAdmin(customer._id),
     });
   } catch (error) {
     next(error);

@@ -60,6 +60,7 @@ import { centsToInput, parseEuroToCents, useJobTime } from '../../_components/ca
 import { JobStatusBadge, type WorkerJobWithSlot } from '../../_components/job-card';
 import { ExtraTimePanel, WorkerFeedbackDialog } from '../../_components/job-feedback';
 import { ConfirmLatePanel } from '../../_components/job-confirmation';
+import { CustomerRatingCard } from '../../_components/customer-rating';
 import { EmergencyPanel, isAutoMode } from '../../_components/auto-assign';
 import { useWorkerOverview } from '../../_components/worker-context';
 import type { FeedbackPendingItem } from '@/lib/types';
@@ -800,7 +801,7 @@ function PayBreakdown({ payout }: { payout: NonNullable<WorkerJobWithSlot['worke
 }
 
 function JobDetail({ id }: { id: string }) {
-  const { data, error, errorStatus, reload } = useApi<{ job: WorkerJobWithSlot }>(`/worker/jobs/${id}`);
+  const { data, error, errorStatus, reload, setData } = useApi<{ job: WorkerJobWithSlot }>(`/worker/jobs/${id}`);
   const t = useMessages(messages).job;
   const p = useMessages(portalMessages).jobExtra;
   const c = useMessages(common);
@@ -1168,6 +1169,13 @@ function JobDetail({ id }: { id: string }) {
               </Link>
             </Section>
           )}
+          <CustomerRatingCard
+            jobId={job._id}
+            rating={job.customerRating ?? null}
+            onSaved={(customerRating) =>
+              setData((prev) => (prev ? { ...prev, job: { ...prev.job, customerRating } } : prev))
+            }
+          />
         </>
       )}
       {job.status === 'accepted' && (

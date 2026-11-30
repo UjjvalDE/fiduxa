@@ -10,6 +10,7 @@ import { randomBytes } from "node:crypto";
 import Booking from "../models/booking.model.js";
 import BookingMessage from "../models/booking-message.model.js";
 import Complaint from "../models/complaint.model.js";
+import CustomerRating from "../models/customer-rating.model.js";
 import GiftCard from "../models/gift-card.model.js";
 import Payout from "../models/payout.model.js";
 import PersonalCode from "../models/personal-code.model.js";
@@ -204,6 +205,8 @@ export const anonymiseUser = async (user, { actorId, reason = "", self = false }
   if (!isWorker) {
     const tombstone = await tombstoneUser();
     reviews = (await Review.updateMany({ customer: id }, { $set: { customer: tombstone } })).modifiedCount;
+    // Cleaners' internal ratings OF the customer are personal data about them – erased
+    await CustomerRating.deleteMany({ customer: id });
   }
 
   // 3. Messages written by the user
@@ -259,6 +262,7 @@ export const anonymiseUser = async (user, { actorId, reason = "", self = false }
   fresh.emailVerified = false;
   fresh.household = undefined;
   fresh.recurringCleanerPreference = undefined;
+  fresh.customerRating = undefined;
   fresh.passwordResetTokenHash = undefined;
   fresh.passwordResetExpires = undefined;
   fresh.emailVerificationTokenHash = undefined;

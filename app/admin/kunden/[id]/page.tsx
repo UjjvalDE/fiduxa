@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { CalendarSearch, Mail, Phone, UserCheck, UserX } from 'lucide-react';
+import { CalendarSearch, Mail, Phone, Star, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { StarDisplay } from '@/componets/site/star-rating';
 import { StatusBadge } from '@/componets/site/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/componets/ui/table';
 import { api } from '@/lib/api';
@@ -30,6 +31,19 @@ interface CustomerDetail {
     estimate?: { totalCents: number };
     quotation?: { amountCents: number };
   })[];
+  /** Cleaners' internal ratings of this customer */
+  customerRatings?: {
+    average: number | null;
+    count: number;
+    items: {
+      id: string;
+      rating: number;
+      comment: string;
+      createdAt: string;
+      worker: { id: string; name: string } | null;
+      booking: { id: string; reference: string; preferredDate: string } | null;
+    }[];
+  };
 }
 
 export default function AdminCustomerDetailPage({ params }: { params: { id: string } }) {
@@ -49,6 +63,7 @@ export default function AdminCustomerDetailPage({ params }: { params: { id: stri
   if (!data) return <DetailSkeleton />;
 
   const { customer, bookings } = data;
+  const ratings = data.customerRatings ?? { average: null, count: 0, items: [] };
 
   const toggle = async () => {
     const isActive = !customer.isActive;
@@ -126,6 +141,67 @@ export default function AdminCustomerDetailPage({ params }: { params: { id: stri
               ],
             ]}
           />
+        </SectionCard>
+
+        <SectionCard id="bewertungen" title={t.ratingsTitle}>
+          <p className="mb-3 text-xs text-muted-grey">{t.ratingsInternal}</p>
+          {ratings.count === 0 || ratings.average == null ? (
+            <EmptyState icon={Star} title={t.noRatings} />
+          ) : (
+            <>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <StarDisplay value={ratings.average} size={20} />
+                <span className="text-sm font-semibold text-pine-dark">
+                  {t.ratingsAverage(f.number(ratings.average, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), ratings.count)}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">{t.colRating}</TableHead>
+                      <TableHead scope="col">{t.colReference}</TableHead>
+                      <TableHead scope="col">{t.colCleaner}</TableHead>
+                      <TableHead scope="col">{t.colComment}</TableHead>
+                      <TableHead scope="col">{t.colCreated}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {ratings.items.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="inline-flex items-center gap-2">
+                            <StarDisplay value={r.rating} size={14} />
+                            <span className="text-sm font-semibold">{r.rating}/5</span>
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          {r.booking ? (
+                            <Link href={`/admin/buchungen/${r.booking.id}`} className="font-mono text-xs font-semibold text-pine hover:underline">
+                              {r.booking.reference}
+                            </Link>
+                          ) : (
+                            '–'
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {r.worker ? (
+                            <Link href={`/admin/reinigungskraefte/${r.worker.id}`} className="text-pine hover:underline">
+                              {r.worker.name}
+                            </Link>
+                          ) : (
+                            '–'
+                          )}
+                        </TableCell>
+                        <TableCell className="max-w-xs whitespace-pre-line break-words text-sm">{r.comment || '–'}</TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-grey">{f.dateTime(r.createdAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
         </SectionCard>
 
         <SectionCard id="buchungen" title={t.bookingsTitle(bookings.length)}>

@@ -1323,14 +1323,18 @@ ${t.regards}`,
 };
 
 // ---------------------------------------------------------------------------
-// Customer: post-cleaning feedback request ("How was your cleaning?")
-// Sent once per completed booking; links to the account's feedback form.
+// End of shift (sent ONCE per completed booking, see job-completion.service):
+//  • customer: "your cleaning is finished" + invitation to rate the cleaner
+//    (template "feedbackRequest" – the former feedback mail, extended; it
+//    replaces the separate "completed" status mail)
+//  • cleaner: "job finished" + invitation to rate the customer (internal)
 // ---------------------------------------------------------------------------
 const FEEDBACK_TEXTS = {
   de: {
-    subject: "Wie war deine Fiduxa-Reinigung?",
-    title: "Wie war deine Reinigung?",
-    intro: (ref) => `deine Reinigung (${ref}) ist abgeschlossen. Wir würden uns sehr über dein Feedback freuen:`,
+    subject: (ref) => `Deine Reinigung ist abgeschlossen – wie war's? (${ref})`,
+    title: "Deine Reinigung ist abgeschlossen",
+    done: "deine Reinigung ist abgeschlossen. Vielen Dank, dass du Fiduxa gebucht hast!",
+    intro: "Wir würden uns sehr über dein Feedback freuen:",
     questions: [
       "Wurde die Reinigung erfolgreich abgeschlossen?",
       "War deine Reinigungskraft professionell und freundlich?",
@@ -1339,13 +1343,14 @@ const FEEDBACK_TEXTS = {
       "Gab es zusätzliche Aufgaben oder Änderungen?",
       "Würdest du deine Reinigungskraft weiterempfehlen?",
     ],
-    cta: "Feedback geben",
+    cta: "Reinigungskraft bewerten",
     note: "Das Feedback dauert nur eine Minute und hilft uns und deiner Reinigungskraft.",
   },
   en: {
-    subject: "How was your Fiduxa cleaning experience?",
-    title: "How was your cleaning?",
-    intro: (ref) => `your cleaning (${ref}) is complete. We would love your feedback:`,
+    subject: (ref) => `Your cleaning is finished – how was it? (${ref})`,
+    title: "Your cleaning is finished",
+    done: "your cleaning is finished. Thank you for booking with Fiduxa!",
+    intro: "We would love your feedback:",
     questions: [
       "Was the cleaning completed successfully?",
       "Was your cleaner professional and friendly?",
@@ -1354,13 +1359,14 @@ const FEEDBACK_TEXTS = {
       "Were there any additional tasks or changes?",
       "Would you recommend your cleaner?",
     ],
-    cta: "Give feedback",
+    cta: "Rate your cleaner",
     note: "It only takes a minute and helps us and your cleaner.",
   },
   pl: {
-    subject: "Jak minęło sprzątanie z Fiduxa?",
-    title: "Jak minęło sprzątanie?",
-    intro: (ref) => `Twoje sprzątanie (${ref}) zostało zakończone. Będziemy wdzięczni za opinię:`,
+    subject: (ref) => `Twoje sprzątanie zostało zakończone – jak było? (${ref})`,
+    title: "Twoje sprzątanie zostało zakończone",
+    done: "Twoje sprzątanie zostało zakończone. Dziękujemy za rezerwację w Fiduxa!",
+    intro: "Będziemy wdzięczni za opinię:",
     questions: [
       "Czy sprzątanie zostało ukończone pomyślnie?",
       "Czy osoba sprzątająca była profesjonalna i miła?",
@@ -1369,38 +1375,127 @@ const FEEDBACK_TEXTS = {
       "Czy były dodatkowe zadania lub zmiany?",
       "Czy polecasz tę osobę sprzątającą?",
     ],
-    cta: "Przekaż opinię",
+    cta: "Oceń osobę sprzątającą",
     note: "To tylko minuta – pomaga nam i Twojej osobie sprzątającej.",
   },
 };
+
+/** Direct link to the customer's review form of a booking */
+export const customerReviewUrl = (booking) => `${siteUrl()}/konto/buchungen/${booking._id}?feedback=1#bewertung`;
 
 export const sendFeedbackRequestEmail = async ({ booking }) => {
   const l = lang(booking.locale);
   const t = T[l];
   const f = FEEDBACK_TEXTS[l];
-  const url = `${siteUrl()}/konto/buchungen/${booking._id}?feedback=1`;
+  const rows = [
+    [t.reference, booking.reference],
+    [t.appointment, `${formatDay(booking.preferredDate, l)}, ${slotLabel(booking.slot, booking.slotEnd)}`],
+  ];
+  // No cleaner on the booking (rare office correction): nothing to rate
+  const url = booking.assignedWorker ? customerReviewUrl(booking) : null;
   return send({
     template: "feedbackRequest",
+    bookingRef: booking.reference,
     to: booking.customerDetails.email,
-    subject: f.subject,
+    subject: f.subject(booking.reference),
     text: `${t.hello(booking.customerDetails.name)}
 
-${f.intro(booking.reference)}
+${f.done}
+
+${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}
+${
+  url
+    ? `
+${f.intro}
 
 ${f.questions.map((q) => `• ${q}`).join("\n")}
 
 ${f.cta}: ${url}
 
 ${f.note}
-
+`
+    : ""
+}
 ${t.regards}`,
     html: layout(
       f.title,
       `<p>${escapeHtml(t.hello(booking.customerDetails.name))}</p>
-       <p>${escapeHtml(f.intro(booking.reference))}</p>
+       <p>${escapeHtml(f.done)}</p>
+       ${detailRows(rows)}
+       ${
+         url
+           ? `<p>${escapeHtml(f.intro)}</p>
        <ul>${f.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>
        ${button(url, f.cta)}
-       <p style="color:#65736B;font-size:13px">${escapeHtml(f.note)}</p>`,
+       <p style="color:#65736B;font-size:13px">${escapeHtml(f.note)}</p>`
+           : ""
+       }`,
+      t.regardsHtml
+    ),
+  });
+};
+
+const JOB_COMPLETED_TEXTS = {
+  de: {
+    subject: (ref) => `Auftrag abgeschlossen – ${ref}`,
+    title: "Danke für deinen Einsatz!",
+    body: "dein Auftrag ist als erledigt eingetragen. Vielen Dank für deine Arbeit!",
+    ask: "Wie lief es mit der Kundschaft? Bewerte sie mit 1 bis 5 Sternen – das dauert nur einen Moment.",
+    note: "Deine Bewertung ist intern: Die Kundschaft sieht sie nicht, sie hilft nur unserem Team.",
+    cta: "Kundschaft bewerten",
+  },
+  en: {
+    subject: (ref) => `Job finished – ${ref}`,
+    title: "Thank you for your work!",
+    body: "your job has been recorded as done. Thank you for your work!",
+    ask: "How did it go with the customer? Rate them with 1 to 5 stars – it only takes a moment.",
+    note: "Your rating is internal: the customer does not see it, it only helps our team.",
+    cta: "Rate the customer",
+  },
+  pl: {
+    subject: (ref) => `Zlecenie zakończone – ${ref}`,
+    title: "Dziękujemy za Twoją pracę!",
+    body: "Twoje zlecenie zostało oznaczone jako wykonane. Dziękujemy za Twoją pracę!",
+    ask: "Jak przebiegła współpraca z klientem? Oceń go od 1 do 5 gwiazdek – to zajmie tylko chwilę.",
+    note: "Twoja ocena jest wewnętrzna: klient jej nie widzi, pomaga tylko naszemu zespołowi.",
+    cta: "Oceń klienta",
+  },
+};
+
+/** Direct link to the cleaner's "rate the customer" card of a job */
+export const workerCustomerRatingUrl = (booking) => portalUrl(`/jobs/${booking._id}#kundschaft-bewerten`);
+
+export const sendJobCompletedWorkerEmail = async ({ worker, booking }) => {
+  const l = lang(worker.preferredLanguage);
+  const t = T[l];
+  const c = JOB_COMPLETED_TEXTS[l];
+  const rows = [[t.reference, booking.reference], ...jobRows(booking, t, l)];
+  const url = workerCustomerRatingUrl(booking);
+  return send({
+    template: "jobCompletedWorker",
+    bookingRef: booking.reference,
+    to: worker.email,
+    subject: c.subject(booking.reference),
+    text: `${t.hello(worker.name)}
+
+${c.body}
+
+${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}
+
+${c.ask}
+${c.cta}: ${url}
+
+${c.note}
+
+${t.regards}`,
+    html: layout(
+      c.title,
+      `<p>${escapeHtml(t.hello(worker.name))}</p>
+       <p>${escapeHtml(c.body)}</p>
+       ${detailRows(rows)}
+       <p>${escapeHtml(c.ask)}</p>
+       ${button(url, c.cta)}
+       <p style="color:#65736B;font-size:13px">${escapeHtml(c.note)}</p>`,
       t.regardsHtml
     ),
   });

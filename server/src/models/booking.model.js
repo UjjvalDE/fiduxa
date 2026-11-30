@@ -238,6 +238,15 @@ const bookingSchema = new mongoose.Schema(
       },
     },
 
+    // End-of-shift e-mails (customer: "done + rate your cleaner", cleaner:
+    // "done + rate the customer") – claimed atomically via sentAt, so they go
+    // out exactly once per booking whichever path completes the job.
+    completionMails: {
+      sentAt: Date,
+      customerAt: Date,
+      workerAt: Date,
+    },
+
     // Post-cleaning follow-up (feedback email, customer-reported facts)
     feedback: {
       emailedAt: Date, // "How was your cleaning?" sent once per booking

@@ -19,6 +19,7 @@ import {
   reportEmergency,
   requestMyExtraTime,
   startMyJob,
+  rateMyCustomer,
 } from "../controllers/worker-job.controller.js";
 import { dismissWorkerFeedback, getWorkerPendingFeedback, submitWorkerFeedback } from "../controllers/job-feedback.controller.js";
 import { messageHandlers } from "../controllers/booking-message.controller.js";
@@ -51,5 +52,6 @@ workerJobRouter.post("/:id/report-issue", reportJobIssue);
 workerJobRouter.post("/:id/extra-time", requestMyExtraTime);
 workerJobRouter.post("/:id/feedback", submitWorkerFeedback);
 workerJobRouter.post("/:id/feedback/dismiss", dismissWorkerFeedback);
+workerJobRouter.post("/:id/customer-rating", rateMyCustomer);
 workerJobRouter.get("/:id/messages", workerMessages.list);
 workerJobRouter.post("/:id/messages", workerMessages.create);
