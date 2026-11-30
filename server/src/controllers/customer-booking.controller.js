@@ -45,7 +45,8 @@ import {
 } from "../services/extra-time.service.js";
 import { computeAlternatives, customerKeepWaiting, customerPickAlternative } from "../services/auto-assign.service.js";
 
-const CUSTOMER_HIDDEN_FIELDS =
+// Internal fields a customer never sees (single view AND the booking list)
+export const CUSTOMER_HIDDEN_FIELDS =
   "-adminNotes -statusHistory.changedBy -quotation.sentBy -quotationHistory -assignedBy -jobOffer -job.issueReported -workerPayout -assignmentHistory -assignment.excluded -assignment.reasons -assignment.score -assignment.workerSeenAt -assignment.attempts -assignment.offer";
 
 const findOwnBooking = async (req, res) => {

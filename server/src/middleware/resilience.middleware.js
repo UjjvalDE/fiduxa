@@ -12,7 +12,7 @@
 // /health and /ready are registered before these guards and stay reachable.
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import mongoose from "mongoose";
-import jwt from "jsonwebtoken";
+import { decodeSessionToken } from "../utils/generate-token.js";
 import { SESSION_COOKIE_NAME } from "../utils/session-cookie.js";
 
 const envNum = (name, fallback) => {
@@ -107,7 +107,7 @@ const tokenRole = (req) => {
     const header = req.headers.authorization;
     const token = header?.startsWith("Bearer ") ? header.slice(7) : req.cookies?.[SESSION_COOKIE_NAME];
     if (!token || !process.env.JWT_SECRET) return null;
-    return jwt.verify(token, process.env.JWT_SECRET)?.role ?? null;
+    return decodeSessionToken(token)?.role ?? null;
   } catch {
     return null;
   }

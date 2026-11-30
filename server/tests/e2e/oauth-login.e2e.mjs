@@ -260,6 +260,9 @@ check("unverified: account untouched", !(await User.findById(klara._id)).oauth?.
 g = await googleLogin({ sub: "g-unv-new", email: "nobody@t.local", email_verified: "false" });
 check("unverified email never creates an account", errorOf(g.location) === "email_unverified" && !(await User.exists({ email: "nobody@t.local" })));
 
+// Klara's account was registered with a password but never confirmed: someone
+// else may have registered her address first (pre-account takeover).
+const klaraOldSession = (await call("POST", "/auth/login", { email: "klara@t.local", password: "Password12345" })).body.token;
 g = await googleLogin({ sub: "g-klara", email: "KLARA@t.local", email_verified: true });
 let k = await User.findById(klara._id);
 check("verified email links existing customer", g.location === `${SITE}/konto` && k.oauth?.googleSub === "g-klara" && jose.decodeJwt(cookieValue(g.session)).userId === String(klara._id), g.location);
@@ -267,7 +270,16 @@ check("linking marks email verified", k.emailVerified === true);
 check("linked existing customer not flagged incomplete", !k.profileCompletionRequired);
 check("audit: oauth_link", Boolean(await AuditLog.exists({ action: "auth.oauth_link", entityId: klara._id })));
 r = await call("POST", "/auth/login", { email: "klara@t.local", password: "Password12345" });
-check("linked customer keeps password login", r.status === 200 && r.body.user?.id === String(klara._id));
+check("unconfirmed account linked: the unproven password no longer logs in", r.status === 401 && !(await User.findById(klara._id).select("+password")).password, r.status);
+r = await call("GET", "/auth/me", null, klaraOldSession);
+check("unconfirmed account linked: sessions issued with that password are revoked", Boolean(klaraOldSession) && r.status === 401, r.status);
+check("the Google session itself works", (await fetch(`${base}/auth/me`, { headers: { Cookie: g.session.split(";")[0] } })).status === 200);
+// A CONFIRMED password account keeps its password when Google is linked
+const vera = await User.create({ name: "Vera Kundin", email: "vera@t.local", password: pw, role: "consumer", emailVerified: true });
+const veraOldSession = (await call("POST", "/auth/login", { email: "vera@t.local", password: "Password12345" })).body.token;
+g = await googleLogin({ sub: "g-vera", email: "vera@t.local", email_verified: true });
+r = await call("POST", "/auth/login", { email: "vera@t.local", password: "Password12345" });
+check("confirmed customer linked: keeps password login and sessions", g.location === `${SITE}/konto` && r.status === 200 && r.body.user?.id === String(vera._id) && (await call("GET", "/auth/me", null, veraOldSession)).status === 200, r.status);
 g = await googleLogin({ sub: "g-klara-2", email: "klara@t.local", email_verified: true });
 check("second Google identity for an already linked account refused", errorOf(g.location) === "already_linked" && (await User.findById(klara._id)).oauth.googleSub === "g-klara");
 

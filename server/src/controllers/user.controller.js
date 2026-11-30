@@ -90,6 +90,9 @@ export const changeMyPassword = async (req, res, next) => {
     }
 
     user.password = await bcrypt.hash(data.newPassword, 12);
+    // A reset link requested earlier must not be usable after the change
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpires = undefined;
     user.passwordChangedAt = new Date();
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save();

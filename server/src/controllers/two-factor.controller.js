@@ -29,7 +29,7 @@ export const twoFactorEnabled = (user) => Boolean(user?.twoFactor?.enabledAt);
 
 /** Signed, short-lived proof that the password step succeeded */
 export const createChallenge = (user) =>
-  jwt.sign({ userId: user._id.toString(), tv: user.tokenVersion ?? 0, purpose: "2fa" }, process.env.JWT_SECRET, { expiresIn: CHALLENGE_TTL });
+  jwt.sign({ userId: user._id.toString(), tv: user.tokenVersion ?? 0, purpose: "2fa" }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: CHALLENGE_TTL });
 
 const requireAdmin = (req, res) => {
   if (req.user.role !== "admin") {
@@ -118,7 +118,7 @@ export const verifyTwoFactorLogin = async (req, res, next) => {
     const { challenge, code } = z.object({ challenge: z.string().min(10), code: codeSchema.shape.code }).parse(req.body);
     let decoded;
     try {
-      decoded = jwt.verify(challenge, process.env.JWT_SECRET);
+      decoded = jwt.verify(challenge, process.env.JWT_SECRET, { algorithms: ["HS256"] });
     } catch {
       return res.status(401).json({ success: false, message: "The login challenge is invalid or has expired. Please log in again." });
     }

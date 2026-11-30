@@ -27,4 +27,27 @@ const generateToken = (userOrId, { expiresIn, abs } = {}) => {
   });
 };
 
+/**
+ * Verify a token signed by generateToken / the 2FA challenge. The algorithm is
+ * pinned to HS256 (what we sign with) so no other algorithm is ever accepted.
+ * Throws like jwt.verify on a bad/expired token.
+ */
+export const verifyToken = (token) => {
+  if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is not configured");
+  return jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+};
+
+/**
+ * A SESSION token (not a short-lived 2FA challenge or other purpose token).
+ * Returns the decoded payload or null.
+ */
+export const decodeSessionToken = (token) => {
+  try {
+    const decoded = verifyToken(token);
+    return decoded && !decoded.purpose ? decoded : null;
+  } catch {
+    return null;
+  }
+};
+
 export default generateToken;

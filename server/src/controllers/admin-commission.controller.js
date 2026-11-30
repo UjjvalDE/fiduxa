@@ -235,7 +235,8 @@ export const commissionReport = async (req, res, next) => {
       commissionCents: rows.reduce((s, r) => s + r.commissionCents, 0),
     };
     if (q.format === "csv") {
-      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      // Cleaner names are user-controlled: neutralise spreadsheet formulas (=, +, -, @)
+      const esc = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
       const lines = [
         "Cleaner;Tier;Jobs;Gross EUR;Cleaner earnings EUR;Fiduxa commission EUR",
         ...rows.map((r) =>

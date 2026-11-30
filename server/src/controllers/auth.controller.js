@@ -4,7 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import User from "../models/user.model.js";
-import { clearSessionCookie } from "../utils/session-cookie.js";
+import { SESSION_COOKIE_NAME, clearSessionCookie } from "../utils/session-cookie.js";
+import { decodeSessionToken } from "../utils/generate-token.js";
 import { issueSession } from "../services/session.service.js"; // [E] sliding sessions
 import { createChallenge, twoFactorEnabled } from "./two-factor.controller.js"; // [E] admin 2FA
 import { SECURITY } from "../config/pricing.js"; // [E]
@@ -47,6 +48,9 @@ const sendVerification = async (user) => {
 };
 
 const hashToken = (value) => createHash("sha256").update(value).digest("hex");
+
+// bcrypt hash (cost 12) of a random value: compared against for unknown emails
+const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString("hex"), 12);
 
 // Validation rules
 const passwordRule = z.string().min(8).max(72);
@@ -169,27 +173,26 @@ export const login = async (req, res) => {
       email: email.toLowerCase(),
     }).select("+password");
 
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid email or password",
-      });
-    }
-
-    if (!user.isActive) {
-      return res.status(403).json({
-        success: false,
-        message: "This account is inactive",
-      });
-    }
-
+    // Always run one bcrypt comparison (dummy hash for unknown emails and
+    // social-login-only accounts) so response time does not reveal accounts.
     // Social-login-only accounts have no password (until they set one via reset)
-    const passwordMatches = Boolean(user.password) && (await bcrypt.compare(password, user.password));
+    const hasPassword = Boolean(user?.password);
+    const compared = await bcrypt.compare(password, hasPassword ? user.password : DUMMY_HASH);
+    const passwordMatches = hasPassword && compared;
 
     if (!passwordMatches) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
+      });
+    }
+
+    // Only after the correct password: otherwise anyone could probe which
+    // emails belong to deactivated accounts
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: "This account is inactive",
       });
     }
 
@@ -426,11 +429,13 @@ export const getSession = async (req, res) => {
     const token =
       authHeader && authHeader.startsWith("Bearer ")
         ? authHeader.split(" ")[1]
-        : req.cookies?.["fiduxa_session"];
+        : req.cookies?.[SESSION_COOKIE_NAME];
     if (!token) return res.json({ success: true, authenticated: false });
-    const jwt = (await import("jsonwebtoken")).default;
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await (await import("../models/user.model.js")).default.findById(decoded.userId);
+    // Same rules as protect(): HS256 only, and a 2FA challenge (password
+    // step done, code still missing) is NOT a session
+    const decoded = decodeSessionToken(token);
+    if (!decoded) return res.json({ success: true, authenticated: false });
+    const user = await User.findById(decoded.userId);
     if (!user || !user.isActive || (decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
       return res.json({ success: true, authenticated: false });
     }
