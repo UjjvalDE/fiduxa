@@ -75,7 +75,7 @@ const bookingSeriesSchema = new mongoose.Schema(
       type: new mongoose.Schema(
         {
           date: Date,
-          reason: { type: String, enum: ["no_window", "no_capacity", "pricing", "error"] },
+          reason: { type: String, enum: ["no_window", "no_capacity", "pricing", "payment_unavailable", "error"] },
           message: { type: String, maxlength: 500, default: "" },
           at: Date,
         },

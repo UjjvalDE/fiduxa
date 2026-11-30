@@ -1031,9 +1031,14 @@ export const markOnTheWay = async (req, res, next) => {
       return res.status(409).json({ success: false, message: "This job is not scheduled for today." });
     }
 
-    if (!booking.job?.onTheWayAt) {
-      booking.set("job.onTheWayAt", new Date());
-      await booking.save();
+    // Atomic claim: two parallel taps never send the "on the way" mail twice
+    const at = new Date();
+    const claimed = await Booking.updateOne(
+      { _id: booking._id, assignedWorker: req.user._id, status: "confirmed", "job.onTheWayAt": null },
+      { $set: { "job.onTheWayAt": at } }
+    );
+    if (claimed.modifiedCount === 1) {
+      booking.set("job.onTheWayAt", at);
       await trySend("On the way", () =>
         sendCleanerOnTheWayEmail({ booking, workerName: req.user.name })
       );

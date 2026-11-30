@@ -19,8 +19,45 @@ import { ensureSeriesForBooking } from "./recurring-series.service.js";
 import { invoiceAttachment, issueInvoiceForBooking } from "./invoice.service.js";
 import { applyCancellationFee, notifyCancellationFee } from "./money-policies.service.js";
 
+/** 409 code: the booking changed (cancelled, started, completed …) since it was loaded */
+export const BOOKING_CHANGED_CODE = "BOOKING_CHANGED";
+
+/**
+ * The payment arrived for a booking the customer / office cancelled in the
+ * same moment (cancel won the race): the money goes back automatically –
+ * never a cancelled booking with a kept payment. The caller set the paid
+ * payment fields on `booking`; status stays "cancelled".
+ */
+const refundPaymentAfterCancel = async (booking) => {
+  booking.status = "cancelled";
+  booking.unmarkModified("status");
+  const refunded = await refundBookingPayment(booking);
+  if (!refunded) booking.set("payment.status", "refund_pending");
+  await booking.save();
+  await trySend("Booking status", () => sendBookingStatusEmail({ booking, status: "cancelled", refund: true }));
+  await trySend("Admin notification", () =>
+    sendAdminNotificationEmail({
+      subject: `Zahlung für stornierte Buchung: ${booking.reference}`,
+      lines: [`Referenz: ${booking.reference}`, refunded ? "Automatisch erstattet." : "ERSTATTUNG OFFEN – bitte manuell erstatten."],
+    })
+  );
+  return { assignment: null, cancelledMeanwhile: true, refunded };
+};
+
 /** Confirm a booking (after payment or in invoice mode) and email the customer. */
 export const confirmBooking = async (booking, { actorId, note, paid }) => {
+  // Atomic transition from the status this document was loaded with: a
+  // cancellation (or expiry) that happened meanwhile is never overwritten by
+  // a stale document (lost update → "cancelled" booking silently confirmed).
+  const from = booking.status;
+  if (from !== "confirmed") {
+    const claimed = await Booking.updateOne({ _id: booking._id, status: from }, { $set: { status: "confirmed", holdExpiresAt: null } });
+    if (claimed.modifiedCount !== 1) {
+      const current = (await Booking.findById(booking._id).select("status").lean())?.status;
+      if (paid && current === "cancelled") return refundPaymentAfterCancel(booking);
+      throw Object.assign(httpError(409, `This booking was changed in the meantime (now ${current ?? "missing"}).`), { code: BOOKING_CHANGED_CODE });
+    }
+  }
   booking.setStatus("confirmed", actorId, note);
   booking.holdExpiresAt = null;
   // Promotion becomes final, gift card amounts are captured
@@ -82,9 +119,6 @@ export const confirmBooking = async (booking, { actorId, note, paid }) => {
  * assigned cleaner gets their share as an earning.
  */
 const giftCardOnly = (booking) => booking.payment?.method === "gift_card";
-
-/** 409 code: the booking changed (cancelled, started, completed …) since it was loaded */
-export const BOOKING_CHANGED_CODE = "BOOKING_CHANGED";
 
 export const cancelBooking = async (booking, { actorId, reason = "", note, autoRefund, fee = null }) => {
   // Claim the cancellation atomically first: two parallel cancels (double tap,

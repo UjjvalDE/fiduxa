@@ -11,9 +11,10 @@
 //   – background jobs (hold expiry, offer expiry, extension expiry) are
 //     idempotent when run twice / in parallel
 //   – lead time / horizon / closed days
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, pinBerlinClock } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_booking_audit");
+pinBerlinClock("11:00"); // late-start / day-end scenarios independent of the real time of day
 process.env.ASSIGNMENT_MODE = "board";
 process.env.SLOT_CAPACITY_MODE = "cleaners";
 const paypal = await startPayPalMock();
@@ -322,6 +323,81 @@ doc = await Booking.findById(holId);
   else console.log(`KNOWN-ISSUE  reschedule onto the assigned cleaner's holiday keeps the cleaner  → ${JSON.stringify(info)}`);
 }
 await User.updateOne({ _id: ben._id }, { $set: { holidays: [] } });
+
+// ===================== 11. Extensions never run past midnight =====================
+const lateId = await annaJobToday(13, "10:00", null);
+await Booking.updateOne({ _id: lateId }, { $set: { slot: "21:30", slotEnd: "23:30" } });
+r = await call("GET", `/customer/bookings/${lateId}`, null, custT);
+const opt = (m) => (r.body.extension?.options ?? []).find((o) => o.minutes === m);
+check("21:30–23:30 job: 15 min offered, 30 min not (would end after 23:59)", opt(15)?.available === true && opt(30)?.available === false, r.body.extension);
+r = await call("POST", `/customer/bookings/${lateId}/extensions`, { minutes: 60 }, custT);
+check("60 min more on a 23:30 end → 409 EXTENSION_PAST_MIDNIGHT", r.status === 409 && r.body.code === "EXTENSION_PAST_MIDNIGHT", r.body);
+r = await call("POST", `/customer/bookings/${lateId}/extensions`, { minutes: 15 }, custT);
+check("15 min more (end 23:45) → 201, new end '23:45' (no wrap)", r.status === 201 && r.body.request?.newSlotEnd === "23:45", r.body);
+
+// ===================== 12. "On the way" double tap → one mail =====================
+const owId = await annaJobToday(14, "10:00", -60); // starts in 60 min
+const taps = await Promise.all([call("POST", `/worker/jobs/${owId}/on-the-way`, null, annaT), call("POST", `/worker/jobs/${owId}/on-the-way`, null, annaT)]);
+const owMails = await Email.countDocuments({ template: "cleanerOnTheWay", bookingRef: (await Booking.findById(owId)).reference });
+check("two parallel 'on the way' taps → both 200, exactly one customer mail", taps.every((x) => x.status === 200) && owMails === 1, { s: taps.map((x) => x.status), owMails });
+
+// ===================== 13. Payment applied with a stale document after a cancel (P-10) =====================
+{
+  const { default: Payment } = await import(ROOT + "/src/models/payment.model.js");
+  const { confirmBooking } = await import(ROOT + "/src/services/booking-lifecycle.service.js");
+  const dS = day(18);
+  const sS = (await slotsOf(dS)).find((x) => x.startTime === "10:00");
+  r = await call("POST", "/bookings", bookingBody(dS, sS), custT);
+  const sid = r.body.booking.id;
+  const stale = await Booking.findById(sid); // loaded by the payment path …
+  r = await call("POST", `/customer/bookings/${sid}/cancel`, {}, custT); // … the customer cancels meanwhile
+  check("customer cancels the unpaid booking → 200", r.status === 200, r.body);
+  await Payment.updateOne({ booking: sid }, { $set: { status: "paid", paidAt: new Date(), paymentIntentId: "CAPSTALE" } });
+  stale.set("payment.status", "paid");
+  stale.set("payment.paidAt", new Date());
+  const refundsBefore2 = paypal.refunds;
+  const out = await confirmBooking(stale, { note: "Payment received (paypal)", paid: true });
+  doc = await Booking.findById(sid);
+  check("stale confirm after the cancel: booking stays cancelled, payment refunded automatically",
+    doc.status === "cancelled" && out.cancelledMeanwhile === true && paypal.refunds - refundsBefore2 === 1 && ["refunded", "partially_refunded"].includes(doc.payment.status),
+    { status: doc.status, pay: doc.payment.status, out, refunds: paypal.refunds - refundsBefore2 });
+  // An unpaid stale confirm (office / invoice) is refused instead of reviving the booking
+  let refused = null;
+  try {
+    await confirmBooking(await Booking.findById(sid).then((b) => Object.assign(b, { status: "payment_pending" })), { note: "x", paid: false });
+  } catch (error) {
+    refused = error;
+  }
+  check("unpaid stale confirm of a cancelled booking → 409 BOOKING_CHANGED", refused?.statusCode === 409 && refused?.code === "BOOKING_CHANGED", refused?.message);
+}
+
+// ===================== 14. Production: plan occurrences are never confirmed unpaid (P-9) =====================
+{
+  const { generateDueOccurrences } = await import(ROOT + "/src/services/recurring-series.service.js");
+  const { default: BookingSeries } = await import(ROOT + "/src/models/booking-series.model.js");
+  const src = await BookingSeries.findOne({ createdFrom: wId }).lean();
+  const mk = (nextOffset, startTime) =>
+    BookingSeries.create({
+      ...src, _id: undefined, createdFrom: new (User.base.Types.ObjectId)(), createdAt: undefined, updatedAt: undefined, counters: { generated: 0, completed: 0 }, lastProblem: null,
+      template: { ...src.template, paymentMethod: "invoice", startTime }, nextDate: dateOf(nextOffset), status: "active",
+    });
+  process.env.PAYMENT_REQUIRE_ONLINE = "1";
+  const s1 = await mk(13, "16:00");
+  await generateDueOccurrences();
+  const o1 = await Booking.findOne({ series: s1._id });
+  check("production, 'invoice' plan (first booking paid by gift card): occurrence waits for online payment, not confirmed unpaid",
+    o1 && o1.status === "payment_pending" && o1.payment.method === "paypal" && o1.holdExpiresAt, o1 && { st: o1.status, m: o1.payment.method });
+  const saved = process.env.PAYPALAPIKEY;
+  delete process.env.PAYPALAPIKEY;
+  const s2 = await mk(14, "16:00");
+  await generateDueOccurrences();
+  const s2After = await BookingSeries.findById(s2._id);
+  check("production, online payment unavailable: no occurrence, problem recorded for the office",
+    (await Booking.countDocuments({ series: s2._id })) === 0 && s2After.lastProblem?.reason === "payment_unavailable", s2After.lastProblem);
+  process.env.PAYPALAPIKEY = saved;
+  delete process.env.PAYMENT_REQUIRE_ONLINE;
+  await BookingSeries.updateMany({ _id: { $in: [s1._id, s2._id] } }, { $set: { status: "ended" } });
+}
 
 const { failures, passes } = summary();
 console.log(`\n${passes} passed, ${failures} failed`);

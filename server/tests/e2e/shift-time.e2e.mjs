@@ -3,9 +3,12 @@
 // extensions in both directions (cleaner → customer, customer → cleaner):
 // accept → pay → active, decline, withdraw, no duplicates, no double charge,
 // time log + dashboards. PayPal is a local mock; separate test DB.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer, pinBerlinClock } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_shift_time");
+// Clock-independent: the late-start / extension scenarios run at 11:00 Berlin time
+// whenever the suite runs (late evening runs used to cross midnight)
+pinBerlinClock("11:00");
 const paypal = await startPayPalMock();
 process.env.PAYPALAPIKEY = "mock-client";
 process.env.PAYPALSECRET_KEY = "mock-secret";

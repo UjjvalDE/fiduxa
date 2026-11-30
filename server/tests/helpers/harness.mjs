@@ -34,6 +34,42 @@ export const prepareEnv = (dbName) => {
   ]) delete process.env[k];
 };
 
+/**
+ * Pin the process clock to TODAY `hhmm` Berlin time (the clock then runs on
+ * normally from there). For suites whose scenarios depend on the time of day
+ * (late start "20 minutes ago", extensions near the end of the day): the
+ * results no longer depend on when the suite runs (late evening = jobs
+ * crossing midnight). Call before the app handles requests; the app runs
+ * in-process, so server and test share the pinned clock. Timers are unaffected.
+ */
+export const pinBerlinClock = (hhmm = "11:00") => {
+  const Real = globalThis.Date;
+  if (Real.__pinned) return;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Real());
+  const berlinWall = (ms) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Real(ms))
+        .map((x) => [x.type, x.value])
+    );
+    return Real.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
+  };
+  const wanted = Real.parse(`${today}T${hhmm}:00Z`); // wall time expressed as UTC
+  let target = wanted;
+  for (let i = 0; i < 3; i++) target += wanted - berlinWall(target); // apply the Berlin offset (DST-safe)
+  const offsetMs = target - Real.now();
+  function PinnedDate(...args) {
+    if (!new.target) return new Real(Real.now() + offsetMs).toString();
+    return Reflect.construct(Real, args.length ? args : [Real.now() + offsetMs], new.target);
+  }
+  PinnedDate.prototype = Real.prototype;
+  Object.setPrototypeOf(PinnedDate, Real);
+  PinnedDate.now = () => Real.now() + offsetMs;
+  PinnedDate.__pinned = true;
+  Object.defineProperty(PinnedDate, "name", { value: "Date" }); // mongoose resolves `type: Date` by name
+  globalThis.Date = PinnedDate;
+};
+
 export const createChecker = () => {
   let failures = 0;
   let passes = 0;

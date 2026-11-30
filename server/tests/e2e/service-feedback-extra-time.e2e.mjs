@@ -3,9 +3,10 @@
 // extra-time requests (approve → pay link → paid → duration/price/cleaner pay,
 // decline, expiry) and the PayPal-only payment-method policy.
 // PayPal is a local mock; no real payments, separate test DB.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer, pinBerlinClock } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_feedback_extratime");
+pinBerlinClock("11:00"); // extra-time scenarios independent of the time of day (no midnight crossing)
 const paypal = await startPayPalMock();
 process.env.PAYPALAPIKEY = "mock-client";
 process.env.PAYPALSECRET_KEY = "mock-secret";
