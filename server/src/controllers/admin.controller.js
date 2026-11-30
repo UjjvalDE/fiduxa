@@ -2,7 +2,7 @@ import { rejectIfIneligible } from "../services/work-eligibility.service.js";
 import { jobMismatch } from "../services/worker-profile.service.js";
 import { z } from "zod";
 import { isAutoMode } from "../services/assignment-mode.js";
-import { manualAssign, replaceAssignment } from "../services/auto-assign.service.js";
+import { manualAssign, officeOffer, replaceAssignment, withdrawOffer } from "../services/auto-assign.service.js";
 import mongoose from "mongoose";
 
 import Booking from "../models/booking.model.js";
@@ -13,6 +13,7 @@ import { trySend } from "../services/email.service.js";
 import { cancelBooking, confirmBooking } from "../services/booking-lifecycle.service.js";
 import {
   findWorkerConflict,
+  pendingOfferWorker,
   withWorkerSchedule,
   WORKER_CONFLICT_CODE,
   saveScheduleChange,
@@ -169,6 +170,8 @@ export const getBookingDetails = async (req, res, next) => {
       .populate("assignedWorker", "name email phone")
       .populate("jobOffer.declinedBy", "name")
       .populate("jobOffer.releasedBy", "name")
+      // Pending direct assignment: "waiting for the cleaner's confirmation" (who, until when)
+      .populate("assignment.offer.worker", "name email phone")
       .populate("statusHistory.changedBy", "name role")
       .populate("quotation.sentBy", "name");
 
@@ -269,7 +272,22 @@ export const updateBookingStatus = async (req, res, next) => {
   }
 };
 
+/** Response of an office assignment that is now an offer waiting for the cleaner */
+const offerResponse = async (res, bookingId, result) => {
+  const fresh = await Booking.findById(bookingId).populate("assignedWorker", "name email phone").populate("assignment.offer.worker", "name");
+  const offer = fresh.assignment?.offer?.worker ? { worker: { id: fresh.assignment.offer.worker._id, name: fresh.assignment.offer.worker.name }, offeredAt: fresh.assignment.offer.offeredAt, expiresAt: fresh.assignment.offer.expiresAt } : null;
+  return res.json({
+    success: true,
+    message: result.state === "unchanged" ? "No change." : "Offer sent – the assignment is final once the cleaner confirms.",
+    assignment: { state: result.state, offer },
+    booking: { id: fresh._id, reference: fresh.reference, status: fresh.status, assignedWorker: fresh.assignedWorker, offer },
+  });
+};
+
 // PATCH /api/v1/admin/bookings/:id/assign  { workerId | null }
+// Confirmed bookings: picking a cleaner sends them an OFFER (they confirm in
+// the portal before it is final); null removes the cleaner / withdraws a
+// pending offer. Jobs already in progress are still changed directly.
 export const assignWorker = async (req, res, next) => {
   try {
     const { workerId } = z
@@ -281,7 +299,7 @@ export const assignWorker = async (req, res, next) => {
       })
       .parse(req.body);
 
-    const booking = await loadBooking(req, res);
+    let booking = await loadBooking(req, res);
     if (!booking) return;
 
     if (!["confirmed", "in_progress", "accepted"].includes(booking.status)) {
@@ -291,16 +309,34 @@ export const assignWorker = async (req, res, next) => {
       });
     }
 
+    // Removing while an offer is pending: the offer is withdrawn first
+    // (no current cleaner → the replacement workflow runs: board / next best)
+    if (booking.status === "confirmed" && workerId === null && pendingOfferWorker(booking)) {
+      const withdrawn = await withdrawOffer(booking._id, { by: req.user._id, reason: "Removed by admin" });
+      if (!booking.assignedWorker) {
+        const fresh = await Booking.findById(booking._id).populate("assignedWorker", "name email phone");
+        return res.json({
+          success: true,
+          message: "Offer withdrawn.",
+          assignment: { state: withdrawn.state },
+          booking: { id: fresh._id, reference: fresh.reference, status: fresh.status, assignedWorker: fresh.assignedWorker },
+        });
+      }
+      booking = await Booking.findById(booking._id);
+    }
+
     // Auto mode: same locks + history as Admin → Disposition. Removing the
     // cleaner triggers the automatic replacement (next best cleaner).
     if (isAutoMode() && booking.status === "confirmed") {
-      const result = workerId
-        ? await manualAssign(booking._id, { workerId, by: req.user._id, reason: "Admin → booking", override: true })
-        : await replaceAssignment(booking._id, { workerId: booking.assignedWorker, kind: "removed", reason: "Removed by admin", by: req.user._id, byRole: "admin" });
+      if (workerId) {
+        const offered = await manualAssign(booking._id, { workerId, by: req.user._id, reason: "Admin → booking", override: true });
+        return await offerResponse(res, booking._id, offered);
+      }
+      const result = await replaceAssignment(booking._id, { workerId: booking.assignedWorker, kind: "removed", reason: "Removed by admin", by: req.user._id, byRole: "admin" });
       const fresh = await Booking.findById(booking._id).populate("assignedWorker", "name email phone");
       return res.json({
         success: true,
-        message: workerId ? "Worker assigned." : result.state === "assigned" ? "Worker removed – a replacement was assigned automatically." : "Worker unassigned.",
+        message: result.state === "assigned" ? "Worker removed – a replacement was assigned automatically." : result.state === "offered" ? "Worker removed – a replacement was asked to confirm." : "Worker unassigned.",
         assignment: { state: result.state },
         booking: { id: fresh._id, reference: fresh.reference, status: fresh.status, assignedWorker: fresh.assignedWorker },
       });
@@ -347,10 +383,13 @@ export const assignWorker = async (req, res, next) => {
       await assertWorkerMayTakeCash(worker, booking);
 
       // Prevent overlapping jobs for the same cleaner (incl. travel buffer) –
-      // check and write atomically under the cleaner's schedule lock
+      // check and write atomically under the cleaner's schedule lock.
+      // Confirmed bookings: an OFFER the cleaner confirms (officeOffer re-checks
+      // overlaps and pending offers under the same lock).
+      const confirmed = booking.status === "confirmed";
       const clash = await withWorkerSchedule(worker._id, async () => {
         const found = await findWorkerConflict(worker._id, booking);
-        if (found) return found;
+        if (found || confirmed) return found;
         booking.assignedWorker = worker._id;
         booking.assignedAt = new Date();
         booking.assignedBy = req.user._id;
@@ -364,6 +403,10 @@ export const assignWorker = async (req, res, next) => {
           code: WORKER_CONFLICT_CODE,
           message: `This worker is already assigned to ${clash.reference} at an overlapping time (incl. travel buffer).`,
         });
+      }
+      if (confirmed) {
+        const offered = await officeOffer(booking._id, worker, { by: req.user._id, reason: "Admin → booking" });
+        return await offerResponse(res, booking._id, offered);
       }
       assignedWorker = worker;
     }

@@ -1,7 +1,8 @@
 // E2E: recurring cleaning plans (Putzplan) – series creation (once per booking),
-// occurrence generation through real pricing + slot reservation, preferred-cleaner
-// priority on the job board, pause / skip / resume / end, online pay-link
-// occurrences with a hold, capacity problems, permissions.
+// occurrence generation through real pricing + slot reservation, the plan's
+// fixed cleaner (agreed to the plan → occurrences directly, see also
+// assignment-confirmation.e2e.mjs for the board priority window), pause / skip /
+// resume / end, online pay-link occurrences with a hold, capacity problems, permissions.
 import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_recurring");
@@ -110,7 +111,16 @@ check("second run creates nothing new (idempotent)", (await Booking.countDocumen
 check("customer sees the occurrence as part of the plan", (await call("GET", `/customer/bookings/${occ1._id}`, null, custT)).body.booking?.series === String(series._id));
 
 // ---------- Preferred cleaner via feedback ----------
-await call("PATCH", `/admin/bookings/${b1}/assign`, { workerId: String(anna._id) }, adminT);
+// Cleaner confirmation: the office's assignment of the plan's FIRST booking is an
+// offer – Anna confirms it, which records that she agreed to the plan
+r = await call("PATCH", `/admin/bookings/${b1}/assign`, { workerId: String(anna._id) }, adminT);
+check("first booking of the plan: office assignment waits for the cleaner's confirmation",
+  r.status === 200 && r.body.assignment?.state === "offered" && !(await Booking.findById(b1)).assignedWorker, r.body);
+r = await call("POST", `/worker/jobs/${b1}/offer/accept`, {}, annaT);
+series = await BookingSeries.findById(series._id);
+check("Anna confirms → assigned, agreement to the plan recorded on the series",
+  r.status === 200 && String((await Booking.findById(b1)).assignedWorker) === String(anna._id) && series.agreements.some((a) => String(a.worker) === String(anna._id)),
+  { r: r.body, agreements: series.agreements });
 await Booking.updateOne({ _id: b1 }, { preferredDate: todayInBerlin() });
 await call("POST", `/worker/jobs/${b1}/start`, null, annaT);
 r = await call("POST", `/worker/jobs/${b1}/complete`, { note: "ok", cashCollectedCents: 4500 }, annaT);
@@ -121,22 +131,14 @@ check("feedback keepCleaner=same sets the plan's preferred cleaner", r.status ==
 RECURRING.generateDaysAhead = 21; // next occurrence (+14) becomes due
 result = await generateDueOccurrences();
 const occ2 = await Booking.findOne({ series: series._id, seriesIndex: 2 });
-check("next occurrence carries the priority for the preferred cleaner (24 h)",
-  occ2 && occ2.status === "confirmed" && String(occ2.jobOffer.priorityWorker) === String(anna._id) &&
-  occ2.jobOffer.priorityUntil > new Date(Date.now() + 23 * 3600e3) && occ2.jobOffer.priorityUntil < new Date(Date.now() + 25 * 3600e3),
-  occ2?.jobOffer);
-check("open board: preferred cleaner sees it, another cleaner does not", (await openRefs(annaT)).includes(occ2.reference) && !(await openRefs(benT)).includes(occ2.reference));
+// The fixed cleaner already agreed to the plan → no confirmation per occurrence, no board
+check("next occurrence goes straight to the plan's cleaner who agreed to the plan (no confirmation, no board)",
+  occ2 && occ2.status === "confirmed" && String(occ2.assignedWorker) === String(anna._id) && occ2.assignment.state === "assigned" && !occ2.assignment.offer?.worker &&
+  occ2.assignmentHistory.some((h) => h.action === "assigned" && h.details?.planAgreed),
+  occ2 && { w: occ2.assignedWorker, a: occ2.assignment, h: occ2.assignmentHistory });
+check("…so it is not on the open board for anybody", !(await openRefs(benT)).includes(occ2.reference) && !(await openRefs(annaT)).includes(occ2.reference));
 r = await call("POST", `/worker/jobs/${occ2._id}/accept`, null, benT);
-check("another cleaner cannot accept during the priority window → 409", r.status === 409 && r.body.reason === "priority", r.body);
-// Simulate "24 h later": offered 2 h ago to the preferred cleaner, window just closed
-await Booking.updateOne({ _id: occ2._id }, { "jobOffer.priorityUntil": new Date(Date.now() - 1000), "jobOffer.notifiedAt": new Date(Date.now() - 2 * 3600e3) });
-check("after the priority window the job is open to everyone", (await openRefs(benT)).includes(occ2.reference));
-result = await generateDueOccurrences();
-const occ2After = await Booking.findById(occ2._id);
-check("expired priority: job re-offered to the whole board once", result.reopened === 1 && occ2After.jobOffer.notifiedAt > occ2After.jobOffer.priorityUntil, { result, offer: occ2After.jobOffer });
-check("re-offer happens only once", (await generateDueOccurrences()).reopened === 0);
-r = await call("POST", `/worker/jobs/${occ2._id}/accept`, null, benT);
-check("another cleaner accepts after the window", r.status === 200, r.body);
+check("another cleaner cannot take it → 409", r.status === 409, r.body);
 
 // ---------- Customer API: list, skip, pause, resume, end ----------
 r = await call("GET", "/customer/series", null, custT);

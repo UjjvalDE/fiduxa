@@ -1,5 +1,6 @@
 // Mails of the automatic assignment (round 3), de / en / pl:
-//   cleaner: new job assigned to you (no accept step) / job removed from you
+//   cleaner: job offer – please confirm / job confirmed (or assigned directly
+//   for a recurring plan you agreed to) / job removed from you
 //   customer: your cleaner changed / no cleaner available – choose a new time
 import { emailButton, emailGreeting, emailLayout, sendRawEmail } from "./email.service.js";
 import { escapeHtml, slotLabel } from "../utils/helpers.js";
@@ -33,8 +34,18 @@ const T = {
     assigned: {
       subject: (ref) => `Neuer Auftrag für dich – ${ref}`,
       title: "Neuer Auftrag für dich",
-      body: "wir haben dir einen Auftrag zugeteilt. Er passt zu deiner Verfügbarkeit und steht schon in deinem Kalender – du musst nichts bestätigen. Falls du ausnahmsweise nicht kannst, melde das bitte sofort im Portal („Ich kann nicht“).",
+      body: "wir haben dir einen Auftrag zugeteilt. Er gehört zu deinem festen Putzplan, dem du schon zugestimmt hast, und steht in deinem Kalender – du musst nichts bestätigen. Falls du ausnahmsweise nicht kannst, melde das bitte sofort im Portal („Ich kann nicht“).",
+      confirmedBody: "danke für deine Bestätigung! Der Auftrag steht jetzt fest in deinem Kalender – hier sind alle Details. Falls du ausnahmsweise nicht kannst, melde das bitte sofort im Portal („Ich kann nicht“).",
       button: "Auftrag ansehen",
+    },
+    offer: {
+      subject: (ref) => `Angebot für dich – bitte bestätigen (${ref})`,
+      title: "Angebot für dich – bitte bestätigen",
+      body: "wir möchten dir diesen Auftrag geben. Er ist erst fest, wenn du ihn im Portal annimmst. Passt es dir nicht, lehne ihn bitte ab – dann geben wir ihn sofort weiter.",
+      deadline: (until) => `Bitte bestätige bis ${until}. Danach geben wir den Auftrag an jemand anderen weiter.`,
+      area: "Ort",
+      recurring: "Regelmäßiger Putzplan: Wenn du annimmst und die Kundin / der Kunde dich wieder möchte, bekommst du die Folgetermine direkt.",
+      button: "Angebot ansehen",
     },
     removed: {
       subject: (ref) => `Auftrag ${ref} wurde neu vergeben`,
@@ -60,8 +71,18 @@ const T = {
     assigned: {
       subject: (ref) => `New job for you – ${ref}`,
       title: "New job for you",
-      body: "we have assigned a job to you. It fits your availability and is already in your calendar – there is nothing to confirm. If you exceptionally cannot make it, please report it in the portal right away (\"I can't make it\").",
+      body: "we have assigned a job to you. It belongs to your regular cleaning plan that you already agreed to and is in your calendar – there is nothing to confirm. If you exceptionally cannot make it, please report it in the portal right away (\"I can't make it\").",
+      confirmedBody: "thank you for confirming! The job is now fixed in your calendar – here are all the details. If you exceptionally cannot make it, please report it in the portal right away (\"I can't make it\").",
       button: "View job",
+    },
+    offer: {
+      subject: (ref) => `Job offer for you – please confirm (${ref})`,
+      title: "Job offer for you – please confirm",
+      body: "we would like to give you this job. It is only fixed once you accept it in the portal. If it does not suit you, please decline – then we pass it on right away.",
+      deadline: (until) => `Please confirm by ${until}. After that we offer the job to someone else.`,
+      area: "Area",
+      recurring: "Regular cleaning plan: if you accept and the customer wants you again, you get the next appointments directly.",
+      button: "View offer",
     },
     removed: {
       subject: (ref) => `Job ${ref} was reassigned`,
@@ -87,8 +108,18 @@ const T = {
     assigned: {
       subject: (ref) => `Nowe zlecenie dla Ciebie – ${ref}`,
       title: "Nowe zlecenie dla Ciebie",
-      body: "przydzieliliśmy Ci zlecenie. Pasuje do Twojej dostępności i jest już w Twoim kalendarzu – nie musisz niczego potwierdzać. Jeśli wyjątkowo nie możesz, zgłoś to od razu w portalu („Nie mogę”).",
+      body: "przydzieliliśmy Ci zlecenie. Należy do Twojego stałego planu sprzątania, na który już się zgodziłaś / zgodziłeś, i jest w Twoim kalendarzu – nie musisz niczego potwierdzać. Jeśli wyjątkowo nie możesz, zgłoś to od razu w portalu („Nie mogę”).",
+      confirmedBody: "dziękujemy za potwierdzenie! Zlecenie jest teraz na stałe w Twoim kalendarzu – oto wszystkie szczegóły. Jeśli wyjątkowo nie możesz, zgłoś to od razu w portalu („Nie mogę”).",
       button: "Zobacz zlecenie",
+    },
+    offer: {
+      subject: (ref) => `Oferta dla Ciebie – prosimy o potwierdzenie (${ref})`,
+      title: "Oferta dla Ciebie – prosimy o potwierdzenie",
+      body: "chcemy przekazać Ci to zlecenie. Będzie ostateczne dopiero wtedy, gdy przyjmiesz je w portalu. Jeśli Ci nie pasuje, odrzuć je – wtedy od razu przekażemy je dalej.",
+      deadline: (until) => `Potwierdź do ${until}. Potem przekażemy zlecenie komuś innemu.`,
+      area: "Miejsce",
+      recurring: "Regularny plan sprzątania: jeśli przyjmiesz, a klient będzie chciał Cię ponownie, kolejne terminy dostaniesz bezpośrednio.",
+      button: "Zobacz ofertę",
     },
     removed: {
       subject: (ref) => `Zlecenie ${ref} zostało przekazane innej osobie`,
@@ -110,8 +141,50 @@ const T = {
   },
 };
 
-/** Cleaner (portal language): a job was assigned – everything needed for the job */
-export const sendAutoAssignedToWorkerEmail = async ({ worker, booking }) => {
+/**
+ * Cleaner (portal language): a job offer to confirm. Like the open-job board
+ * it shows no customer name / street – only the area; the full details follow
+ * once the cleaner accepts.
+ */
+export const sendJobOfferEmail = async ({ worker, booking, expiresAt }) => {
+  const l = lang(worker.preferredLanguage);
+  const t = T[l];
+  const g = emailGreeting(l);
+  const minutes = booking.estimate?.durationMinutes ?? 120;
+  const until = expiresAt
+    ? new Date(expiresAt).toLocaleString(LOCALES[l], { timeZone: "Europe/Berlin", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : "";
+  const pairs = [
+    [t.ref, booking.reference],
+    [t.date, `${day(booking.preferredDate, l)}, ${slotLabel(booking.slot, booking.slotEnd)}`],
+    [t.duration, t.hours(minutes)],
+    [t.service, serviceName(booking.serviceId, l)],
+    ...(booking.extras?.length ? [[t.extras, booking.extras.map((e) => extraName(e, l)).join(", ")]] : []),
+    [t.offer.area, `${booking.customerDetails?.postcode ?? ""} Berlin`],
+    ...(booking.pets ? [[t.pets, t.yes]] : []),
+  ];
+  const paragraphs = [t.offer.body, ...(until ? [t.offer.deadline(until)] : []), ...(booking.series ? [t.offer.recurring] : [])];
+  const url = `${getSiteUrl()}/worker`;
+  return sendRawEmail({
+    template: "jobOffer",
+    bookingRef: booking.reference,
+    to: worker.email,
+    subject: t.offer.subject(booking.reference),
+    text: `${g.hello(worker.name)}\n\n${paragraphs.join("\n\n")}\n\n${rowsText(pairs)}\n\n${url}\n\n${g.regards}`,
+    html: emailLayout(
+      t.offer.title,
+      `<p>${escapeHtml(g.hello(worker.name))}</p>${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}${rowsHtml(pairs)}${emailButton(url, t.offer.button)}`,
+      g.regardsHtml
+    ),
+  });
+};
+
+/**
+ * Cleaner (portal language): the job is theirs – everything needed for the job.
+ * confirmed = they accepted an offer; otherwise a recurring-plan occurrence
+ * assigned directly (they agreed to the plan).
+ */
+export const sendAutoAssignedToWorkerEmail = async ({ worker, booking, confirmed = false }) => {
   const l = lang(worker.preferredLanguage);
   const t = T[l];
   const g = emailGreeting(l);
@@ -132,10 +205,10 @@ export const sendAutoAssignedToWorkerEmail = async ({ worker, booking }) => {
     bookingRef: booking.reference,
     to: worker.email,
     subject: t.assigned.subject(booking.reference),
-    text: `${g.hello(worker.name)}\n\n${t.assigned.body}\n\n${rowsText(pairs)}\n\n${url}\n\n${g.regards}`,
+    text: `${g.hello(worker.name)}\n\n${confirmed ? t.assigned.confirmedBody : t.assigned.body}\n\n${rowsText(pairs)}\n\n${url}\n\n${g.regards}`,
     html: emailLayout(
       t.assigned.title,
-      `<p>${escapeHtml(g.hello(worker.name))}</p><p>${escapeHtml(t.assigned.body)}</p>${rowsHtml(pairs)}${emailButton(url, t.assigned.button)}`,
+      `<p>${escapeHtml(g.hello(worker.name))}</p><p>${escapeHtml(confirmed ? t.assigned.confirmedBody : t.assigned.body)}</p>${rowsHtml(pairs)}${emailButton(url, t.assigned.button)}`,
       g.regardsHtml
     ),
   });

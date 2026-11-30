@@ -2,7 +2,7 @@
 // trust score, commission-based pay on completion, historical immutability,
 // admin override with reason, review disputes, duplicate/concurrent safety,
 // config validation, permissions. Spec scenarios 1–18.
-import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 import { Types } from "mongoose";
 
 prepareEnv("fiduxa_e2e_commission");
@@ -139,6 +139,8 @@ const book = async (d, startTime, extra = {}) => {
 };
 const completeJob = async (id, workerId, workerToken) => {
   await call("PATCH", `/admin/bookings/${id}/assign`, { workerId: String(workerId) }, adminT);
+  // Cleaner confirmation: the office assignment is an offer until the cleaner accepts
+  await confirmOffer(id);
   await Booking.updateOne({ _id: id }, { preferredDate: todayInBerlin() });
   await call("POST", `/worker/jobs/${id}/start`, null, workerToken);
   // Cash booking: the cleaner reports the collected amount (€75)
@@ -162,6 +164,7 @@ check("TEST 12: duplicate completion does not change the earning", JSON.stringif
 r = await book(day(2), "13:00");
 const jobB = r.body.booking.id;
 await call("PATCH", `/admin/bookings/${jobB}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(jobB); // Anna confirms the offer
 await Booking.updateOne({ _id: jobB }, { preferredDate: todayInBerlin() });
 await call("POST", `/worker/jobs/${jobB}/start`, null, annaT);
 const burst = await Promise.all([

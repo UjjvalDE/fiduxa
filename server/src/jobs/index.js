@@ -15,7 +15,7 @@ import { processJobConfirmations } from "../services/job-completion.service.js";
 import { expireStaleExtraTimeRequests } from "../services/extra-time.service.js";
 import { processDocumentExpiries } from "../services/work-eligibility.service.js";
 import { purgeSettledPayoutDetails } from "../services/account-privacy.service.js";
-import { retryUnassignedBookings } from "../services/auto-assign.service.js";
+import { expireAssignmentOffers, retryUnassignedBookings } from "../services/auto-assign.service.js";
 import { processPendingDeletes } from "../services/file-store.service.js";
 import { logger } from "../utils/logger.js";
 
@@ -38,7 +38,8 @@ const runAll = async (tasks) => {
 export const JOBS = [
   {
     // Release unpaid holds, gift card delivery/expiry, personal codes, settings
-    // changed by another instance, "still unassigned" alerts
+    // changed by another instance, "still unassigned" alerts, offers nobody
+    // confirmed in time
     name: "housekeeping",
     everyMs: MINUTE,
     run: () =>
@@ -52,6 +53,8 @@ export const JOBS = [
           return true;
         },
         unassignedAlerts: alertUnassignedJobs,
+        // Direct assignments nobody confirmed in time → replacement (both modes)
+        assignmentOffers: () => expireAssignmentOffers(),
         // Board mode: top-cleaner window over → everyone; fallback assignment
         openJobs: () => advanceOpenJobs(),
         // Cleaner extra-time requests nobody answered within 2 h

@@ -183,3 +183,20 @@ export const flushEmails = async () => {
 // all of Berlin (40 km from Mitte) unless a suite sets something else.
 export const ALWAYS_AVAILABLE = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, start: "00:00", end: "23:59" }));
 export const BERLIN_WIDE = { homePostcode: "10115", maxTravelKm: 40 };
+
+/**
+ * Cleaner confirmation (direct assignments are OFFERS until the cleaner
+ * accepts): suites that only need "this cleaner has the job" as a fixture
+ * confirm the pending offer like the cleaner would (same service and checks
+ * as POST /worker/jobs/:id/offer/accept). Returns the accept result, or null
+ * when nothing was pending.
+ */
+export const confirmOffer = async (bookingId) => {
+  const { default: Booking } = await import(ROOT + "/src/models/booking.model.js");
+  const { default: User } = await import(ROOT + "/src/models/user.model.js");
+  const { acceptOffer } = await import(ROOT + "/src/services/auto-assign.service.js");
+  const booking = await Booking.findById(bookingId).select("assignment.offer");
+  const workerId = booking?.assignment?.offer?.worker;
+  if (!workerId) return null;
+  return acceptOffer(bookingId, await User.findById(workerId));
+};

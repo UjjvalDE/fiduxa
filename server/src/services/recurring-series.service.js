@@ -334,6 +334,7 @@ export const generateDueOccurrences = async ({ now = new Date() } = {}) => {
     status: "confirmed",
     assignedWorker: null,
     "jobOffer.priorityUntil": { $ne: null, $lte: now },
+    "assignment.offer.worker": null, // offered to one cleaner – they answer first
     preferredDate: { $gte: today },
     $expr: { $lt: ["$jobOffer.notifiedAt", "$jobOffer.priorityUntil"] },
   }).limit(100);
@@ -493,6 +494,12 @@ export const seriesView = async (series, { admin = false } = {}) => {
     address: { postcode: t.customerDetails.postcode, address: t.customerDetails.address },
     ...(admin && { customer: series.customer, customerDetails: t.customerDetails, lastProblem: series.lastProblem, notes: t.notes }),
     preferredWorker: worker ? { _id: worker._id, name: worker.name } : series.preferredWorker ? { _id: series.preferredWorker, name: null } : null,
+    // The fixed cleaner agreed to the plan (confirmed one of its jobs) → later
+    // occurrences are theirs without a confirmation per occurrence
+    preferredWorkerAgreed: Boolean(
+      series.preferredWorker && (series.agreements ?? []).some((a) => String(a.worker) === String(series.preferredWorker._id ?? series.preferredWorker))
+    ),
+    ...(admin && { agreements: (series.agreements ?? []).map((a) => ({ worker: a.worker, at: a.at, booking: a.booking })) }),
     nextDate: series.nextDate,
     pausedUntil: series.pausedUntil,
     counters: { generated: series.counters?.generated ?? 0, completed },

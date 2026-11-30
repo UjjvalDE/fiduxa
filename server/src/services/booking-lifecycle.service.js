@@ -56,8 +56,8 @@ export const confirmBooking = async (booking, { actorId, note, paid }) => {
     })
   );
 
-  // Auto mode: assign the best suitable cleaner now (no accept step);
-  // board mode: offer the job to free cleaners (legacy open-job marketplace)
+  // Auto mode: offer the job to the best suitable cleaner now (final once they
+  // confirm, auto-assign.service.js); board mode: open the job to free cleaners
   if (!booking.assignedWorker) {
     const result = await assignAfterConfirmation(booking, { by: actorId ?? null, byRole: actorId ? "user" : "system", reason: note || "booking confirmed" });
     // Keep the caller's document in step (it may be returned / saved again)

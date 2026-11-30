@@ -1,7 +1,7 @@
 // E2E: cleaner tips after a completed job – PayPal (MOCK) capture → Tip record,
 // 100 % in the cleaner's pending payout, idempotent capture, one tip per booking,
 // access rules, monthly statistics, not revenue, refund, demo money, payout. NO real money.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_tips");
 delete process.env.ASSIGNMENT_MODE;
@@ -72,6 +72,7 @@ const bookPaid = async (token, email, d, startTime) => {
 };
 const assignAndStart = async (id, workerId, workerToken) => {
   await call("PATCH", `/admin/bookings/${id}/assign`, { workerId: String(workerId) }, adminT);
+  await confirmOffer(id); // the cleaner confirms the office's assignment
   await Booking.updateOne({ _id: id }, { preferredDate: todayInBerlin() });
   await call("POST", `/worker/jobs/${id}/start`, null, workerToken);
 };

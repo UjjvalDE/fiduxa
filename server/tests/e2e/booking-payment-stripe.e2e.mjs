@@ -2,7 +2,7 @@
 // Uses a throwaway MongoDB (27999) and a fake Stripe API (local HTTP server).
 import http from "node:http";
 
-import { ROOT, prepareEnv, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 prepareEnv("fiduxa_e2e_booking");
 process.env.HOURLY_RATE_CENTS = "3000"; // expectations below use €30/h
 process.env.WORKER_INVITATION_URL = "http://localhost:3000/worker/einladung";
@@ -247,6 +247,7 @@ r = await call("PATCH", `/admin/bookings/${b4}/status`, { status: "confirmed", n
 check("admin manually confirms (invoice)", r.body.booking?.status === "confirmed" && r.body.booking?.payment?.method === "invoice", r.body);
 r = await call("PATCH", `/admin/bookings/${b4}/assign`, { workerId: String(worker._id) }, adminToken);
 check("assign worker to confirmed booking", r.status === 200, r.body);
+await confirmOffer(b4); // cleaner confirmation: the worker accepts the office's offer
 await Booking.updateOne({ _id: b4 }, { preferredDate: todayInBerlin() });
 r = await call("POST", `/worker/jobs/${b4}/start`, null, workerToken);
 check("worker starts job", r.body.job?.status === "in_progress", r.body);

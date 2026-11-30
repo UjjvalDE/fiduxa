@@ -38,6 +38,7 @@ import messages from './_messages';
 import portalMessages from './_portal-messages';
 import { JobCard, type WorkerJobWithSlot } from './_components/job-card';
 import { OpenJobsPanel, type OpenJobsResponse } from './_components/open-jobs';
+import { JobOffersPanel } from './_components/job-offers';
 import { AutoBoardInfo, AutoNotices, isAutoMode } from './_components/auto-assign';
 import { PageSkeleton, PortalCard, StatTile } from './_components/portal-ui';
 import { SetupChecklist } from './_components/setup';
@@ -204,8 +205,10 @@ function useHints(data: WorkerOverview): Hint[] {
   return hints.slice(0, 2);
 }
 
-function Dashboard({ data }: { data: WorkerOverview }) {
+function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => void }) {
   const t = useMessages(portalMessages).dashboard;
+  // Accepting an offer adds a job: remount the job lists so they load again
+  const [jobsKey, setJobsKey] = useState(0);
   const home = useMessages(messages).home;
   const pm = useMessages(profileMessages);
   const cm = useMessages(cashMessages).dashboard;
@@ -234,6 +237,14 @@ function Dashboard({ data }: { data: WorkerOverview }) {
           <p className="text-sm text-muted-grey">{t.subtitle}</p>
         </div>
       </div>
+
+      {/* Direct assignments waiting for my confirmation – before everything else */}
+      <JobOffersPanel
+        onChanged={() => {
+          setJobsKey((k) => k + 1);
+          onReload();
+        }}
+      />
 
       {!setupComplete(data) && (
         <Link
@@ -329,7 +340,7 @@ function Dashboard({ data }: { data: WorkerOverview }) {
       </section>
 
       <NeedsConfirmationList />
-      <JobsSection />
+      <JobsSection key={jobsKey} />
     </div>
   );
 }
@@ -423,7 +434,7 @@ function WorkerHome() {
 
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <PageSkeleton label={t.loading} />;
-  return data.canAccessJobs ? <Dashboard data={data} /> : <PendingHome data={data} />;
+  return data.canAccessJobs ? <Dashboard data={data} onReload={reload} /> : <PendingHome data={data} />;
 }
 
 export default function WorkerHomePage() {

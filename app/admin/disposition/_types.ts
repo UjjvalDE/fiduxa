@@ -1,7 +1,17 @@
 // Response shapes of /admin/dispatch (automatic assignment, round 3)
 
+/** Direct assignment waiting for the cleaner's confirmation */
+export interface DispatchOffer {
+  worker: { id: string; name: string | null };
+  offeredAt: string | null;
+  expiresAt: string | null;
+  source: string | null;
+  byRole: string | null;
+  reason: string | null;
+}
+
 export interface DispatchAssignment {
-  state: 'assigned' | 'needs_attention' | null;
+  state: 'assigned' | 'offered' | 'needs_attention' | null;
   reason: string | null;
   reasonLabel: string | null;
   reasons: Record<string, number> | null;
@@ -12,6 +22,7 @@ export interface DispatchAssignment {
   escalatedAt: string | null;
   customerChoice: string | null;
   alternativesSentAt: string | null;
+  offer: DispatchOffer | null;
 }
 
 export interface DispatchBookingRow {

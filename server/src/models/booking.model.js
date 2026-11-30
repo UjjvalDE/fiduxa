@@ -394,10 +394,28 @@ const bookingSchema = new mongoose.Schema(
     // Cleaner pay for this job (created when the job is completed).
     // Paid out by the office after WORKER_PAY.payoutDelayDays.
     // Automatic assignment (round 3, services/auto-assign.service.js)
-    //   state: assigned | needs_attention (no suitable cleaner – admin informed,
-    //   customer offered alternatives) | null (not handled yet / board mode)
+    //   state: assigned | offered (waiting for the cleaner's confirmation) |
+    //   needs_attention (no suitable cleaner – admin informed, customer
+    //   offered alternatives) | null (not handled yet / board mode)
     assignment: {
-      state: { type: String, enum: ["assigned", "needs_attention", null], default: null },
+      state: { type: String, enum: ["assigned", "offered", "needs_attention", null], default: null },
+      // Pending direct assignment: the cleaner must accept before expiresAt.
+      // assignedWorker stays as it is (null, or the current cleaner when the
+      // office reassigns) until the cleaner accepts. Never shown to customers.
+      offer: {
+        worker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        offeredAt: Date,
+        expiresAt: Date,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }, // null = system
+        byRole: { type: String, default: undefined },
+        // admin | auto | fallback | replacement | code | retry | customer
+        source: { type: String, default: undefined },
+        reason: { type: String, maxlength: 500, default: undefined },
+        score: Number,
+        // Customer gets "cleaner changed" (not "cleaner assigned") on accept
+        changed: { type: Boolean, default: undefined },
+        details: { type: mongoose.Schema.Types.Mixed, default: undefined },
+      },
       reason: { type: String, default: "" }, // why nobody could be assigned (e.g. "skills", "location")
       reasons: { type: mongoose.Schema.Types.Mixed, default: undefined }, // { code: count }
       score: Number, // score of the assigned cleaner
@@ -424,7 +442,11 @@ const bookingSchema = new mongoose.Schema(
             at: { type: Date, default: Date.now },
             action: {
               type: String,
-              enum: ["assigned", "notified", "reassigned", "unassigned", "emergency", "removed", "needs_attention", "customer_choice"],
+              enum: [
+                "assigned", "notified", "reassigned", "unassigned", "emergency", "removed", "needs_attention", "customer_choice",
+                // Cleaner confirmation of direct assignments
+                "offered", "offer_declined", "offer_expired", "offer_withdrawn",
+              ],
               required: true,
             },
             worker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
@@ -550,6 +572,10 @@ bookingSchema.index({ status: 1, holdExpiresAt: 1 });
 bookingSchema.index({ status: 1, assignedWorker: 1, preferredDate: 1 });
 // Dispatch: unassigned / needs-attention bookings
 bookingSchema.index({ "assignment.state": 1, preferredDate: 1 });
+// Offer expiry job: pending offers whose response window is over
+bookingSchema.index({ "assignment.offer.expiresAt": 1 }, { partialFilterExpression: { "assignment.offer.expiresAt": { $type: "date" } } });
+// Cleaner portal: my pending offers
+bookingSchema.index({ "assignment.offer.worker": 1, status: 1 }, { partialFilterExpression: { "assignment.offer.worker": { $type: "objectId" } } });
 // "First booking" checks for the welcome offer
 bookingSchema.index({ customer: 1, status: 1 });
 // Analytics by creation date

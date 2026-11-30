@@ -236,8 +236,8 @@ export const POLICIES = {
     enabled: ["paypal"], // subset of PAYMENT_METHOD_KEYS
   },
   // Cleaner assignment (round 3, services/auto-assign.service.js):
-  //   mode "auto"  – after payment the best suitable cleaner is assigned
-  //                  automatically (no accept step); "board" – legacy open-job
+  //   mode "auto"  – after payment the best suitable cleaner gets the job
+  //                  as an offer to confirm; "board" – legacy open-job
   //                  board where cleaners accept jobs (kept for rollback).
   //   weights      – relative weight of each matching criterion (0–100 each)
   //   emergencyNoStrikeHours – "can't make it" reported more than this many
@@ -262,6 +262,18 @@ export const POLICIES = {
     // before the start → the best free cleaner is assigned automatically
     // (0 = off, the office assigns by hand).
     fallbackHours: 24,
+    // Direct assignments (admin, auto mode, fallback, replacement, cleaner
+    // code) are OFFERS until the cleaner confirms (auto-assign.service.js):
+    //   confirmHours – normal response window
+    //   confirmUrgentWithinHours / confirmUrgentMinutes – the job starts within
+    //     this many hours → shorter window (minutes)
+    //   confirmLatestBeforeStartHours – an offer never runs later than this
+    //     many hours before the start (time left for a replacement)
+    // No answer in time = declined → replacement (board / next candidate).
+    confirmHours: 4,
+    confirmUrgentWithinHours: 24,
+    confirmUrgentMinutes: 60,
+    confirmLatestBeforeStartHours: 2,
   },
 };
 export const PAYMENT_METHOD_KEYS = ["paypal", "stripe", "cash"];

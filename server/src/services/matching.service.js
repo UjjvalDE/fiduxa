@@ -99,29 +99,40 @@ const rangeOf = (b) => {
  * Schedules of several cleaners around `dates` (whole weeks, for the
  * workload limits) in one query. `excludeId` = the booking being matched.
  */
-export const loadSchedules = async (workerIds, dates, { excludeId = null } = {}) => {
+export const loadSchedules = async (workerIds, dates, { excludeId = null, includeOffers = false } = {}) => {
   const schedules = new Map(workerIds.map((id) => [String(id), { ranges: [], days: new Map(), weeks: new Map() }]));
   if (!workerIds.length || !dates.length) return schedules;
   const times = dates.map((d) => new Date(d).getTime());
   const from = new Date(new Date(weekKey(new Date(Math.min(...times)))).getTime() - DAY_MS);
   const to = new Date(new Date(weekKey(new Date(Math.max(...times)))).getTime() + 8 * DAY_MS);
+  // includeOffers: jobs offered to a cleaner and not answered yet count as
+  // busy too (matching never offers two overlapping jobs to one cleaner).
+  // Slot availability leaves them out – an offered job is still unassigned
+  // there and already consumes one free cleaner.
   const rows = await Booking.find({
-    assignedWorker: { $in: workerIds },
+    ...(includeOffers
+      ? { $or: [{ assignedWorker: { $in: workerIds } }, { "assignment.offer.worker": { $in: workerIds }, status: "confirmed" }] }
+      : { assignedWorker: { $in: workerIds } }),
     preferredDate: { $gte: from, $lte: to },
     status: { $in: [...BUSY, "completed"] },
     ...(excludeId && { _id: { $ne: excludeId } }),
   })
-    .select(`assignedWorker reference preferredDate slot status ${JOB_SPAN_FIELDS}`)
+    .select(`assignedWorker assignment.offer.worker reference preferredDate slot status ${JOB_SPAN_FIELDS}`)
     .lean();
-  for (const row of rows) {
-    const s = schedules.get(String(row.assignedWorker));
-    if (!s) continue;
+  const add = (workerId, row) => {
+    const s = schedules.get(String(workerId));
+    if (!s) return;
     const minutes = row.estimate?.durationMinutes ?? 120;
     if (BUSY.includes(row.status)) s.ranges.push({ ...rangeOf(row), id: String(row._id), reference: row.reference });
     for (const [map, key] of [[s.days, dayKey(row.preferredDate)], [s.weeks, weekKey(row.preferredDate)]]) {
       const cur = map.get(key) ?? { jobs: 0, minutes: 0 };
       map.set(key, { jobs: cur.jobs + 1, minutes: cur.minutes + minutes });
     }
+  };
+  for (const row of rows) {
+    if (row.assignedWorker) add(row.assignedWorker, row);
+    const offered = includeOffers && row.status === "confirmed" ? row.assignment?.offer?.worker : null;
+    if (offered && String(offered) !== String(row.assignedWorker ?? "")) add(offered, row);
   }
   return schedules;
 };
@@ -283,7 +294,7 @@ export const rankCandidates = async (booking, { excluded = [], strictHours = tru
   const workers = await User.find(ACTIVE_WORKER_FILTER).select(WORKER_MATCH_FIELDS);
   const ids = workers.map((w) => w._id);
   const [schedules, customer, ratings, complaints] = await Promise.all([
-    loadSchedules(ids, [job.preferredDate], { excludeId: job._id }),
+    loadSchedules(ids, [job.preferredDate], { excludeId: job._id, includeOffers: true }),
     customerContext(job),
     ratingsFor(ids),
     complaintsFor(ids),

@@ -7,7 +7,7 @@
 //     completion; internal (never on customer endpoints)
 //   – admin sees average + list on the customer page and in the list
 // PayPal is a local mock, separate test DB, no real e-mails.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, flushEmails, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, flushEmails, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_shift_completion_reviews");
 const paypal = await startPayPalMock();
@@ -67,6 +67,7 @@ const job = async (offset, extra = {}) => {
   const id = res.body.booking.id;
   const orderId = new URL(res.body.checkoutUrl).searchParams.get("token");
   await call("POST", "/payments/paypal/capture", { bookingId: id, orderId }, custT);
+  await confirmOffer(id); // direct assignments are offers until the cleaner confirms
   const assigned = await Booking.findById(id);
   if (String(assigned.assignedWorker) !== String(anna._id)) console.log("auto-assignment failed", assigned.assignment);
   await Booking.updateOne({ _id: id }, { preferredDate: dateOf(offset) });

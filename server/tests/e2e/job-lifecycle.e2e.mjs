@@ -3,7 +3,7 @@
 // validation, invoice + feedback exactly once, idempotent), "did not happen"
 // report + admin decision, evening reminder / admin alert watch, admin
 // override with reason + audit. PayPal is a local mock, separate test DB.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_job_lifecycle");
 const paypal = await startPayPalMock();
@@ -62,7 +62,8 @@ const job = async (offset) => {
   const id = res.body.booking.id;
   const orderId = new URL(res.body.checkoutUrl).searchParams.get("token");
   await call("POST", "/payments/paypal/capture", { bookingId: id, orderId }, custT);
-  // Auto mode: the capture assigns Anna (the only suitable cleaner) – no accept step
+  // Auto mode: the capture offers the job to Anna (the only suitable cleaner); she confirms
+  await confirmOffer(id);
   const assigned = await Booking.findById(id);
   if (!assigned.assignedWorker) console.log("auto-assignment failed", assigned.assignment);
   await Booking.updateOne({ _id: id }, { preferredDate: dateOf(offset) });

@@ -106,6 +106,10 @@ export const getWorkerOverview = async (req, res, next) => {
       newAssignments: approved
         ? await Booking.countDocuments({ assignedWorker: worker._id, status: "confirmed", preferredDate: { $gte: today }, "assignment.workerSeenAt": null })
         : 0,
+      // Direct assignments waiting for my confirmation ("Angebot für dich")
+      pendingOffers: approved
+        ? await Booking.countDocuments({ "assignment.offer.worker": worker._id, "assignment.offer.expiresAt": { $gt: new Date() }, status: "confirmed" })
+        : 0,
       stats,
       earnings,
       upcomingCount,

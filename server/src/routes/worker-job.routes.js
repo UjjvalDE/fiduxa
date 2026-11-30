@@ -6,12 +6,15 @@ import { requireApprovedWorker } from "../middleware/worker-approval.middleware.
 
 import {
   acceptJob,
+  acceptMyOffer,
   completeMyJob,
   confirmMyJobLate,
   reportJobNotHappened,
   declineJob,
+  declineMyOffer,
   getMyJob,
   listMyJobs,
+  listMyOffers,
   listOpenJobs,
   markOnTheWay,
   releaseJob,
@@ -36,12 +39,16 @@ workerJobRouter.use(protect, authorize("worker"), requireApprovedWorker);
 workerJobRouter.get("/", listMyJobs);
 // Open jobs (must be registered before "/:id")
 workerJobRouter.get("/open", listOpenJobs);
+// Direct assignments waiting for my confirmation ("Angebot für dich")
+workerJobRouter.get("/offers", listMyOffers);
 workerJobRouter.get("/feedback/pending", getWorkerPendingFeedback);
 // Complaints about my jobs (neutral view: category, status, my restriction)
 workerJobRouter.get("/complaints", listMyWorkerComplaints);
 workerJobRouter.get("/:id", getMyJob);
 workerJobRouter.post("/:id/accept", acceptJob);
 workerJobRouter.post("/:id/decline", declineJob);
+workerJobRouter.post("/:id/offer/accept", acceptMyOffer);
+workerJobRouter.post("/:id/offer/decline", declineMyOffer);
 workerJobRouter.post("/:id/release", releaseJob);
 workerJobRouter.post("/:id/emergency", reportEmergency);
 workerJobRouter.post("/:id/on-the-way", markOnTheWay);

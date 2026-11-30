@@ -3,7 +3,7 @@
 // extensions in both directions (cleaner → customer, customer → cleaner):
 // accept → pay → active, decline, withdraw, no duplicates, no double charge,
 // time log + dashboards. PayPal is a local mock; separate test DB.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_shift_time");
 const paypal = await startPayPalMock();
@@ -74,7 +74,8 @@ const paidBooking = async (d, startTime) => {
 // Accepted by Anna on its own day, then moved to today at `start` (HH:MM)
 const todayJob = async (d, start) => {
   const id = await paidBooking(d, "08:00");
-  await call("POST", `/worker/jobs/${id}/accept`, null, annaT); // board mode; auto mode assigns on payment
+  await confirmOffer(id); // auto mode: the payment created an offer – Anna confirms
+  await call("POST", `/worker/jobs/${id}/accept`, null, annaT); // board mode
   const b = await Booking.findById(id);
   if (String(b.assignedWorker) !== String(annaId)) throw new Error(`not assigned to Anna: ${b.assignedWorker}`);
   await Booking.updateOne({ _id: id }, { $set: { preferredDate: todayInBerlin(), slot: start, slotEnd: hhmm(toMin(start) + b.estimate.durationMinutes) } });
@@ -212,7 +213,8 @@ check("capped job still billed/paid as booked", c.workerPayout.minutes === c.est
 
 // ---------- 5. Customer request → cleaner declines → unchanged + both notified ----------
 const eId = await paidBooking(day(7), "13:00");
-await call("POST", `/worker/jobs/${eId}/accept`, null, annaT);
+await confirmOffer(eId); // auto mode: offer from the payment, Anna confirms
+await call("POST", `/worker/jobs/${eId}/accept`, null, annaT); // board mode
 let e = await Booking.findById(eId);
 const eEnd = e.slotEnd;
 const eDuration = e.estimate.durationMinutes;

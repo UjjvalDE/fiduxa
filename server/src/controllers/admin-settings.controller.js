@@ -155,6 +155,11 @@ const settingsSchema = z
             priorityTopN: z.number().int().min(0).max(50).optional(),
             priorityMinutes: z.number().int().min(0).max(1440).optional(),
             fallbackHours: z.number().int().min(0).max(168).optional(),
+            // Cleaner confirmation of direct assignments (response window)
+            confirmHours: z.number().int().min(1).max(72).optional(),
+            confirmUrgentWithinHours: z.number().int().min(0).max(168).optional(),
+            confirmUrgentMinutes: z.number().int().min(15).max(720).optional(),
+            confirmLatestBeforeStartHours: z.number().int().min(0).max(48).optional(),
           })
           .optional(),
       })

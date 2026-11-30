@@ -1,7 +1,7 @@
 // E2E: cleaner earnings → monthly eligibility (5th of the next month) → admin settlement via the
 // PayPal Payouts MOCK (success, denied, pending+refresh, retry, duplicates),
 // refund → hold, payout-method onboarding, permissions. NO real money.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_payouts");
 const paypal = await startPayPalMock();
@@ -68,6 +68,8 @@ const bookPaid = async (d, startTime) => {
 };
 const completeJob = async (id, workerId, workerToken) => {
   await call("PATCH", `/admin/bookings/${id}/assign`, { workerId: String(workerId) }, adminT);
+  // Cleaner confirmation: the office assignment is an offer until the cleaner accepts
+  await confirmOffer(id);
   await Booking.updateOne({ _id: id }, { preferredDate: todayInBerlin() });
   await call("POST", `/worker/jobs/${id}/start`, null, workerToken);
   return call("POST", `/worker/jobs/${id}/complete`, { note: "ok" }, workerToken);

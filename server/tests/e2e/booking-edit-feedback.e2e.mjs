@@ -2,7 +2,7 @@
 // pricing/extras, customer + admin booking editing (reschedule, reprice,
 // guards, change log), post-cleaning feedback (actual durations, mismatch
 // flag, recurring keep-cleaner preference), IDOR checks.
-import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_editfeedback");
 // Admin window capacity only: these checks are about window capacity / pricing, not the
@@ -161,9 +161,11 @@ check("admin edit in the change log (role admin)", doc.changeLog.at(-1).role ===
 
 // admin reschedule with assigned worker conflict → 409, forceUnassign works
 await call("PATCH", `/admin/bookings/${b1}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(b1); // cleaner confirmation: Anna accepts the office's offer
 r = await book(day(5), "08:00"); // second job same day 08:00-10:00
 const b3 = r.body.booking.id;
 await call("PATCH", `/admin/bookings/${b3}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(b3);
 const slots5b = (await call("GET", `/bookings/availability?date=${day(5)}&duration=240`)).body.data;
 r = await call("PATCH", `/admin/bookings/${b1}/details`, { preferredDate: day(5), slotId: slots5b[0].windowId, startTime: "08:00", notify: false }, adminT);
 check("reschedule onto the cleaner's other job → 409 conflict", r.status === 409, r.status);
@@ -175,6 +177,7 @@ check("forceUnassign moves the booking and reopens the job", r.status === 200 &&
 await call("PATCH", `/admin/bookings/${b3}/assign`, { workerId: null }, adminT); // free Anna at 08:00
 r = await call("PATCH", `/admin/bookings/${b1}/assign`, { workerId: String(anna._id) }, adminT);
 check("cleaner reassigned after reschedule", r.status === 200, r.body);
+await confirmOffer(b1);
 await Booking.updateOne({ _id: b1 }, { preferredDate: todayInBerlin() });
 await call("POST", `/worker/jobs/${b1}/start`, null, annaT);
 r = await call("POST", `/worker/jobs/${b1}/complete`, { note: "ok", cashCollectedCents: 9000, actualDurationMinutes: 270 }, annaT);
@@ -198,6 +201,7 @@ check("duration mismatch (270 vs 180) flagged for the office, no auto-charge",
 r = await book(day(8), "09:00", { frequency: "weekly" });
 const b4 = r.body.booking.id;
 await call("PATCH", `/admin/bookings/${b4}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(b4);
 await Booking.updateOne({ _id: b4 }, { preferredDate: todayInBerlin() });
 await call("POST", `/worker/jobs/${b4}/start`, null, annaT);
 await call("POST", `/worker/jobs/${b4}/complete`, { note: "ok", cashCollectedCents: 4500 }, annaT);

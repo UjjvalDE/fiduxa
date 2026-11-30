@@ -14,7 +14,7 @@ import {
   setCommissionOverride,
 } from "../controllers/admin-commission.controller.js";
 
-import { dispatchAssign, dispatchAuto, dispatchUnassign, getDispatchBooking, getDispatchOverview } from "../controllers/admin-dispatch.controller.js";
+import { dispatchAssign, dispatchAuto, dispatchUnassign, dispatchWithdrawOffer, getDispatchBooking, getDispatchOverview } from "../controllers/admin-dispatch.controller.js";
 import { protect } from "../middleware/auth.middleware.js";
 import { authorize } from "../middleware/role.middleware.js";
 
@@ -155,6 +155,7 @@ adminRouter.get("/dispatch/bookings/:id", getDispatchBooking);
 adminRouter.post("/dispatch/bookings/:id/assign", dispatchAssign);
 adminRouter.post("/dispatch/bookings/:id/auto", dispatchAuto);
 adminRouter.post("/dispatch/bookings/:id/unassign", dispatchUnassign);
+adminRouter.post("/dispatch/bookings/:id/offer/withdraw", dispatchWithdrawOffer);
 adminRouter.patch("/bookings/:id/notes", updateBookingNotes);
 adminRouter.patch("/bookings/:id/payout", setBookingPayoutHold);
 adminRouter.patch("/bookings/:id/cash", recordBookingCash);

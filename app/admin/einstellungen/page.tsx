@@ -1446,6 +1446,11 @@ interface AssignmentRules {
   priorityTopN?: number;
   priorityMinutes?: number;
   fallbackHours?: number;
+  // Cleaner confirmation of direct assignments (response window)
+  confirmHours?: number;
+  confirmUrgentWithinHours?: number;
+  confirmUrgentMinutes?: number;
+  confirmLatestBeforeStartHours?: number;
 }
 type PoliciesWithAssignment = PoliciesSettings & { assignment?: AssignmentRules };
 const DEFAULT_ASSIGNMENT: AssignmentRules = {
@@ -1459,6 +1464,10 @@ const DEFAULT_ASSIGNMENT: AssignmentRules = {
   priorityTopN: 10,
   priorityMinutes: 60,
   fallbackHours: 24,
+  confirmHours: 4,
+  confirmUrgentWithinHours: 24,
+  confirmUrgentMinutes: 60,
+  confirmLatestBeforeStartHours: 2,
 };
 const PAYMENT_METHOD_KEYS: PaymentMethodKey[] = ['paypal', 'stripe', 'cash'];
 
@@ -1481,6 +1490,10 @@ type PoliciesDraft = {
   aTopN: string;
   aPriorityMinutes: string;
   aFallback: string;
+  aConfirmHours: string;
+  aConfirmUrgentWithin: string;
+  aConfirmUrgentMinutes: string;
+  aConfirmLatest: string;
 };
 
 function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; onSaved: (s: PlatformSettings) => void }) {
@@ -1500,6 +1513,10 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     aTopN: String(savedAssignment.priorityTopN ?? DEFAULT_ASSIGNMENT.priorityTopN),
     aPriorityMinutes: String(savedAssignment.priorityMinutes ?? DEFAULT_ASSIGNMENT.priorityMinutes),
     aFallback: String(savedAssignment.fallbackHours ?? DEFAULT_ASSIGNMENT.fallbackHours),
+    aConfirmHours: String(savedAssignment.confirmHours ?? DEFAULT_ASSIGNMENT.confirmHours),
+    aConfirmUrgentWithin: String(savedAssignment.confirmUrgentWithinHours ?? DEFAULT_ASSIGNMENT.confirmUrgentWithinHours),
+    aConfirmUrgentMinutes: String(savedAssignment.confirmUrgentMinutes ?? DEFAULT_ASSIGNMENT.confirmUrgentMinutes),
+    aConfirmLatest: String(savedAssignment.confirmLatestBeforeStartHours ?? DEFAULT_ASSIGNMENT.confirmLatestBeforeStartHours),
     freeHours: String(saved.cancellation.freeHours),
     lateFeePct: String(saved.cancellation.lateFeePct),
     cleanerSharePct: String(saved.cancellation.cleanerSharePct),
@@ -1530,6 +1547,10 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     const priorityTopN = v.num('assignment.priorityTopN', draft.aTopN, 0, 50, { integer: true });
     const priorityMinutes = v.num('assignment.priorityMinutes', draft.aPriorityMinutes, 0, 1440, { integer: true });
     const fallbackHours = v.num('assignment.fallbackHours', draft.aFallback, 0, 168, { integer: true });
+    const confirmHours = v.num('assignment.confirmHours', draft.aConfirmHours, 1, 72, { integer: true });
+    const confirmUrgentWithinHours = v.num('assignment.confirmUrgentWithinHours', draft.aConfirmUrgentWithin, 0, 168, { integer: true });
+    const confirmUrgentMinutes = v.num('assignment.confirmUrgentMinutes', draft.aConfirmUrgentMinutes, 15, 720, { integer: true });
+    const confirmLatestBeforeStartHours = v.num('assignment.confirmLatestBeforeStartHours', draft.aConfirmLatest, 0, 48, { integer: true });
     if (Object.keys(v.errors).length > 0) return { errors: v.errors, value: null };
     const value: PoliciesWithAssignment = {
       cancellation: {
@@ -1551,6 +1572,10 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
         priorityTopN: priorityTopN as number,
         priorityMinutes: priorityMinutes as number,
         fallbackHours: fallbackHours as number,
+        confirmHours: confirmHours as number,
+        confirmUrgentWithinHours: confirmUrgentWithinHours as number,
+        confirmUrgentMinutes: confirmUrgentMinutes as number,
+        confirmLatestBeforeStartHours: confirmLatestBeforeStartHours as number,
       },
     };
     return { errors: v.errors, value };
@@ -1559,7 +1584,7 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
   const dirty = !build.value || JSON.stringify(build.value) !== JSON.stringify({ ...saved, paymentMethods: saved.paymentMethods ?? DEFAULT_POLICIES.paymentMethods, assignment: { ...DEFAULT_ASSIGNMENT, ...savedAssignment } });
   const toggleMethod = (key: PaymentMethodKey) =>
     setDraft((d) => ({ ...d, methods: d.methods.includes(key) ? d.methods.filter((m) => m !== key) : [...d.methods, key] }));
-  const set = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'minTier' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'minTier' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback' | 'aConfirmHours' | 'aConfirmUrgentWithin' | 'aConfirmUrgentMinutes' | 'aConfirmLatest') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setDraft((d) => ({ ...d, [key]: e.target.value }));
 
   const submit = async () => {
@@ -1580,7 +1605,7 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     }
   };
 
-  const numField = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback', label: string, hint?: string, path?: string) => (
+  const numField = (key: 'freeHours' | 'lateFeePct' | 'cleanerSharePct' | 'maxTotal' | 'suspendBelow' | 'payoutDayOfMonth' | 'aNoStrikeHours' | 'aAlternatives' | 'aRetry' | 'aEscalate' | 'aTopN' | 'aPriorityMinutes' | 'aFallback' | 'aConfirmHours' | 'aConfirmUrgentWithin' | 'aConfirmUrgentMinutes' | 'aConfirmLatest', label: string, hint?: string, path?: string) => (
     <Field label={label} hint={hint} error={errors[path ?? key]}>
       {(p) => <Input {...p} inputMode="decimal" value={draft[key]} onChange={set(key)} disabled={saving} />}
     </Field>
@@ -1698,6 +1723,14 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
             {numField('aFallback', td.fallbackHours, undefined, 'assignment.fallbackHours')}
           </div>
         )}
+        <p className="mb-2 mt-5 text-sm font-semibold text-pine-dark">{td.confirmLegend}</p>
+        <p className="mb-3 text-xs text-muted-grey">{td.confirmHint}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {numField('aConfirmHours', td.confirmHours, undefined, 'assignment.confirmHours')}
+          {numField('aConfirmUrgentWithin', td.confirmUrgentWithinHours, undefined, 'assignment.confirmUrgentWithinHours')}
+          {numField('aConfirmUrgentMinutes', td.confirmUrgentMinutes, undefined, 'assignment.confirmUrgentMinutes')}
+          {numField('aConfirmLatest', td.confirmLatestBeforeStartHours, undefined, 'assignment.confirmLatestBeforeStartHours')}
+        </div>
       </fieldset>
     </SectionForm>
   );

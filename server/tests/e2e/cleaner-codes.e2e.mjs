@@ -124,7 +124,13 @@ check("booking belongs to Ben (requestedWorker), cleaner-funded promo", String(b
 await confirmBooking(booking, { note: "test paid", paid: true });
 await autoAssign(booking._id);
 booking = await Booking.findById(booking._id);
-check("auto-assignment gives the job to Ben, not Anna", String(booking.assignedWorker) === String(ben._id), String(booking.assignedWorker));
+// Cleaner confirmation: the code booking is OFFERED to Ben (not Anna); final once he accepts
+check("auto-assignment offers the job to Ben, not Anna (waiting for his confirmation)",
+  !booking.assignedWorker && booking.assignment.state === "offered" && String(booking.assignment.offer?.worker) === String(ben._id) && booking.assignment.offer.source === "auto",
+  booking.assignment);
+r = await call("POST", `/worker/jobs/${booking._id}/offer/accept`, {}, benT);
+booking = await Booking.findById(booking._id);
+check("Ben confirms → the job is his", r.status === 200 && String(booking.assignedWorker) === String(ben._id), [r.status, r.body, String(booking.assignedWorker)]);
 
 // Ben is now busy at 09:00 on d → with code no 09:00 any more
 const after = (await slotsOf(d, `&cleanerCode=${benCode}`)).map((s) => s.startTime);

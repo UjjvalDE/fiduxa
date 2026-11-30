@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import dispatchMessages from '../_dispatch-messages';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, SectionCard } from '../_components/states';
 import { berlinToday, useApi, useErrorText } from '../_components/use-api';
-import type { DispatchBookingRow, DispatchDetail, DispatchOverview } from './_types';
+import type { DispatchBookingRow, DispatchDetail, DispatchOffer, DispatchOverview } from './_types';
 
 const DAY_MS = 86_400_000;
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -23,6 +23,17 @@ const shortDate = (iso: string) => {
 };
 const stamp = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 
+/** "Waiting for the cleaner to confirm: Name · answer by … (source)" */
+function OfferNote({ offer }: { offer: DispatchOffer }) {
+  const t = useMessages(dispatchMessages);
+  return (
+    <span className="mt-0.5 block rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900">
+      <strong>{t.offerPending}:</strong> {t.offerBy(offer.worker.name ?? '–', stamp(offer.expiresAt))}
+      {offer.source && ` · ${t.offerSource[offer.source] ?? offer.source}`}
+    </span>
+  );
+}
+
 function BookingLine({ b, onOpen, label }: { b: DispatchBookingRow; onOpen: (id: string) => void; label: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-0">
@@ -30,6 +41,7 @@ function BookingLine({ b, onOpen, label }: { b: DispatchBookingRow; onOpen: (id:
         <span className="font-semibold text-pine-dark">{b.reference}</span> · {shortDate(b.date)} {b.slot}–{b.slotEnd} · {b.postcode} · {b.serviceId}
         {b.worker?.name && <span className="text-muted-grey"> · {b.worker.name}</span>}
         {b.assignment.score != null && <span className="text-muted-grey"> · {b.assignment.score}</span>}
+        {b.assignment.offer && <OfferNote offer={b.assignment.offer} />}
       </div>
       <Button size="sm" variant="outline" onClick={() => onOpen(b.id)}>
         {label}
@@ -78,6 +90,18 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
       setBusy(null);
     }
   };
+  const withdraw = async () => {
+    setBusy('withdraw');
+    try {
+      await api.post(`/admin/dispatch/bookings/${id}/offer/withdraw`, {});
+      toast.success(t.offerWithdrawn);
+      done();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
   const remove = async () => {
     setBusy('remove');
     try {
@@ -110,12 +134,19 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
             {data.booking.extras.length > 0 && ` + ${data.booking.extras.join(', ')}`}
             {' · '}
             {data.booking.worker?.name ?? t.none} {data.booking.assignment.reasonLabel && `· ${t.reason}: ${data.booking.assignment.reasonLabel}`}
+            {data.booking.assignment.offer && <OfferNote offer={data.booking.assignment.offer} />}
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <Button size="sm" onClick={rerun} disabled={Boolean(busy)}>
               {busy === 'auto' && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" />}
               {t.rerun}
             </Button>
+            {data.booking.assignment.offer && (
+              <Button size="sm" variant="outline" onClick={withdraw} disabled={Boolean(busy)}>
+                {busy === 'withdraw' && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" />}
+                {t.withdrawOffer}
+              </Button>
+            )}
             {data.booking.worker && (
               <>
                 <Input className="max-w-xs" value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} placeholder={t.removeReason} aria-label={t.removeReason} />
@@ -144,11 +175,13 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 <tbody>
                   {data.candidates.map((c) => {
                     const current = data.booking.worker?.id === c.id;
+                    const offered = data.booking.assignment.offer?.worker.id === c.id;
                     return (
                       <tr key={c.id} className={cn('border-t border-border', !c.suitable && !current && 'text-muted-grey')}>
                         <td className="py-1 pr-2">
                           {c.name}
                           {current && ` (${t.current})`}
+                          {offered && ` (${t.offered})`}
                           {c.problemLabel && !current && <span className="block">{c.problemLabel}</span>}
                         </td>
                         <td className="py-1 pr-2 font-semibold">{c.score}</td>
@@ -157,7 +190,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
                         ))}
                         <td className="py-1 pr-2">{c.km ?? '–'}</td>
                         <td className="py-1">
-                          {!current && (
+                          {!current && !offered && (
                             <Button size="sm" variant={c.suitable ? 'default' : 'outline'} onClick={() => assign(c.id)} disabled={Boolean(busy)}>
                               {busy === c.id && <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />}
                               {t.assign}
@@ -271,6 +304,7 @@ export default function AdminDispatchPage() {
                         {b.assignment.escalatedAt && ` · ${t.escalated}`}
                         {b.assignment.customerChoice && ` · ${t.choice[b.assignment.customerChoice] ?? b.assignment.customerChoice}`}
                       </span>
+                      {b.assignment.offer && <OfferNote offer={b.assignment.offer} />}
                     </div>
                     <Button size="sm" onClick={() => setSelected(b.id)}>{t.open}</Button>
                   </li>

@@ -133,8 +133,15 @@ const start = jobTimeRange(lonely).start.getTime();
 adv = await advanceOpenJobs(start - 30 * 3600e3); // 30 h before: window long over, still before the fallback point
 check("30 h before: opened, no fallback yet", adv.opened === 1 && adv.fallback === 0 && !(await Booking.findById(lonely._id)).assignedWorker, adv);
 adv = await advanceOpenJobs(start - 23 * 3600e3); // 23 h before: fallback
-const done = await Booking.findById(lonely._id);
-check("23 h before nobody accepted → best free cleaner assigned automatically", adv.fallback === 1 && done.assignedWorker && done.jobOffer.fallbackAt, { adv, w: done.assignedWorker });
+let done = await Booking.findById(lonely._id);
+// Cleaner confirmation: the fallback is an OFFER to the best free cleaner, not final yet
+const fallbackWorker = workers.find((w) => String(w._id) === String(done.assignment?.offer?.worker));
+check("23 h before nobody accepted → best free cleaner gets an offer to confirm (not final yet)",
+  adv.fallback === 1 && !done.assignedWorker && done.assignment.state === "offered" && fallbackWorker && done.assignment.offer.source === "fallback" && done.jobOffer.fallbackAt,
+  { adv, offer: done.assignment?.offer });
+r = await call("POST", `/worker/jobs/${lonely._id}/offer/accept`, {}, await login(fallbackWorker.email));
+done = await Booking.findById(lonely._id);
+check("…the cleaner confirms → assigned", r.status === 200 && String(done.assignedWorker) === String(fallbackWorker._id) && done.assignment.state === "assigned", [r.status, r.body]);
 adv = await advanceOpenJobs(start - 22 * 3600e3);
 check("fallback runs only once", adv.fallback === 0, adv);
 
@@ -143,7 +150,14 @@ const c5T = await login("c5@t.local");
 const code = (await call("POST", "/worker/discount-codes", { discountPct: 10 }, c5T)).body.data.code;
 const evaT = await register("Eva Kundin", "eva@t.local");
 const { res: coded, b: codedJob } = await confirmNew(evaT, day(5), "09:00", { ...contact("eva@t.local"), promoCode: code });
-check("cleaner-code booking goes straight to that cleaner (no window)", ["assigned", "already_assigned"].includes(coded.state) && String(codedJob.assignedWorker) === String(workers[4]._id) && !codedJob.jobOffer?.priorityWorkers?.length, { s: coded.state, w: String(codedJob.assignedWorker) });
+// Cleaner confirmation: offered straight to that cleaner (no window, not on the board) – final once they accept
+check("cleaner-code booking is offered straight to that cleaner (no window)",
+  ["offered"].includes(coded.state) && !codedJob.assignedWorker && String(codedJob.assignment?.offer?.worker) === String(workers[4]._id) && codedJob.assignment.offer.source === "code" && !codedJob.jobOffer?.priorityWorkers?.length,
+  { s: coded.state, offer: codedJob.assignment?.offer });
+r = await call("GET", "/worker/jobs/open", null, c5T);
+check("…it is not on the open board, it is in the cleaner's offers", !r.body.jobs?.some((j) => j.reference === codedJob.reference) && (await call("GET", "/worker/jobs/offers", null, c5T)).body.offers?.some((o) => o.reference === codedJob.reference), r.body.jobs?.map((j) => j.reference));
+r = await call("POST", `/worker/jobs/${codedJob._id}/offer/accept`, {}, c5T);
+check("…the code's cleaner confirms → assigned", r.status === 200 && String((await Booking.findById(codedJob._id)).assignedWorker) === String(workers[4]._id), [r.status, r.body]);
 
 const { failures, passes } = summary();
 console.log(`\n${passes} passed, ${failures} failed`);

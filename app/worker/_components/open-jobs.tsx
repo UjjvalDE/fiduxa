@@ -82,7 +82,7 @@ export interface OpenJobsResponse {
 }
 
 /** Facts of an open job – shared by the card and the accept dialog */
-function OpenJobFacts({ job }: { job: OpenJob }) {
+export function OpenJobFacts({ job }: { job: OpenJob }) {
   const t = useMessages(messages);
   const p = useMessages(portalMessages).jobExtra;
   const c = useMessages(common);
