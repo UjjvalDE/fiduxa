@@ -2,8 +2,9 @@
 //   – slots only where a SUITABLE cleaner is free (skills, location radius,
 //     workload, alternating weeks, date overrides, no pattern = unavailable)
 //   – cache cleared at once when a cleaner changes hours / holidays / pause
-//   – after payment the best-scoring cleaner is assigned (no accept step);
-//     capture / webhook retries never double-assign
+//   – after payment the best-scoring cleaner gets an OFFER and confirms it
+//     (cleaner confirmation, see assignment-confirmation.e2e.mjs); capture /
+//     webhook retries never double-offer / double-assign
 //   – race for the last suitable cleaner: exactly one booking
 //   – emergency → automatic replacement + customer notice (strike rule)
 //   – nobody free → needs attention, admin notice, alternatives, customer
@@ -12,7 +13,7 @@
 //   – admin dispatch: ranked list, manual reassignment under the locks,
 //     history, e-mails and audit per booking; settings (weights) editable
 // PayPal is a local mock, separate test DB, no real e-mails.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_auto_assignment");
 delete process.env.ASSIGNMENT_MODE; // default: auto
@@ -166,10 +167,16 @@ const b1 = await book(customers[0], A1, "10:00", { extras: ["interior-windows"] 
 check("booking created (payment pending, no cleaner yet)", b1.status === 201 && b1.body.booking.status === "payment_pending", b1.body);
 r = await capture(customers[0], b1);
 let doc = await Booking.findById(b1.body.booking.id);
-check("PayPal capture → confirmed + assigned automatically (no accept step)", r.status === 200 && doc.status === "confirmed" && doc.assignment.state === "assigned" && !!doc.assignedWorker, { s: r.status, st: doc.status, a: doc.assignment });
-check("best score wins: Anna (windows specialist) over Ben / Dora", String(doc.assignedWorker) === String(anna._id), String(doc.assignedWorker));
-check("history: 'assigned' (score + breakdown) then 'notified'",
-  doc.assignmentHistory.map((h) => h.action).join(",") === "assigned,notified" && doc.assignmentHistory[0].score > 0 && doc.assignmentHistory[0].details?.parts?.skills === 1,
+// Cleaner confirmation: after payment the best cleaner gets an OFFER – final once they accept
+check("PayPal capture → confirmed + offered to the best cleaner (waiting for confirmation)", r.status === 200 && doc.status === "confirmed" && doc.assignment.state === "offered" && !doc.assignedWorker && doc.assignment.offer?.expiresAt > new Date(), { s: r.status, st: doc.status, a: doc.assignment });
+check("best score wins: Anna (windows specialist) over Ben / Dora", String(doc.assignment.offer?.worker) === String(anna._id), String(doc.assignment.offer?.worker));
+check("offer mail to Anna, nothing to the customer yet",
+  (await Email.countDocuments({ template: "jobOffer", to: "anna@t.local", bookingRef: doc.reference })) === 1 && (await Email.countDocuments({ template: "cleanerAssigned", to: "k1@t.local" })) === 0);
+r = await call("POST", `/worker/jobs/${doc._id}/offer/accept`, {}, annaT);
+doc = await Booking.findById(doc._id);
+check("Anna confirms → assigned", r.status === 200 && String(doc.assignedWorker) === String(anna._id) && doc.assignment.state === "assigned" && !doc.assignment.offer?.worker, { r: r.body, a: doc.assignment });
+check("history: 'offered' (score + breakdown), 'assigned', 'notified'",
+  doc.assignmentHistory.map((h) => h.action).join(",") === "offered,assigned,notified" && doc.assignmentHistory[0].score > 0 && doc.assignmentHistory[0].details?.parts?.skills === 1,
   doc.assignmentHistory);
 check("cleaner gets 'jobAutoAssigned' (address + time), customer 'cleanerAssigned'",
   (await Email.countDocuments({ template: "jobAutoAssigned", to: "anna@t.local", bookingRef: doc.reference })) === 1 &&
@@ -191,10 +198,12 @@ check("second capture + webhook + 2× parallel autoAssign → still exactly one 
 // Capture and webhook racing for a fresh booking
 const b2 = await book(customers[1], A1, "14:00");
 const raced = await Promise.all([capture(customers[1], b2), webhook(orderOf(b2))]);
-const doc2 = await Booking.findById(b2.body.booking.id);
-check("capture and webhook in parallel → one confirmation, one assignment",
-  doc2.status === "confirmed" && doc2.assignmentHistory.filter((h) => h.action === "assigned").length === 1 && (await Email.countDocuments({ template: "jobAutoAssigned", bookingRef: doc2.reference })) === 1,
+let doc2 = await Booking.findById(b2.body.booking.id);
+check("capture and webhook in parallel → one confirmation, one offer",
+  doc2.status === "confirmed" && doc2.assignmentHistory.filter((h) => h.action === "offered").length === 1 && (await Email.countDocuments({ template: "jobOffer", bookingRef: doc2.reference })) === 1,
   { r: raced.map((x) => x.status), h: doc2.assignmentHistory.map((h) => h.action) });
+await confirmOffer(doc2._id);
+doc2 = await Booking.findById(doc2._id);
 check("Anna is busy 10:00 → 14:00 job went to another cleaner (or Anna if free)", !!doc2.assignedWorker);
 
 // Worker portal in auto mode
@@ -225,6 +234,7 @@ check("two customers race for Clara's last 10:00 → exactly one 201, one 409",
 const zWin = race.find((x) => x.status === 201);
 const zCust = race[0].status === 201 ? customers[2] : customers[3];
 await capture(zCust, zWin);
+await confirmOffer(zWin.body.booking.id); // Clara confirms the offer
 const zDoc = await Booking.findById(zWin.body.booking.id);
 check("the winner is paid and assigned to Clara", zDoc.status === "confirmed" && String(zDoc.assignedWorker) === String(clara._id), { st: zDoc.status, w: String(zDoc.assignedWorker) });
 check("Zehlendorf 10:00 no longer offered", !at(await slots(A2, { postcode: "14163" }), "10:00"));
@@ -234,13 +244,17 @@ check("Zehlendorf 10:00 no longer offered", !at(await slots(A2, { postcode: "141
 // ---------------------------------------------------------------------------
 r = await call("POST", `/worker/jobs/${doc._id}/emergency`, { reason: "Kind krank" }, annaT);
 doc = await Booking.findById(doc._id);
-check("Anna reports an emergency (> 24 h ahead) → no strike, replacement assigned",
-  r.status === 200 && !r.body.strike && r.body.replacement === "assigned" && doc.assignedWorker && String(doc.assignedWorker) !== String(anna._id), { b: r.body, w: String(doc.assignedWorker) });
+check("Anna reports an emergency (> 24 h ahead) → no strike, replacement asked to confirm",
+  r.status === 200 && !r.body.strike && r.body.replacement === "offered" && !doc.assignedWorker && doc.assignment.offer?.worker && String(doc.assignment.offer.worker) !== String(anna._id) && doc.assignment.offer.source === "replacement",
+  { b: r.body, a: doc.assignment });
+check("customer not told anything before the replacement confirms", (await Email.countDocuments({ template: "cleanerChanged", to: "k1@t.local" })) === 0);
+await confirmOffer(doc._id);
+doc = await Booking.findById(doc._id);
 check("Anna is excluded from this booking and cannot open it any more",
   doc.assignment.excluded.map(String).includes(String(anna._id)) && (await call("GET", `/worker/jobs/${doc._id}`, null, annaT)).status === 404);
-check("history: emergency (who, why) → assigned (replacement) → notified",
-  doc.assignmentHistory.map((h) => h.action).join(",") === "assigned,notified,emergency,assigned,notified" &&
-  doc.assignmentHistory[2].reason === "Kind krank" && String(doc.assignmentHistory[2].worker) === String(anna._id) && doc.assignmentHistory[2].byRole === "worker",
+check("history: emergency (who, why) → offered + assigned (replacement) → notified",
+  doc.assignmentHistory.map((h) => h.action).join(",") === "offered,assigned,notified,emergency,offered,assigned,notified" &&
+  doc.assignmentHistory[3].reason === "Kind krank" && String(doc.assignmentHistory[3].worker) === String(anna._id) && doc.assignmentHistory[3].byRole === "worker",
   doc.assignmentHistory.map((h) => [h.action, h.reason]));
 check("customer is told the cleaner changed; replacement gets the job mail",
   (await Email.countDocuments({ template: "cleanerChanged", to: "k1@t.local" })) === 1 &&
@@ -256,7 +270,10 @@ r = await call("POST", `/worker/jobs/${doc._id}/emergency`, { reason: "Auto kapu
 check("emergency inside emergencyNoStrikeHours → 1 reliability strike", r.status === 200 && r.body.strike?.strikes === 1, r.body);
 POLICIES.assignment.emergencyNoStrikeHours = 24;
 doc = await Booking.findById(doc._id);
-check("…and the next cleaner takes over (never two at once)", doc.assignedWorker && ![String(anna._id), String(replacementId)].includes(String(doc.assignedWorker)), String(doc.assignedWorker));
+check("…and the next cleaner is asked (never two at once)", !doc.assignedWorker && doc.assignment.offer?.worker && ![String(anna._id), String(replacementId)].includes(String(doc.assignment.offer.worker)), doc.assignment);
+await confirmOffer(doc._id);
+doc = await Booking.findById(doc._id);
+check("…and takes over once they confirm", doc.assignedWorker && ![String(anna._id), String(replacementId)].includes(String(doc.assignedWorker)), String(doc.assignedWorker));
 
 // ---------------------------------------------------------------------------
 // 6. No replacement → needs attention, alternatives, customer choices
@@ -283,15 +300,19 @@ check("customer page lists the alternatives", r.status === 200 && r.body.needsCh
 const pick = r.body.alternatives.find((a) => a.startTime === "10:00") ?? r.body.alternatives[0];
 r = await call("POST", `/customer/bookings/${z1._id}/alternatives`, { action: "pick", slotId: pick.slotId, startTime: pick.startTime }, zCust.token);
 z1 = await Booking.findById(zDoc._id);
-check("customer picks a new time → rescheduled and assigned to Gina",
-  r.status === 200 && r.body.assignment.state === "assigned" && String(z1.assignedWorker) === String(gina._id) && z1.preferredDate.toISOString().slice(0, 10) === day(altOffset) && z1.slot === pick.startTime && z1.assignment.customerChoice === "rescheduled",
-  { b: r.body, w: String(z1.assignedWorker), d: z1.preferredDate, s: z1.slot });
+check("customer picks a new time → rescheduled, Gina asked to confirm (customer: still searching)",
+  r.status === 200 && r.body.assignment.state === "searching" && String(z1.assignment.offer?.worker) === String(gina._id) && z1.preferredDate.toISOString().slice(0, 10) === day(altOffset) && z1.slot === pick.startTime && z1.assignment.customerChoice === "rescheduled",
+  { b: r.body, a: z1.assignment, d: z1.preferredDate, s: z1.slot });
+await confirmOffer(z1._id);
+z1 = await Booking.findById(zDoc._id);
+check("…Gina confirms → assigned", String(z1.assignedWorker) === String(gina._id), String(z1.assignedWorker));
 r = await call("POST", `/customer/bookings/${z1._id}/alternatives`, { action: "cancel" }, zCust.token);
 check("no second choice once assigned (409)", r.status === 409, r.status);
 
 // Second case: nobody at all → cancel free with full refund
 const zz = await book(customers[4], A4, "10:00", { postcode: "14163", address: "Teltower Damm 9" });
 await capture(customers[4], zz);
+await confirmOffer(zz.body.booking.id);
 let z2 = await Booking.findById(zz.body.booking.id);
 check("second Zehlendorf booking assigned to Clara", String(z2.assignedWorker) === String(clara._id), String(z2.assignedWorker));
 r = await call("PATCH", `/admin/workers/${clara._id}/status`, { action: "suspend", note: "Test" }, adminT);
@@ -328,7 +349,12 @@ POLICIES.assignment.escalateHours = 24;
 await User.updateOne({ _id: clara._id }, { $set: { "reliability.pausedAt": null } });
 out = await retryUnassignedBookings({ force: true });
 z3 = await Booking.findById(z3._id);
-check("Clara back → background retry assigns her automatically", String(z3.assignedWorker) === String(clara._id) && z3.assignment.state === "assigned", { out, a: z3.assignment });
+check("Clara back → background retry offers it to her", out.offered >= 1 && String(z3.assignment.offer?.worker) === String(clara._id) && z3.assignment.state === "offered", { out, a: z3.assignment });
+out = await retryUnassignedBookings({ force: true });
+check("…a pending offer is not retried again", (await Booking.findById(z3._id)).assignmentHistory.filter((h) => h.action === "offered").length === 1, out);
+await confirmOffer(z3._id);
+z3 = await Booking.findById(z3._id);
+check("…she confirms → assigned", String(z3.assignedWorker) === String(clara._id) && z3.assignment.state === "assigned", z3.assignment);
 check("assignmentWatch job registered (runs every minute, lock-guarded)", Boolean(findJob("assignmentWatch")));
 
 // ---------------------------------------------------------------------------
@@ -338,6 +364,10 @@ const m1 = await book(customers[0], A6, "10:00");
 await capture(customers[0], m1);
 const m2 = await book(customers[1], A6, "10:00");
 await capture(customers[1], m2);
+check("two parallel-time bookings on A6 → offers to two different cleaners (a pending offer counts as busy)",
+  String((await Booking.findById(m1.body.booking.id)).assignment.offer?.worker ?? "a") !== String((await Booking.findById(m2.body.booking.id)).assignment.offer?.worker ?? "a"));
+await confirmOffer(m1.body.booking.id);
+await confirmOffer(m2.body.booking.id);
 const md1 = await Booking.findById(m1.body.booking.id);
 const md2 = await Booking.findById(m2.body.booking.id);
 check("two parallel-time bookings on A6 assigned to two different cleaners", md1.assignedWorker && md2.assignedWorker && String(md1.assignedWorker) !== String(md2.assignedWorker));
@@ -357,10 +387,16 @@ const both = await Promise.all([
   call("POST", `/admin/dispatch/bookings/${md1._id}/assign`, { workerId: String(free.id), reason: "Kundenwunsch" }, adminT),
   call("POST", `/admin/dispatch/bookings/${md2._id}/assign`, { workerId: String(free.id), reason: "Kundenwunsch" }, adminT),
 ]);
-check("parallel manual reassignments of one cleaner to overlapping jobs → exactly one succeeds",
-  both.filter((x) => x.status === 200).length === 1 && both.filter((x) => x.status === 409 && x.body.code === "WORKER_SCHEDULE_CONFLICT").length === 1, both.map((x) => [x.status, x.body.code]));
+check("parallel manual reassignments of one cleaner to overlapping jobs → exactly one offer, the other 409",
+  both.filter((x) => x.status === 200 && x.body.state === "offered").length === 1 && both.filter((x) => x.status === 409 && x.body.code === "WORKER_SCHEDULE_CONFLICT").length === 1, both.map((x) => [x.status, x.body.code, x.body.state]));
 const movedId = both[0].status === 200 ? md1._id : md2._id;
-const moved = await Booking.findById(movedId);
+let moved = await Booking.findById(movedId);
+check("reassignment is an offer: the current cleaner keeps the job until the new one confirms",
+  String(moved.assignedWorker) !== String(free.id) && String(moved.assignment.offer?.worker) === String(free.id) && moved.assignment.state === "assigned" &&
+  (await Email.countDocuments({ template: "jobRemoved", bookingRef: moved.reference })) === 0,
+  moved.assignment);
+await confirmOffer(movedId);
+moved = await Booking.findById(movedId);
 check("reassigned booking: exactly one active cleaner, history 'reassigned' with admin + reason, old cleaner excluded",
   String(moved.assignedWorker) === String(free.id) && moved.assignmentHistory.some((h) => h.action === "reassigned" && h.byRole === "admin" && h.reason === "Kundenwunsch" && h.previousWorker) && moved.assignment.excluded.length === 1,
   moved.assignmentHistory.map((h) => [h.action, h.byRole, h.reason]));
@@ -371,11 +407,13 @@ check("B1 (week B) before: Anna + Ben free at 14:00 → remaining 2", (await rem
 const w1 = await book(customers[3], B1, "08:00");
 await capture(customers[3], w1);
 const wDoc = await Booking.findById(w1.body.booking.id);
-if (String(wDoc.assignedWorker) !== String(ben._id)) await call("POST", `/admin/dispatch/bookings/${wDoc._id}/assign`, { workerId: String(ben._id), reason: "Test" }, adminT);
+// The office offers it to Ben instead of whoever got the automatic offer; Ben confirms
+if (String(wDoc.assignment.offer?.worker) !== String(ben._id)) await call("POST", `/admin/dispatch/bookings/${wDoc._id}/assign`, { workerId: String(ben._id), reason: "Test" }, adminT);
+await confirmOffer(wDoc._id);
 check("workload: Ben has his 1 job on B1 → 14:00 remaining 1 (only Anna)", String((await Booking.findById(wDoc._id)).assignedWorker) === String(ben._id) && (await remaining(B1, {}, "14:00")) === 1, await remaining(B1, {}, "14:00"));
 const w2 = await book(customers[4], B1, "14:00");
 await capture(customers[4], w2);
-check("…and the next B1 booking goes to Anna, never to Ben", String((await Booking.findById(w2.body.booking.id)).assignedWorker) === String(anna._id));
+check("…and the next B1 booking is offered to Anna, never to Ben", String((await Booking.findById(w2.body.booking.id)).assignment.offer?.worker) === String(anna._id));
 
 // History, e-mails and audit per booking
 r = await call("GET", `/admin/dispatch/bookings/${doc._id}`, null, adminT);
@@ -406,7 +444,7 @@ r = await call("POST", "/admin/bookings", {
   preferredDate: day(A3), slotId: mSlot.windowId, startTime: "08:00", customerDetails: { phone: "0301234", postcode: "10115", address: "Torstr. 1" }, paymentMethod: "invoice",
 }, adminT);
 const manualDoc = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id);
-check("admin phone booking (confirmed) is assigned automatically", r.status === 201 && manualDoc?.assignment?.state === "assigned" && !!manualDoc.assignedWorker, { s: r.status, b: r.body, a: manualDoc?.assignment });
+check("admin phone booking (confirmed) is offered automatically to the best cleaner", r.status === 201 && manualDoc?.assignment?.state === "offered" && !!manualDoc.assignment.offer?.worker, { s: r.status, b: r.body, a: manualDoc?.assignment });
 
 const k3 = (await User.findOne({ email: "k3@t.local" }))._id;
 const series = await BookingSeries.create({
@@ -422,8 +460,25 @@ const occ = await Booking.create({
   payment: { status: "unpaid", method: "invoice" }, status: "payment_pending",
 });
 await confirmBooking(occ, { note: "Recurring plan – confirmed", paid: false });
-const occDoc = await Booking.findById(occ._id);
-check("recurring occurrence: auto-assigned to the plan's cleaner (Dora) although Anna scores higher on windows", String(occDoc.assignedWorker) === String(dora._id), String(occDoc.assignedWorker));
+let occDoc = await Booking.findById(occ._id);
+// Dora is the plan's cleaner but has not agreed to the plan yet → she confirms this one
+check("recurring occurrence: offered to the plan's cleaner (Dora) although Anna scores higher on windows – not agreed yet → confirmation",
+  String(occDoc.assignment.offer?.worker) === String(dora._id) && !occDoc.assignedWorker, occDoc.assignment);
+r = await call("POST", `/worker/jobs/${occ._id}/offer/accept`, {}, doraT);
+occDoc = await Booking.findById(occ._id);
+check("Dora confirms → assigned, agreement to the plan recorded",
+  r.status === 200 && String(occDoc.assignedWorker) === String(dora._id) && (await BookingSeries.findById(series._id)).agreements.some((a) => String(a.worker) === String(dora._id)), r.body);
+const occ2 = await Booking.create({
+  reference: "FID-RECUR-2", customer: k3, serviceId: "home-cleaning", areaM2: 60, extras: [],
+  customerDetails: { name: "K3", email: "k3@t.local", phone: "030", postcode: "10115", address: "Torstr. 9" },
+  preferredDate: dateOf(A5), slot: "12:00", slotEnd: "14:00", estimate: { durationMinutes: 120, totalCents: 5000 }, series: series._id, seriesIndex: 3,
+  payment: { status: "unpaid", method: "invoice" }, status: "payment_pending",
+});
+await confirmBooking(occ2, { note: "Recurring plan – confirmed", paid: false });
+const occ2Doc = await Booking.findById(occ2._id);
+check("next occurrence of the plan: assigned to Dora directly (agreed to the plan – no confirmation per occurrence)",
+  String(occ2Doc.assignedWorker) === String(dora._id) && occ2Doc.assignment.state === "assigned" && !occ2Doc.assignment.offer?.worker && occ2Doc.assignmentHistory.some((h) => h.details?.planAgreed),
+  occ2Doc.assignment);
 
 // ---------------------------------------------------------------------------
 // 9. Settings: weights / rules editable, board mode reachable for rollback

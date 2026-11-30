@@ -1,6 +1,6 @@
 // E2E (package C): invoices + § 35a statement, GDPR export/deletion,
 // manual customers and bookings created by the office (phone orders).
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_invoices_gdpr");
 process.env.EMAIL_TRANSPORT = "json";
@@ -66,6 +66,8 @@ const book = async (d, startTime, extra = {}, token = custT) => {
 };
 const completeWithCash = async (id, cents) => {
   await call("PATCH", `/admin/bookings/${id}/assign`, { workerId: String(anna._id) }, adminT);
+  // Cleaner confirmation: the office assignment is an offer until the cleaner accepts
+  await confirmOffer(id);
   await Booking.updateOne({ _id: id }, { preferredDate: todayInBerlin() });
   await call("POST", `/worker/jobs/${id}/start`, null, annaT);
   return call("POST", `/worker/jobs/${id}/complete`, { note: "ok", cashCollectedCents: cents }, annaT);

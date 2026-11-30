@@ -34,7 +34,7 @@ import { unreadCounts } from "../services/booking-message.service.js";
 import { EXTRA_TIME, requestExtraTime } from "../services/extra-time.service.js";
 import { recordAudit } from "../services/audit.service.js";
 import { isAutoMode } from "../services/assignment-mode.js";
-import { emergencyStrikeDue, replaceAssignment } from "../services/auto-assign.service.js";
+import { acceptOffer, declineOffer, emergencyStrikeDue, recordPlanAgreement, replaceAssignment } from "../services/auto-assign.service.js";
 import {
   JOB_CONFIRMATION,
   OPEN_JOB_STATUSES,
@@ -571,6 +571,7 @@ export const listOpenJobs = async (req, res, next) => {
       preferredDate: { $gte: todayInBerlin() },
       "jobOffer.declinedBy": { $ne: req.user._id },
       "jobOffer.releasedBy": { $ne: req.user._id },
+      "assignment.offer.worker": null, // offered to one cleaner – they answer first
     })
       .select(OPEN_JOB_FIELDS)
       .sort({ preferredDate: 1, slot: 1 })
@@ -617,6 +618,11 @@ export const acceptJob = async (req, res, next) => {
     }
 
     const booking = await Booking.findById(req.params.id);
+
+    // Offered to me personally (waiting for my confirmation) → same as accepting the offer
+    if (booking && String(booking.assignment?.offer?.worker ?? "") === String(req.user._id)) {
+      return await respondOfferAccepted(req, res, booking._id);
+    }
 
     if (!booking || !isOpenJob(booking)) {
       return res.status(409).json({
@@ -671,6 +677,8 @@ export const acceptJob = async (req, res, next) => {
       });
     }
 
+    // Accepting a recurring-plan job on the board = agreeing to the plan
+    await recordPlanAgreement(claimed, req.user._id);
     await notifyAssignment(claimed, req.user, { byAdmin: false });
     await trySend("Admin notification", () =>
       sendAdminNotificationEmail({
@@ -711,6 +719,95 @@ export const declineJob = async (req, res, next) => {
     }
 
     return res.json({ success: true, message: "Job declined." });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Offers: direct assignments waiting for my confirmation ("Angebot für dich")
+// ---------------------------------------------------------------------------
+const OFFER_FIELDS = `${OPEN_JOB_FIELDS} series assignment.offer`;
+
+// GET /api/v1/worker/jobs/offers – jobs offered to me personally (accept / decline)
+export const listMyOffers = async (req, res, next) => {
+  try {
+    const now = new Date();
+    const rows = await Booking.find({
+      "assignment.offer.worker": req.user._id,
+      "assignment.offer.expiresAt": { $gt: now },
+      status: "confirmed",
+      preferredDate: { $gte: todayInBerlin() },
+    })
+      .select(OFFER_FIELDS)
+      .sort({ "assignment.offer.expiresAt": 1 })
+      .limit(50)
+      .lean();
+    const homePlz = postcodeFromAddress(req.user.workerProfile?.address);
+    const payCtx = await workerPayContext(req.user);
+    const offers = rows
+      .filter((b) => jobTimeRange(b).start.getTime() > now.getTime())
+      .map((b) => ({
+        ...toOpenJob(b, payCtx, homePlz),
+        offer: {
+          offeredAt: b.assignment.offer.offeredAt,
+          expiresAt: b.assignment.offer.expiresAt,
+          // admin = picked by the office; auto / fallback / replacement / code / retry = by the system
+          source: b.assignment.offer.source ?? null,
+          recurring: Boolean(b.series),
+          // Reassignment: another cleaner holds the job until you accept
+          reassignment: Boolean(b.assignedWorker),
+        },
+      }));
+    return res.json({ success: true, count: offers.length, offers });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const respondOfferAccepted = async (req, res, bookingId) => {
+  const result = await acceptOffer(bookingId, req.user);
+  const booking = result.booking;
+  await trySend("Admin notification", () =>
+    sendAdminNotificationEmail({
+      bookingRef: booking.reference,
+      subject: `Angebot bestätigt: ${booking.reference}`,
+      lines: [
+        `Referenz: ${booking.reference}`,
+        `Reinigungskraft: ${req.user.name}`,
+        `Termin: ${formatGermanDate(booking.preferredDate)}, ${slotLabel(booking.slot, booking.slotEnd)}`,
+      ],
+    })
+  );
+  return res.json({
+    success: true,
+    message: "Job confirmed – it is now in your calendar.",
+    job: { id: booking._id, reference: booking.reference, status: booking.status },
+  });
+};
+
+// POST /api/v1/worker/jobs/:id/offer/accept – confirm a job offered to me
+// (409 WORKER_SCHEDULE_CONFLICT when I took an overlapping job meanwhile)
+export const acceptMyOffer = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid job ID." });
+    }
+    return await respondOfferAccepted(req, res, req.params.id);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/worker/jobs/:id/offer/decline { reason? } – say no; the job goes on at once
+export const declineMyOffer = async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid job ID." });
+    }
+    const { reason } = z.object({ reason: z.string().trim().max(500).optional().default("") }).parse(req.body ?? {});
+    await declineOffer(req.params.id, req.user, { reason });
+    return res.json({ success: true, message: "Offer declined." });
   } catch (error) {
     next(error);
   }
@@ -815,7 +912,13 @@ const handleEmergency = async (req, res, booking, reason) => {
         `Reinigungskraft: ${req.user.name}`,
         `Termin: ${formatGermanDate(booking.preferredDate)}, ${slotLabel(booking.slot, booking.slotEnd)}`,
         `Grund: ${reason}`,
-        result.state === "assigned" ? `Ersatz automatisch zugewiesen: ${result.worker?.name ?? ""}` : "KEIN Ersatz gefunden – Buchung braucht Aufmerksamkeit.",
+        result.state === "assigned"
+          ? `Ersatz automatisch zugewiesen: ${result.worker?.name ?? ""}`
+          : result.state === "offered" && result.worker
+            ? `Ersatz angefragt (wartet auf Bestätigung): ${result.worker?.name ?? ""}`
+            : result.state === "needs_attention"
+              ? "KEIN Ersatz gefunden – Buchung braucht Aufmerksamkeit."
+              : "Auftrag ist wieder offen.",
         strike ? "Kurzfristig: 1 Zuverlässigkeits-Strike vergeben." : "Kein Strike (rechtzeitig gemeldet).",
       ],
     })
@@ -823,6 +926,7 @@ const handleEmergency = async (req, res, booking, reason) => {
   return res.json({
     success: true,
     message: strike ? "Thanks for letting us know. Because it was short notice, a reliability strike was recorded." : "Thanks for letting us know. The job has been handed over.",
+    // offered = the next cleaner has to confirm first
     replacement: result.state === "assigned" ? "assigned" : result.state === "needs_attention" ? "searching" : result.state,
     strike,
   });

@@ -313,8 +313,15 @@ export interface StatusHistoryEntry {
 export interface Booking {
   /** Invoice issued once paid; demo payments get "TEST-YYYY-NNNNNN" numbers */
   invoice?: { number?: string; issuedAt?: string };
-  /** Automatic assignment (round 3) – customer-visible part */
-  assignment?: { state?: 'assigned' | 'needs_attention' | null; reason?: string; customerChoice?: 'wait' | 'rescheduled' | 'cancelled' | null; alternatives?: BookingAlternative[] };
+  /** Automatic assignment (round 3) – customer-visible part (+ the pending offer for admins) */
+  assignment?: {
+    state?: 'assigned' | 'offered' | 'needs_attention' | null;
+    reason?: string;
+    customerChoice?: 'wait' | 'rescheduled' | 'cancelled' | null;
+    alternatives?: BookingAlternative[];
+    /** Admin only: direct assignment waiting for the cleaner's confirmation */
+    offer?: { worker?: PersonRef | string | null; offeredAt?: string; expiresAt?: string; source?: string; byRole?: string };
+  };
   _id: string;
   /** my-bookings: date is past, cleaner has not confirmed the job yet */
   awaitingConfirmation?: boolean;

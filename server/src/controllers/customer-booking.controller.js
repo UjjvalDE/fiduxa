@@ -35,7 +35,7 @@ import { decideExtraTime, isCleanerRequest } from "../services/extra-time.servic
 import { computeAlternatives, customerKeepWaiting, customerPickAlternative } from "../services/auto-assign.service.js";
 
 const CUSTOMER_HIDDEN_FIELDS =
-  "-adminNotes -statusHistory.changedBy -quotation.sentBy -quotationHistory -assignedBy -jobOffer -job.issueReported -workerPayout -assignmentHistory -assignment.excluded -assignment.reasons -assignment.score -assignment.workerSeenAt -assignment.attempts";
+  "-adminNotes -statusHistory.changedBy -quotation.sentBy -quotationHistory -assignedBy -jobOffer -job.issueReported -workerPayout -assignmentHistory -assignment.excluded -assignment.reasons -assignment.score -assignment.workerSeenAt -assignment.attempts -assignment.offer";
 
 const findOwnBooking = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
@@ -86,9 +86,14 @@ export const getMyBooking = async (req, res, next) => {
     ]);
     const cleaner = worker ? publicWorkerCard(worker, await getWorkerStats(worker._id)) : null;
 
+    // A cleaner who has not confirmed yet is internal – the customer only hears
+    // about the cleaner once the assignment is final
+    const view = booking.toJSON();
+    if (view.assignment?.state === "offered") view.assignment.state = null;
+
     return res.json({
       success: true,
-      booking,
+      booking: view,
       cleaner,
       review,
       canReview: !review && reviewWindowOpen(booking),
@@ -406,7 +411,7 @@ export const editOwnBooking = async (req, res, next) => {
 // free of charge with a full refund. Page: /konto/buchungen/:id/termin-waehlen
 // ---------------------------------------------------------------------------
 const alternativesView = (booking) => ({
-  state: booking.assignment?.state ?? null,
+  state: booking.assignment?.state === "offered" ? null : booking.assignment?.state ?? null, // unconfirmed offer = internal
   needsChoice: booking.status === "confirmed" && !booking.assignedWorker && booking.assignment?.state === "needs_attention",
   customerChoice: booking.assignment?.customerChoice ?? null,
   alternatives: booking.assignment?.alternatives ?? [],
@@ -479,7 +484,8 @@ export const chooseMyAlternative = async (req, res, next) => {
     return res.json({
       success: true,
       message: result.state === "assigned" ? "New time booked – your cleaner is confirmed." : "New time booked – we are still looking for a cleaner.",
-      assignment: { state: result.state },
+      // "offered" = a cleaner still has to confirm → for the customer still searching
+      assignment: { state: result.state === "offered" ? "searching" : result.state },
       booking: { id: fresh._id, preferredDate: fresh.preferredDate, slot: fresh.slot, slotEnd: fresh.slotEnd, status: fresh.status, cleaner: fresh.assignedWorker ? { firstName: String(fresh.assignedWorker.name).split(" ")[0] } : null },
     });
   } catch (error) {

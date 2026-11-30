@@ -195,6 +195,20 @@ export function AssignWorker({ booking, onChanged }: { booking: Booking; onChang
     onChanged();
   };
 
+  // Direct assignment waiting for the cleaner's confirmation (who, until when)
+  const offer = booking.assignment?.offer;
+  const offeredTo = offer?.worker && typeof offer.worker === 'object' ? offer.worker : null;
+  const withdraw = async () => {
+    setError(null);
+    try {
+      await api.patch(`/admin/bookings/${booking._id}/assign`, { workerId: null });
+      toast.success(t.assign.withdrawn);
+      onChanged();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
   return (
     <SectionCard id="zuweisung" title={t.assign.title}>
       {current ? (
@@ -218,7 +232,21 @@ export function AssignWorker({ booking, onChanged }: { booking: Booking; onChang
         <p className="mb-4 text-sm text-muted-grey">{t.assign.none}</p>
       )}
 
-      {!current && booking.status === 'confirmed' && <OpenOfferInfo booking={booking} />}
+      {offeredTo && booking.status === 'confirmed' && (
+        <div className="mb-4 space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">{t.assign.offerTitle}</p>
+          <p>{t.assign.offerTo(offeredTo.name)}</p>
+          {offer?.expiresAt && <p>{t.assign.offerUntil(f.dateTime(offer.expiresAt))}</p>}
+          {current && <p className="text-xs">{t.assign.offerKeeps(current.name)}</p>}
+          {!current && (
+            <Button type="button" size="sm" variant="outline" className="mt-1" onClick={withdraw}>
+              {t.assign.withdraw}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!current && !offeredTo && booking.status === 'confirmed' && <OpenOfferInfo booking={booking} />}
 
       {!canAssign ? (
         <p className="text-xs text-muted-grey">{t.assign.notPossible}</p>
@@ -266,7 +294,7 @@ export function AssignWorker({ booking, onChanged }: { booking: Booking; onChang
             <Button
               type="button"
               onClick={assign}
-              disabled={pending || !selected || selected === current?._id}
+              disabled={pending || !selected || selected === current?._id || selected === offeredTo?._id}
               size="sm"
             >
               {pending ? (

@@ -146,6 +146,15 @@ const settingsSchema = new mongoose.Schema(
         alternativesCount: { type: Number, min: 1, max: 10 },
         retryMinutes: { type: Number, min: 1, max: 120 },
         escalateHours: { type: Number, min: 1, max: 168 },
+        // Board mode: top-N window + fallback (were validated but not stored before)
+        priorityTopN: { type: Number, min: 0, max: 50 },
+        priorityMinutes: { type: Number, min: 0, max: 1440 },
+        fallbackHours: { type: Number, min: 0, max: 168 },
+        // Cleaner confirmation of direct assignments (response window)
+        confirmHours: { type: Number, min: 1, max: 72 },
+        confirmUrgentWithinHours: { type: Number, min: 0, max: 168 },
+        confirmUrgentMinutes: { type: Number, min: 15, max: 720 },
+        confirmLatestBeforeStartHours: { type: Number, min: 0, max: 48 },
       },
     },
     // [slot-D-settings-model]

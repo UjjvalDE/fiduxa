@@ -6,7 +6,7 @@
 // the privacy hook. Fake Stripe API + throwaway MongoDB (27999). NO real money.
 import http from "node:http";
 
-import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_complaints");
 // Legacy job board (assignmentMode "board"): this suite tests cleaners accepting /
@@ -121,6 +121,8 @@ const bookPaid = async (token, name, email, d) => {
 };
 const complete = async (id, worker, workerT) => {
   await call("PATCH", `/admin/bookings/${id}/assign`, { workerId: String(worker._id) }, adminT);
+  // Cleaner confirmation: the office assignment is an offer until the cleaner accepts
+  await confirmOffer(id);
   await Booking.updateOne({ _id: id }, { preferredDate: todayInBerlin() });
   await call("POST", `/worker/jobs/${id}/start`, null, workerT);
   return call("POST", `/worker/jobs/${id}/complete`, { note: "ok" }, workerT);

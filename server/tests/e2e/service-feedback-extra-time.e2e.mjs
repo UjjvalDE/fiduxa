@@ -3,7 +3,7 @@
 // extra-time requests (approve → duration/price/pay link/cleaner pay,
 // decline, expiry) and the PayPal-only payment-method policy.
 // PayPal is a local mock; no real payments, separate test DB.
-import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_feedback_extratime");
 const paypal = await startPayPalMock();
@@ -62,6 +62,7 @@ const paidBooking = async (d, startTime) => {
   const id = res.body.booking?.id;
   const orderId = new URL(res.body.checkoutUrl).searchParams.get("token");
   await call("POST", "/payments/paypal/capture", { bookingId: id, orderId }, custT);
+  await confirmOffer(id); // auto mode: the cleaner confirms the offer made after payment
   return id;
 };
 // Accept + move to today + start (job in progress)

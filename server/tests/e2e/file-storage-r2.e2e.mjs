@@ -4,7 +4,7 @@
 // attachments: Mongo keeps key + sha256 + size only, downloads stream through
 // the authenticated API with unchanged permissions, deletions remove the
 // objects (failures queued and retried), legacy inline records still work.
-import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_file_storage");
 process.env.STORAGE_DRIVER = "memory";
@@ -206,6 +206,7 @@ r = await call("POST", "/bookings", {
 }, custT);
 const b1 = r.body.booking?.id;
 await call("PATCH", `/admin/bookings/${b1}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(b1); // cleaner confirmation: Anna accepts the office's offer
 await Booking.updateOne({ _id: b1 }, { preferredDate: todayInBerlin() });
 await call("POST", `/worker/jobs/${b1}/start`, null, annaT);
 r = await call("POST", `/worker/jobs/${b1}/complete`, { note: "ok", cashCollectedCents: r.body.booking?.pricing?.totalCents ?? 5000 }, annaT);

@@ -5,7 +5,7 @@
 // permissions. Fake Stripe API + throwaway MongoDB (27999). NO real money.
 import http from "node:http";
 
-import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
+import { ROOT, prepareEnv, createChecker, apiClient, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
 prepareEnv("fiduxa_e2e_money");
 // Legacy job board (assignmentMode "board"): this suite tests cleaners accepting /
@@ -154,6 +154,7 @@ check("2d. no separate very-late tier (no veryLateFrom cut-off, policy without v
 
 // ---------- 3. Late cancellation of a paid booking with an assigned cleaner ----------
 await call("PATCH", `/admin/bookings/${bookingA}/assign`, { workerId: String(anna._id) }, adminT);
+await confirmOffer(bookingA); // cleaner confirmation: Anna accepts the office's offer
 r = await call("POST", `/customer/bookings/${bookingA}/cancel`, { reason: "Termin passt nicht" }, custT);
 check("3. cancel without confirming the fee → 409 FEE_CHANGED with the fee", r.status === 409 && r.body.code === "FEE_CHANGED" && r.body.feeCents === 1500, r.body);
 r = await call("POST", `/customer/bookings/${bookingA}/cancel`, { confirmFeeCents: 100 }, custT);

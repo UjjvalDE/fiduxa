@@ -68,6 +68,25 @@ export const findWorkerConflict = async (workerId, booking) => {
 };
 
 /**
+ * A job of another booking that is OFFERED to this cleaner (waiting for their
+ * confirmation) and overlaps `booking` (incl. travel buffer), or null. Used
+ * when a new offer is made – one cleaner never holds two overlapping offers.
+ * At accept time only real assignments count (findWorkerConflict).
+ */
+export const findOfferConflict = async (workerId, booking) => {
+  const day = new Date(booking.preferredDate).getTime();
+  const offered = await Booking.find({
+    _id: { $ne: booking._id },
+    "assignment.offer.worker": workerId,
+    status: "confirmed",
+    preferredDate: { $gte: new Date(day - DAY_MS), $lte: new Date(day + DAY_MS) },
+  }).select("reference preferredDate slot estimate.durationMinutes");
+  const range = jobTimeRange(booking);
+  const buffer = OPERATIONS.travelBufferMinutes * 60 * 1000;
+  return offered.find((other) => overlaps(range, jobTimeRange(other), buffer)) ?? null;
+};
+
+/**
  * Busy time ranges of several cleaners on several days in ONE query
  * (avoids one query per cleaner/job). Map workerId → [{ start, end, reference, day }].
  */
@@ -110,10 +129,17 @@ export const conflictIn = (ranges = [], booking) => {
   return ranges.find((other) => other.id !== String(booking._id) && overlaps(range, other, buffer)) ?? null;
 };
 
-/** A confirmed booking without cleaner that is still in the future */
+/** A pending direct-assignment offer (waiting for that cleaner's confirmation) */
+export const pendingOfferWorker = (booking) => booking?.assignment?.offer?.worker ?? null;
+
+/**
+ * A confirmed booking without cleaner that is still in the future and not
+ * offered to one cleaner right now (that cleaner confirms or declines first)
+ */
 export const isOpenJob = (booking) =>
   booking.status === "confirmed" &&
   !booking.assignedWorker &&
+  !pendingOfferWorker(booking) &&
   jobTimeRange(booking).start.getTime() > Date.now();
 
 /**
@@ -221,7 +247,8 @@ export const offerJob = async (booking) => {
  */
 export const claimJob = async (bookingId, workerId) =>
   Booking.findOneAndUpdate(
-    { _id: bookingId, status: "confirmed", assignedWorker: null },
+    // Not while the job is offered to one cleaner (direct assignment waiting for confirmation)
+    { _id: bookingId, status: "confirmed", assignedWorker: null, "assignment.offer.worker": null },
     {
       $set: { assignedWorker: workerId, assignedAt: new Date(), assignedBy: workerId },
       $push: {
@@ -249,8 +276,9 @@ export const notifyAssignment = async (booking, worker, { byAdmin }) => {
 /**
  * Board mode, every minute:
  *  1. priority window over → offer the job to every other free cleaner
- *  2. still nobody fallbackHours before the start → assign the best free
- *     cleaner automatically (nobody → needs attention: admin + customer informed)
+ *  2. still nobody fallbackHours before the start → the best free cleaner
+ *     gets the job as an offer to confirm (nobody → needs attention: admin +
+ *     customer informed; declined / no answer → next best cleaner)
  */
 export const advanceOpenJobs = async (now = Date.now()) => {
   const { isAutoMode } = await import("./assignment-mode.js");
@@ -265,6 +293,7 @@ export const advanceOpenJobs = async (now = Date.now()) => {
     "jobOffer.priorityWorkers.0": { $exists: true },
     "jobOffer.priorityUntil": { $lte: new Date(now) },
     "jobOffer.openedAt": { $exists: false },
+    "assignment.offer.worker": null, // offered to one cleaner – reopened when they decline
   }).limit(100);
   for (const booking of due) {
     booking.set("jobOffer.openedAt", new Date(now));
@@ -287,13 +316,14 @@ export const advanceOpenJobs = async (now = Date.now()) => {
       assignedWorker: null,
       preferredDate: { $lte: new Date(horizon.getTime() + DAY_MS) },
       "jobOffer.fallbackAt": { $exists: false },
+      "assignment.offer.worker": null, // waiting for a cleaner's confirmation
     }).limit(100);
     const { autoAssign } = await import("./auto-assign.service.js");
     for (const booking of candidates) {
       if (!isOpenJob(booking) || hoursUntilStart(booking, now) > rules.fallbackHours) continue;
       await Booking.updateOne({ _id: booking._id }, { $set: { "jobOffer.fallbackAt": new Date(now) } });
-      const result = await autoAssign(booking._id, { reason: "nobody accepted in time – automatic assignment" });
-      if (result?.state === "assigned") fallback += 1;
+      const result = await autoAssign(booking._id, { reason: "nobody accepted in time – automatic assignment", source: "fallback" });
+      if (["assigned", "offered"].includes(result?.state)) fallback += 1;
     }
   }
   return { opened, fallback };
@@ -312,6 +342,7 @@ export const alertUnassignedJobs = async () => {
     assignedWorker: null,
     preferredDate: { $gte: today, $lte: new Date(horizon.getTime() + DAY_MS) },
     "jobOffer.unassignedAlertSentAt": { $exists: false },
+    "assignment.offer.worker": null, // a cleaner is about to confirm (offers end ≥ 2 h before the start)
   }).limit(100);
 
   let sent = 0;

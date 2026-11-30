@@ -24,7 +24,7 @@ import {
   rankCandidates,
   suitabilityProblem,
 } from "../services/matching.service.js";
-import { autoAssign, manualAssign, replaceAssignment } from "../services/auto-assign.service.js";
+import { autoAssign, manualAssign, replaceAssignment, withdrawOffer } from "../services/auto-assign.service.js";
 import { assignmentMode } from "../services/assignment-mode.js";
 
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -35,7 +35,21 @@ const toMin = (s) => {
 const day = (d) => new Date(d).toISOString().slice(0, 10);
 const BUSY = ["payment_pending", "confirmed", "in_progress"];
 
-const bookingRow = (b) => ({
+/** Pending direct assignment: waiting for the cleaner's confirmation (who, until when) */
+const offerRow = (offer, names) => {
+  if (!offer?.worker) return null;
+  const id = offer.worker._id ?? offer.worker;
+  return {
+    worker: { id, name: offer.worker.name ?? names?.get(String(id)) ?? null },
+    offeredAt: offer.offeredAt ?? null,
+    expiresAt: offer.expiresAt ?? null,
+    source: offer.source ?? null,
+    byRole: offer.byRole ?? null,
+    reason: offer.reason || null,
+  };
+};
+
+const bookingRow = (b, names = null) => ({
   id: b._id,
   reference: b.reference,
   date: day(b.preferredDate),
@@ -60,6 +74,7 @@ const bookingRow = (b) => ({
     escalatedAt: b.assignment?.escalatedAt ?? null,
     customerChoice: b.assignment?.customerChoice ?? null,
     alternativesSentAt: b.assignment?.alternativesSentAt ?? null,
+    offer: offerRow(b.assignment?.offer, names),
   },
 });
 
@@ -191,8 +206,8 @@ export const getDispatchOverview = async (req, res, next) => {
       to: day(to),
       dates: dates.map(day),
       availability,
-      upcoming: inRange.filter((b) => b.status !== "payment_pending").map(bookingRow),
-      unassigned: unassigned.map(bookingRow),
+      upcoming: inRange.filter((b) => b.status !== "payment_pending").map((b) => bookingRow(b, names)),
+      unassigned: unassigned.map((b) => bookingRow(b, names)),
       emergencies,
       dayOffs,
       conflicts,
@@ -227,9 +242,11 @@ export const getDispatchBooking = async (req, res, next) => {
     const people = new Map((await User.find({ _id: { $in: ids } }).select("name role").lean()).map((u) => [String(u._id), u]));
     const who = (id) => (id ? { id, name: people.get(String(id))?.name ?? null, role: people.get(String(id))?.role ?? null } : null);
     const current = booking.assignedWorker ? await User.findById(booking.assignedWorker).select("name").lean() : null;
+    const offered = booking.assignment?.offer?.worker ? await User.findById(booking.assignment.offer.worker).select("name").lean() : null;
+    const names = new Map(offered ? [[String(offered._id), offered.name]] : []);
     return res.json({
       success: true,
-      booking: { ...bookingRow({ ...booking.toObject(), assignedWorker: current ?? booking.assignedWorker }), customerName: booking.customerDetails?.name, address: booking.customerDetails?.address, pets: booking.pets },
+      booking: { ...bookingRow({ ...booking.toObject(), assignedWorker: current ?? booking.assignedWorker }, names), customerName: booking.customerDetails?.name, address: booking.customerDetails?.address, pets: booking.pets },
       candidates: rows.slice(0, 40).map((r) => ({
         id: r.worker._id,
         name: r.worker.name,
@@ -250,6 +267,7 @@ export const getDispatchBooking = async (req, res, next) => {
 };
 
 // POST /api/v1/admin/dispatch/bookings/:id/assign  { workerId, reason?, override? }
+// → an OFFER: final once the cleaner confirms (override = soft matching rules only)
 export const dispatchAssign = async (req, res, next) => {
   try {
     const data = z
@@ -262,7 +280,14 @@ export const dispatchAssign = async (req, res, next) => {
     const booking = await loadBooking(req, res);
     if (!booking) return;
     const result = await manualAssign(booking._id, { workerId: data.workerId, by: req.user._id, reason: data.reason || "manual assignment (dispatch)", override: data.override });
-    return res.json({ success: true, message: "Cleaner assigned.", state: result.state, score: result.score ?? null, worker: result.worker ? { id: result.worker._id, name: result.worker.name } : null });
+    return res.json({
+      success: true,
+      message: result.state === "unchanged" ? "No change." : "Offer sent – the assignment is final once the cleaner confirms.",
+      state: result.state,
+      score: result.score ?? null,
+      worker: result.worker ? { id: result.worker._id, name: result.worker.name } : null,
+      expiresAt: result.expiresAt ?? null,
+    });
   } catch (error) {
     next(error);
   }
@@ -273,7 +298,7 @@ export const dispatchAuto = async (req, res, next) => {
   try {
     const booking = await loadBooking(req, res);
     if (!booking) return;
-    const result = await autoAssign(booking._id, { by: req.user._id, byRole: "admin", reason: "admin re-ran the matching" });
+    const result = await autoAssign(booking._id, { by: req.user._id, byRole: "admin", reason: "admin re-ran the matching", source: "auto" });
     return res.json({ success: true, state: result.state, reason: result.reason ?? null, worker: result.worker ? { id: result.worker._id, name: result.worker.name } : null });
   } catch (error) {
     next(error);
@@ -289,6 +314,20 @@ export const dispatchUnassign = async (req, res, next) => {
     if (!booking.assignedWorker) return res.status(409).json({ success: false, message: "This booking has no cleaner." });
     const result = await replaceAssignment(booking._id, { workerId: booking.assignedWorker, kind: "removed", reason, by: req.user._id, byRole: "admin" });
     return res.json({ success: true, state: result.state, worker: result.worker ? { id: result.worker._id, name: result.worker.name } : null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/admin/dispatch/bookings/:id/offer/withdraw  { reason? } – take back a pending
+// offer; without a current cleaner the replacement runs (board / next best cleaner)
+export const dispatchWithdrawOffer = async (req, res, next) => {
+  try {
+    const { reason } = z.object({ reason: z.string().trim().max(500).optional().default("") }).parse(req.body ?? {});
+    const booking = await loadBooking(req, res);
+    if (!booking) return;
+    const result = await withdrawOffer(booking._id, { by: req.user._id, reason });
+    return res.json({ success: true, message: "Offer withdrawn.", state: result.state, worker: result.worker ? { id: result.worker._id, name: result.worker.name } : null });
   } catch (error) {
     next(error);
   }

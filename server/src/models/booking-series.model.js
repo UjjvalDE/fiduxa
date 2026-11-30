@@ -42,6 +42,23 @@ const bookingSeriesSchema = new mongoose.Schema(
     // Cleaner the customer wants again (feedback "keepCleaner = same"); gets
     // every new occurrence exclusively for RECURRING.priorityHours.
     preferredWorker: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Cleaners who agreed to this plan: they confirmed an offer for one of its
+    // occurrences (or accepted one on the job board). The plan's preferred
+    // cleaner who agreed gets later occurrences directly – no confirmation per
+    // occurrence (auto-assign.service.js). Declining an occurrence withdraws it.
+    agreements: {
+      type: [
+        new mongoose.Schema(
+          {
+            worker: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+            at: { type: Date, default: Date.now },
+            booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", default: null },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     // Next calendar day (UTC midnight) an occurrence is due
     nextDate: { type: Date, required: true },
     // Paused until this day (null = until the customer resumes)
