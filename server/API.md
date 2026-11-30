@@ -3,6 +3,27 @@
 Base URL: `http://localhost:3100/api/v1` · Auth: `Authorization: Bearer <token>`
 Money is always integer cents (EUR). Dates are `YYYY-MM-DD` (Berlin calendar day).
 Validation errors return `422` with `details: [{ field, message }]`.
+Auth: HttpOnly session cookie or `Authorization: Bearer <token>`. The complete
+route list with guards and rate limits is in the [appendix](#appendix-route-inventory).
+
+## Errors & status codes
+Every error is JSON `{ success: false, message, code?, details? }` – never an HTML page or a stack trace.
+| Status | When |
+|---|---|
+| 400 | Invalid JSON body (`Invalid JSON body.`), invalid ObjectId in the path (`Invalid … ID.`), cast errors |
+| 401 | No / invalid / expired session token, token issued before the last password change |
+| 403 | Logged in with the wrong role; cleaner not approved / email not verified (`workerStatus` in the body) |
+| 404 | Record not found **or not yours** (other customers' bookings answer 404, not 403); unknown route (`API endpoint not found.`) |
+| 409 | State conflicts (already rated, open complaint exists, slot taken, duplicate code/email …), `PROFILE_INCOMPLETE` |
+| 413 | Body larger than the route's limit (JSON 1 MB; CV/documents 8 MB; complaint photos 13 MB) |
+| 422 | Validation failed (zod / mongoose) → `details: [{ field, message }]` |
+| 429 | Rate limit (per IP, see appendix; general API 1500 / 15 min) |
+| 503 | `SERVER_BUSY`, `DB_UNAVAILABLE`, `DB_TIMEOUT`, `MAINTENANCE` (all with `Retry-After`), and intended 503s such as "Booking is busy right now" (a short lock is held – retry) or "PayPal is not configured" – these keep their message |
+| 500 | Unexpected bug only: generic `Internal server error.` (details go to the log, never to the client) |
+
+**Duplicate submissions**: a review (unique per booking), a complaint (one open complaint per booking, locked), a cleaner application (one per email within 30 days, locked) answer `409` on a repeat; the contact form and B2B requests answer `201` again but store and forward an identical submission only once within 10 minutes (B2B: same reference).
+
+**Guard test**: `tests/e2e/api-inventory.e2e.mjs` walks every registered route and fails when a new route is neither guarded (`protect` / `authorize`) nor on its explicit public list, when a guard answers anything but 401/403, or when malformed input yields a 5xx.
 
 ## Public
 | Method | Path | Notes |
@@ -206,6 +227,275 @@ Cleaner day flow: `on-the-way` → `start` (in_progress) → `complete { note, c
 ## Languages
 Customer emails are sent in `de`, `en` or `pl`: booking `locale`, user `preferredLanguage` (register `locale`, `PATCH /users/me { preferredLanguage }`), worker invite `locale`, business request `locale`. API messages are English; the frontend translates them.
 
-## Not built yet (blueprint phases 4, 6, 8+)
-Invoices/receipts (PDF), gift cards, coupons, referrals,
-recurring booking generation, B2B quotation PDF, background jobs (reminders, expiry).
+## Not built yet
+Referrals and B2B quotation PDFs. (Invoices, gift cards, coupons, recurring plans and background jobs exist – see the appendix.)
+
+## Appendix: route inventory
+Generated from the Express router stack (`tests/helpers/route-inventory.mjs`) – 262 routes:
+39 public, 1 optional auth, 52 any logged-in user (ownership checked in the handler), 170 role-guarded
+(114 admin, 51 cleaner, 5 customer). Paths are relative to `/api/v1` unless marked "(root)".
+"any logged-in" routes under `/customer`, `/bookings` and `/payments` only ever return the caller's own records.
+| Method | Path | Auth | Extra guard · own rate limit |
+|---|---|---|---|
+| GET | `(root) /health` | public |  |
+| GET | `(root) /ready` | public |  |
+| GET | `/ready` | public |  |
+| POST | `/payments/webhook` | public |  |
+| POST | `/payments/paypal/webhook` | public |  |
+| GET | `/services` | public |  |
+| GET | `/services/:serviceId` | public |  |
+| GET | `/extras` | public |  |
+| GET | `/pricing` | public |  |
+| POST | `/service-area/check` | public |  |
+| GET | `/promotions/active` | public |  |
+| GET | `/cleaners` | public |  |
+| GET | `/home/trust` | public |  |
+| GET | `/cleaners/:id` | public |  |
+| GET | `/cleaners/:id/avatar` | public |  |
+| POST | `/jobs/applications` | public | 5 / h |
+| POST | `/business-requests` | public | 10 / h |
+| POST | `/contact` | public | 10 / h |
+| POST | `/auth/register` | public | 10 / h |
+| POST | `/auth/login` | public | 20 / 15 min |
+| POST | `/auth/logout` | public |  |
+| GET | `/auth/session` | public |  |
+| POST | `/auth/forgot-password` | public | 5 / h |
+| POST | `/auth/reset-password` | public | 10 / h |
+| GET | `/auth/me` | any logged-in |  |
+| POST | `/auth/verify-email` | public | 20 / h |
+| POST | `/auth/resend-verification` | any logged-in | 5 / h |
+| POST | `/auth/2fa/verify` | public | 20 / 15 min |
+| GET | `/auth/providers` | public |  |
+| GET | `/auth/oauth/:provider/start` | public | 60 / 15 min |
+| POST | `/auth/oauth/apple/callback` | public | 60 / 15 min |
+| GET | `/auth/oauth/:provider/callback` | public | 60 / 15 min |
+| GET | `/users/me` | any logged-in |  |
+| GET | `/users/me/welcome-code` | any logged-in |  |
+| PATCH | `/users/me` | any logged-in |  |
+| PATCH | `/users/me/password` | any logged-in |  |
+| GET | `/users/me/2fa` | any logged-in |  |
+| POST | `/users/me/2fa/setup` | any logged-in |  |
+| POST | `/users/me/2fa/enable` | any logged-in |  |
+| POST | `/users/me/2fa/disable` | any logged-in |  |
+| GET | `/users/me/household` | any logged-in |  |
+| PUT | `/users/me/household` | any logged-in |  |
+| GET | `/users/me/address` | any logged-in |  |
+| PUT | `/users/me/address` | any logged-in |  |
+| GET | `/users/me/complete-profile` | any logged-in |  |
+| POST | `/users/me/complete-profile` | any logged-in |  |
+| GET | `/users/me/export` | any logged-in |  |
+| GET | `/users/me/deletion-check` | any logged-in |  |
+| DELETE | `/users/me` | any logged-in |  |
+| POST | `/bookings/estimate` | public |  |
+| POST | `/bookings/quote` | optional | 200 / 15 min |
+| GET | `/bookings/availability` | public |  |
+| GET | `/bookings/availability/days` | public |  |
+| GET | `/bookings/cleaner-code/:code` | public | 60 / 15 min |
+| POST | `/bookings` | any logged-in | complete profile |
+| GET | `/bookings/my-bookings` | any logged-in |  |
+| GET | `/addresses/suggest` | public | 900 / 15 min |
+| GET | `/customer/bookings/feedback/pending` | any logged-in |  |
+| GET | `/customer/bookings/:id` | any logged-in |  |
+| POST | `/customer/bookings/:id/feedback/dismiss` | any logged-in |  |
+| GET | `/customer/bookings/:id/cancel-preview` | any logged-in |  |
+| POST | `/customer/bookings/:id/cancel` | any logged-in |  |
+| GET | `/customer/bookings/:id/alternatives` | any logged-in |  |
+| POST | `/customer/bookings/:id/alternatives` | any logged-in |  |
+| POST | `/customer/bookings/:id/adjustments/:adjId` | any logged-in |  |
+| POST | `/customer/bookings/:id/adjustments/:adjId/pay` | any logged-in | complete profile |
+| POST | `/customer/bookings/:id/extensions` | any logged-in |  |
+| POST | `/customer/bookings/:id/extensions/:adjId/withdraw` | any logged-in |  |
+| PATCH | `/customer/bookings/:id` | any logged-in |  |
+| GET | `/customer/bookings/:id/messages` | any logged-in |  |
+| POST | `/customer/bookings/:id/messages` | any logged-in |  |
+| POST | `/customer/bookings/:id/review` | any logged-in |  |
+| POST | `/customer/bookings/:id/tip` | any logged-in | complete profile |
+| POST | `/customer/bookings/:id/tip/capture` | any logged-in |  |
+| GET | `/customer/bookings/:id/complaints` | any logged-in | POST 20 / h |
+| POST | `/customer/bookings/:id/complaints` | any logged-in | POST 20 / h |
+| GET | `/customer/bookings/:id/invoice` | any logged-in |  |
+| GET | `/customer/invoices` | any logged-in |  |
+| GET | `/customer/tax-statement/summary` | any logged-in |  |
+| GET | `/customer/tax-statement` | any logged-in |  |
+| GET | `/customer/series` | any logged-in |  |
+| GET | `/customer/series/:id` | any logged-in |  |
+| PATCH | `/customer/series/:id` | any logged-in |  |
+| POST | `/customer/series/:id/skip` | any logged-in |  |
+| GET | `/payments/config` | public |  |
+| GET | `/payments/booking/:bookingId` | any logged-in |  |
+| POST | `/payments/checkout` | any logged-in | complete profile |
+| POST | `/payments/paypal/capture` | any logged-in | complete profile |
+| POST | `/payments/paypal/simulate-approval` | any logged-in |  |
+| GET | `/gift-cards/config` | public |  |
+| POST | `/gift-cards/check` | public | 20 / 15 min |
+| GET | `/gift-cards/mine` | consumer |  |
+| POST | `/gift-cards` | consumer | complete profile |
+| GET | `/gift-cards/:id` | consumer |  |
+| POST | `/gift-cards/:id/pay` | consumer | complete profile |
+| POST | `/gift-cards/:id/paypal/capture` | consumer | complete profile |
+| GET | `/admin/dashboard/stats` | admin |  |
+| GET | `/admin/dashboard/overview` | admin |  |
+| GET | `/admin/workers` | admin |  |
+| POST | `/admin/workers/invite` | admin |  |
+| GET | `/admin/workers/pending` | admin |  |
+| GET | `/admin/workers/:id/review` | admin |  |
+| PATCH | `/admin/workers/:id/review` | admin |  |
+| PATCH | `/admin/workers/:id/status` | admin |  |
+| POST | `/admin/workers/:id/resend-invitation` | admin |  |
+| PATCH | `/admin/workers/:id/pay-rate` | admin |  |
+| GET | `/admin/bookings` | admin |  |
+| GET | `/admin/bookings/stuck` | admin |  |
+| GET | `/admin/bookings/:id` | admin |  |
+| PATCH | `/admin/bookings/:id/details` | admin |  |
+| PATCH | `/admin/bookings/:id/status` | admin |  |
+| PATCH | `/admin/bookings/:id/not-happened` | admin |  |
+| PATCH | `/admin/bookings/:id/assign` | admin |  |
+| GET | `/admin/dispatch` | admin |  |
+| GET | `/admin/dispatch/bookings/:id` | admin |  |
+| POST | `/admin/dispatch/bookings/:id/assign` | admin |  |
+| POST | `/admin/dispatch/bookings/:id/auto` | admin |  |
+| POST | `/admin/dispatch/bookings/:id/unassign` | admin |  |
+| POST | `/admin/dispatch/bookings/:id/offer/withdraw` | admin |  |
+| PATCH | `/admin/bookings/:id/notes` | admin |  |
+| PATCH | `/admin/bookings/:id/payout` | admin |  |
+| PATCH | `/admin/bookings/:id/cash` | admin |  |
+| GET | `/admin/settings` | admin |  |
+| PUT | `/admin/settings` | admin |  |
+| GET | `/admin/home-reviews` | admin |  |
+| PUT | `/admin/home-reviews` | admin |  |
+| GET | `/admin/payment-mode` | admin |  |
+| PUT | `/admin/payment-mode` | admin |  |
+| GET | `/admin/promotions` | admin |  |
+| POST | `/admin/promotions` | admin |  |
+| GET | `/admin/promotions/:id` | admin |  |
+| PATCH | `/admin/promotions/:id` | admin |  |
+| PATCH | `/admin/promotions/:id/active` | admin |  |
+| DELETE | `/admin/promotions/:id` | admin |  |
+| GET | `/admin/gift-cards` | admin |  |
+| POST | `/admin/gift-cards/issue` | admin |  |
+| GET | `/admin/gift-cards/:id` | admin |  |
+| POST | `/admin/gift-cards/:id/disable` | admin |  |
+| POST | `/admin/gift-cards/:id/enable` | admin |  |
+| POST | `/admin/gift-cards/:id/adjust` | admin |  |
+| POST | `/admin/gift-cards/:id/resend` | admin |  |
+| GET | `/admin/analytics` | admin |  |
+| GET | `/admin/admins` | admin |  |
+| POST | `/admin/admins` | admin |  |
+| PATCH | `/admin/admins/:id` | admin |  |
+| POST | `/admin/admins/:id/resend-invite` | admin |  |
+| GET | `/admin/bookings/:id/messages` | admin |  |
+| POST | `/admin/bookings/:id/messages` | admin |  |
+| GET | `/admin/payouts/open` | admin |  |
+| GET | `/admin/payouts` | admin |  |
+| POST | `/admin/payouts` | admin |  |
+| POST | `/admin/payouts/:id/refresh` | admin |  |
+| GET | `/admin/reviews` | admin |  |
+| GET | `/admin/feedback` | admin |  |
+| GET | `/admin/feedback/export.csv` | admin |  |
+| GET | `/admin/complaints` | admin |  |
+| GET | `/admin/complaints/:id` | admin |  |
+| GET | `/admin/complaints/:id/photos/:photoId` | admin |  |
+| POST | `/admin/complaints/:id/review` | admin |  |
+| POST | `/admin/complaints/:id/notes` | admin |  |
+| POST | `/admin/complaints/:id/actions` | admin |  |
+| POST | `/admin/complaints/:id/resolve` | admin |  |
+| POST | `/admin/complaints/:id/reject` | admin |  |
+| PATCH | `/admin/reviews/:id` | admin |  |
+| PATCH | `/admin/reviews/:id/dispute` | admin |  |
+| GET | `/admin/commission` | admin |  |
+| GET | `/admin/finance` | admin |  |
+| GET | `/admin/applications` | admin |  |
+| GET | `/admin/applications/:id` | admin |  |
+| GET | `/admin/applications/:id/cv` | admin |  |
+| PATCH | `/admin/applications/:id` | admin |  |
+| POST | `/admin/applications/:id/invite` | admin |  |
+| GET | `/admin/commission/report` | admin |  |
+| GET | `/admin/commission/workers/:id` | admin |  |
+| PATCH | `/admin/workers/:id/commission-override` | admin |  |
+| GET | `/admin/slots` | admin |  |
+| POST | `/admin/slots` | admin |  |
+| PATCH | `/admin/slots/:id` | admin |  |
+| DELETE | `/admin/slots/:id` | admin |  |
+| GET | `/admin/customers` | admin |  |
+| GET | `/admin/customers/:id` | admin |  |
+| PATCH | `/admin/customers/:id/status` | admin |  |
+| GET | `/admin/business-requests` | admin |  |
+| GET | `/admin/business-requests/:id` | admin |  |
+| PATCH | `/admin/business-requests/:id` | admin |  |
+| GET | `/admin/contact-messages` | admin |  |
+| PATCH | `/admin/contact-messages/:id` | admin |  |
+| GET | `/admin/payments` | admin |  |
+| POST | `/admin/payments/:id/refund` | admin |  |
+| GET | `/admin/audit-logs` | admin |  |
+| GET | `/admin/emails` | admin |  |
+| GET | `/admin/emails/:id` | admin |  |
+| POST | `/admin/emails/:id/resend` | admin |  |
+| GET | `/admin/series` | admin |  |
+| PATCH | `/admin/series/:id` | admin |  |
+| GET | `/admin/bookings/:id/invoice` | admin |  |
+| POST | `/admin/bookings` | admin |  |
+| GET | `/admin/customer-search` | admin |  |
+| POST | `/admin/customers` | admin |  |
+| DELETE | `/admin/customers/:id` | admin |  |
+| POST | `/admin/bookings/:id/duration-adjustment` | admin |  |
+| PATCH | `/admin/bookings/:id/adjustments/:adjId` | admin |  |
+| GET | `/admin/bookings/:id/cancel-preview` | admin |  |
+| GET | `/admin/cash-debt` | admin |  |
+| GET | `/admin/documents/queue` | admin |  |
+| GET | `/admin/workers/:id/documents/:docId` | admin |  |
+| PATCH | `/admin/workers/:id/documents/:docId` | admin |  |
+| GET | `/admin/workers/:id/reliability` | admin |  |
+| POST | `/admin/workers/:id/unpause` | admin |  |
+| POST | `/admin/bookings/:id/no-show` | admin |  |
+| GET | `/worker/jobs` | worker (approved) |  |
+| GET | `/worker/jobs/open` | worker (approved) |  |
+| GET | `/worker/jobs/offers` | worker (approved) |  |
+| GET | `/worker/jobs/feedback/pending` | worker (approved) |  |
+| GET | `/worker/jobs/complaints` | worker (approved) |  |
+| GET | `/worker/jobs/:id` | worker (approved) |  |
+| POST | `/worker/jobs/:id/accept` | worker (approved) |  |
+| POST | `/worker/jobs/:id/decline` | worker (approved) |  |
+| POST | `/worker/jobs/:id/offer/accept` | worker (approved) |  |
+| POST | `/worker/jobs/:id/offer/decline` | worker (approved) |  |
+| POST | `/worker/jobs/:id/release` | worker (approved) |  |
+| POST | `/worker/jobs/:id/emergency` | worker (approved) |  |
+| POST | `/worker/jobs/:id/on-the-way` | worker (approved) |  |
+| POST | `/worker/jobs/:id/start` | worker (approved) |  |
+| POST | `/worker/jobs/:id/complete` | worker (approved) |  |
+| POST | `/worker/jobs/:id/confirm-late` | worker (approved) |  |
+| POST | `/worker/jobs/:id/not-happened` | worker (approved) |  |
+| POST | `/worker/jobs/:id/report-issue` | worker (approved) |  |
+| POST | `/worker/jobs/:id/extra-time` | worker (approved) |  |
+| POST | `/worker/jobs/:id/extra-time/:reqId` | worker (approved) |  |
+| POST | `/worker/jobs/:id/feedback` | worker (approved) |  |
+| POST | `/worker/jobs/:id/feedback/dismiss` | worker (approved) |  |
+| POST | `/worker/jobs/:id/customer-rating` | worker (approved) |  |
+| GET | `/worker/jobs/:id/messages` | worker (approved) |  |
+| POST | `/worker/jobs/:id/messages` | worker (approved) |  |
+| POST | `/worker/accept-invitation` | public | 10 / h |
+| GET | `/worker/me` | worker |  |
+| PUT | `/worker/profile` | worker |  |
+| PUT | `/worker/bank-details` | worker |  |
+| PUT | `/worker/payout-method` | worker |  |
+| PUT | `/worker/avatar` | worker |  |
+| DELETE | `/worker/avatar` | worker |  |
+| GET | `/worker/availability` | worker |  |
+| PUT | `/worker/availability` | worker |  |
+| PUT | `/worker/matching-profile` | worker |  |
+| POST | `/worker/holidays` | worker |  |
+| DELETE | `/worker/holidays/:holidayId` | worker |  |
+| GET | `/worker/documents` | worker |  |
+| POST | `/worker/documents` | worker |  |
+| DELETE | `/worker/documents/:id` | worker |  |
+| PUT | `/worker/documents/eligibility` | worker |  |
+| GET | `/worker/documents/:id/file` | worker |  |
+| GET | `/worker/reliability` | worker |  |
+| GET | `/worker/calendar` | worker (approved) |  |
+| GET | `/worker/earnings` | worker (approved) |  |
+| GET | `/worker/tips` | worker (approved) |  |
+| GET | `/worker/performance` | worker (approved) |  |
+| GET | `/worker/reviews` | worker (approved) |  |
+| POST | `/worker/reviews/:id/dispute` | worker (approved) |  |
+| GET | `/worker/discount-codes` | worker (approved) |  |
+| POST | `/worker/discount-codes` | worker (approved) |  |
+| PATCH | `/worker/discount-codes/:id` | worker (approved) |  |

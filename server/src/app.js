@@ -290,9 +290,15 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // 503s raised on purpose (httpError(503, …): lock busy, provider not
+  // configured, feature switched off) carry a message written for the user –
+  // pass it on instead of a generic "Internal server error."
+  const expected503 = statusCode === 503 && typeof err.message === "string" && err.message.length > 0;
+  if (expected503) res.setHeader("Retry-After", "5");
+
   return res.status(statusCode).json({
     success: false,
-    message: statusCode >= 500 ? "Internal server error." : err.message,
+    message: statusCode >= 500 && !expected503 ? "Internal server error." : err.message,
     ...(err.code && statusCode < 500 && { code: err.code }),
     ...(err.details && { details: err.details }),
   });

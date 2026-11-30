@@ -11,6 +11,7 @@ import Complaint, { COMPLAINT_MAX_PHOTOS, COMPLAINT_PHOTO_MAX_BYTES, COMPLAINT_P
 import Payment from "../models/payment.model.js";
 import User from "../models/user.model.js";
 import { DAY_MS, httpError, slotStartInstant } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
 import mongoose from "mongoose";
 import { recordAudit } from "./audit.service.js";
 import { keys, removeStoredKeys, storeBytes } from "./file-store.service.js";
@@ -93,8 +94,8 @@ export const createComplaint = async ({ customer, bookingId, category, descripti
   const booking = await Booking.findOne({ _id: bookingId, customer: customer._id }).select("customer assignedWorker reference status preferredDate slot customerDetails");
   if (!booking) throw httpError(404, "Booking not found.");
   if (!canComplainAbout(booking)) throw Object.assign(httpError(409, "A complaint can only be filed for a completed or past booking."), { code: "COMPLAINT_NOT_ALLOWED" });
-  const open = await Complaint.countDocuments({ booking: booking._id, status: { $in: OPEN_STATUSES } });
-  if (open > 0) throw Object.assign(httpError(409, "There is already an open complaint for this booking."), { code: "COMPLAINT_OPEN" });
+  const openComplaint = () => Object.assign(httpError(409, "There is already an open complaint for this booking."), { code: "COMPLAINT_OPEN" });
+  if (await Complaint.exists({ booking: booking._id, status: { $in: OPEN_STATUSES } })) throw openComplaint();
   if (photos.length > COMPLAINT_MAX_PHOTOS) throw httpError(422, `At most ${COMPLAINT_MAX_PHOTOS} photos.`);
 
   const decoded = photos.map((p) => {
@@ -112,20 +113,28 @@ export const createComplaint = async ({ customer, bookingId, category, descripti
     stored.push({ ...meta, ...(await storeBytes(keys.complaintPhoto(complaintId, i + 1, p.type), buffer, p.type)) });
   }
 
-  const complaint = await Complaint.create({
-    _id: complaintId,
-    booking: booking._id,
-    bookingRef: booking.reference,
-    customer: customer._id,
-    worker: booking.assignedWorker ?? null,
-    category,
-    description,
-    photos: stored,
-    status: "open",
-    history: [{ status: "open", by: customer._id }],
-  }).catch(async (error) => {
-    await removeStoredKeys(stored.map((p) => p.storageKey), "complaint.create-failed");
-    throw error;
+  // Re-check + create under a per-booking lock: two parallel submissions
+  // (double tap, retry, two tabs) must not open two complaints.
+  const complaint = await withLock(`complaint:${booking._id}`, async () => {
+    if (await Complaint.exists({ booking: booking._id, status: { $in: OPEN_STATUSES } })) {
+      await removeStoredKeys(stored.map((p) => p.storageKey), "complaint.duplicate");
+      throw openComplaint();
+    }
+    return Complaint.create({
+      _id: complaintId,
+      booking: booking._id,
+      bookingRef: booking.reference,
+      customer: customer._id,
+      worker: booking.assignedWorker ?? null,
+      category,
+      description,
+      photos: stored,
+      status: "open",
+      history: [{ status: "open", by: customer._id }],
+    }).catch(async (error) => {
+      await removeStoredKeys(stored.map((p) => p.storageKey), "complaint.create-failed");
+      throw error;
+    });
   });
   await recordAudit({ actor: customer._id, action: "complaint.created", entityType: "Complaint", entityId: complaint._id, after: { booking: booking.reference, category, photos: decoded.length } });
   const worker = booking.assignedWorker ? await User.findById(booking.assignedWorker).select("name") : null;
