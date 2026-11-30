@@ -1213,10 +1213,10 @@ export function BookingWizard() {
             </div>
           </div>
 
-          <SummaryCard data={summaryData} state={displayState} quote={quote} hasInput={hasEstimateInput} />
+          <SummaryCard data={summaryData} state={displayState} quote={quote} hasInput={hasEstimateInput} showPrice={draft.step === STEP_CHECKOUT} />
         </div>
       </div>
-      <SummaryMobileBar data={summaryData} state={displayState} quote={quote} hasInput={hasEstimateInput} />
+      <SummaryMobileBar data={summaryData} state={displayState} quote={quote} hasInput={hasEstimateInput} showPrice={draft.step === STEP_CHECKOUT} />
     </section>
   );
 }

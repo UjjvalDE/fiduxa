@@ -37,7 +37,7 @@ function Row({ icon: Icon, children }: { icon: LucideIcon; children: React.React
   );
 }
 
-function SummaryRows({ data, estimate }: { data: SummaryData; estimate: Estimate | null }) {
+function SummaryRows({ data, estimate, showPrice }: { data: SummaryData; estimate: Estimate | null; showPrice: boolean }) {
   const t = useMessages(messages);
   const tc = useMessages(common);
   const cat = useMessages(catalogue);
@@ -70,7 +70,7 @@ function SummaryRows({ data, estimate }: { data: SummaryData; estimate: Estimate
               {estimate.extras.map((e) => (
                 <span key={e.id}>
                   {extraText[e.id]?.label ?? e.label} · +{tc.units.minutesShort(e.minutes)}
-                  {e.priceCents > 0 ? ` · ${f.euro(e.priceCents)}` : ''}
+                  {showPrice && e.priceCents > 0 ? ` · ${f.euro(e.priceCents)}` : ''}
                 </span>
               ))}
             </span>
@@ -83,9 +83,13 @@ function SummaryRows({ data, estimate }: { data: SummaryData; estimate: Estimate
   );
 }
 
-function TotalFooter({ quote, hasInput }: { quote: QuoteState; hasInput: boolean }) {
+function TotalFooter({ quote, hasInput, showPrice }: { quote: QuoteState; hasInput: boolean; showPrice: boolean }) {
   const t = useMessages(messages);
   const tq = useMessages(pricingMessages).breakdown;
+  // Like a shop: the total only appears on the last screen, once every choice is made
+  if (!showPrice) {
+    return <p className="m-0 text-sm text-muted-grey">{t.summary.priceAtCheckout}</p>;
+  }
   if (!hasInput) {
     return <p className="m-0 text-sm text-muted-grey">{t.summary.priceWhen}</p>;
   }
@@ -149,12 +153,15 @@ export function SummaryCard({
   state,
   quote,
   hasInput,
+  showPrice,
   aside,
 }: {
   data: SummaryData;
   state: EstimateState;
   quote: QuoteState;
   hasInput: boolean;
+  /** false until the checkout step: the total is shown only at the end */
+  showPrice: boolean;
   /** Extra content below the price (e.g. welcome-offer hint) */
   aside?: React.ReactNode;
 }) {
@@ -167,51 +174,64 @@ export function SummaryCard({
           <h2 id="summary-title" className="m-0 text-lg font-bold tracking-tight text-pine-dark">
             {t.summary.title}
           </h2>
-          {(state.loading || quote.loading) && <LoaderCircle className="h-4 w-4 animate-spin text-pine" aria-label={t.summary.updating} />}
+          {showPrice && (state.loading || quote.loading) && <LoaderCircle className="h-4 w-4 animate-spin text-pine" aria-label={t.summary.updating} />}
         </div>
-        <SummaryRows data={data} estimate={hasInput ? state.estimate : null} />
+        <SummaryRows data={data} estimate={hasInput ? state.estimate : null} showPrice={showPrice} />
         <div className="mt-3 border-t border-border pt-4" aria-live="polite">
-          <TotalFooter quote={quote} hasInput={hasInput} />
+          <TotalFooter quote={quote} hasInput={hasInput} showPrice={showPrice} />
         </div>
         {aside && <div className="mt-4">{aside}</div>}
-        <p className="mb-0 mt-4 rounded-[10px] bg-cream p-3 text-xs leading-relaxed text-muted-grey">{tf.note}</p>
+        {showPrice && <p className="mb-0 mt-4 rounded-[10px] bg-cream p-3 text-xs leading-relaxed text-muted-grey">{tf.note}</p>}
       </div>
     </aside>
   );
 }
 
 /** Sticky bottom bar on phones/tablets: total + expandable summary */
-export function SummaryMobileBar({ data, state, quote, hasInput }: { data: SummaryData; state: EstimateState; quote: QuoteState; hasInput: boolean }) {
+export function SummaryMobileBar({
+  data,
+  state,
+  quote,
+  hasInput,
+  showPrice,
+}: {
+  data: SummaryData;
+  state: EstimateState;
+  quote: QuoteState;
+  hasInput: boolean;
+  showPrice: boolean;
+}) {
   const t = useMessages(messages);
   const tq = useMessages(pricingMessages).breakdown;
   const { locale } = useLocale();
   const f = useFormat();
   const [open, setOpen] = useState(false);
   const { estimate } = state;
-  const loading = quote.loading;
+  const loading = showPrice && quote.loading;
   const q = quote.quote;
 
   let total: React.ReactNode = '–';
-  if (hasInput && quote.error && !loading && !q) total = t.summary.unavailable;
+  if (!showPrice) total = t.summary.priceLater;
+  else if (hasInput && quote.error && !loading && !q) total = t.summary.unavailable;
   else if (hasInput && q) total = f.euro(q.lines.payableCents);
   else if (hasInput) total = '…';
-  const payableLabel = q && q.lines.payableCents !== q.lines.totalCents ? tq.payable : t.summary.total;
-  const vat = q && q.lines.vatRate > 0 ? tq.vatInline(f.euro(q.lines.vatCents), formatPct(Math.round(q.lines.vatRate * 1000) / 10, locale)) : null;
+  const payableLabel = showPrice && q && q.lines.payableCents !== q.lines.totalCents ? tq.payable : t.summary.total;
+  const vat = showPrice && q && q.lines.vatRate > 0 ? tq.vatInline(f.euro(q.lines.vatCents), formatPct(Math.round(q.lines.vatRate * 1000) / 10, locale)) : null;
 
   return (
     <div className="sticky bottom-0 z-20 border-t border-border bg-white/95 shadow-[0_-8px_24px_rgba(36,49,43,0.08)] backdrop-blur lg:hidden">
       <div id="summary-mobile-details" hidden={!open} className="shell max-h-[55vh] overflow-y-auto pt-4">
         <h2 className="mb-1 text-base font-bold tracking-tight text-pine-dark">{t.summary.title}</h2>
-        <SummaryRows data={data} estimate={hasInput ? estimate : null} />
+        <SummaryRows data={data} estimate={hasInput ? estimate : null} showPrice={showPrice} />
         <div className="mt-2 border-t border-border pt-3">
-          <TotalFooter quote={quote} hasInput={hasInput} />
+          <TotalFooter quote={quote} hasInput={hasInput} showPrice={showPrice} />
         </div>
       </div>
       <div className="shell flex items-center justify-between gap-3 py-3">
         <div className="min-w-0" aria-live="polite">
           <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-muted-grey">{payableLabel}</p>
           <p className="m-0 flex flex-wrap items-center gap-x-2 text-lg font-bold text-pine-dark">
-            <span className={cn('tabular-nums', loading && 'opacity-60')}>{total}</span>
+            <span className={cn(showPrice ? 'tabular-nums' : 'text-base font-semibold text-muted-grey', loading && 'opacity-60')}>{total}</span>
             {hasInput && vat && <span className="text-[11px] font-semibold text-muted-grey">{vat}</span>}
             {loading && <LoaderCircle className="h-4 w-4 animate-spin text-pine" aria-hidden="true" />}
           </p>

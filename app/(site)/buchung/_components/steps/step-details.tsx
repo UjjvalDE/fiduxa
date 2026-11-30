@@ -231,7 +231,6 @@ function DurationCard({ errors, duration, pricing, onDurationChange, onDurationR
   const { value, recommended, min, max, step, touched, estimate, preview } = duration;
   const ready = value != null;
   const rate = estimate?.hourlyRateCents ?? pricing?.hourlyRateCents ?? null;
-  const labour = estimate && estimate.durationMinutes === value ? estimate.labourCents : value != null && rate != null ? Math.round((value / 60) * rate) : null;
 
   // Recommendation changed (extras, area …) after the customer set the hours → offer to adopt it
   const previousRecommendation = useRef(recommended);
@@ -314,17 +313,8 @@ function DurationCard({ errors, duration, pricing, onDurationChange, onDurationR
         </button>
       </div>
 
-      {/* Live price */}
-      <p className="mb-0 mt-3 text-center text-sm text-charcoal" aria-live="polite">
-        {ready && rate != null && labour != null ? (
-          <>
-            <span className="text-muted-grey">{t.priceLabel}: </span>
-            <strong className="tabular-nums text-pine-dark">{t.priceLine(f.hours(value), f.euro(rate), f.euro(labour))}</strong>
-          </>
-        ) : rate != null ? (
-          <span className="text-muted-grey">{t.perHour(f.euro(rate))}</span>
-        ) : null}
-      </p>
+      {/* Hourly rate only – the total is shown on the last screen (checkout) */}
+      {rate != null && <p className="mb-0 mt-3 text-center text-sm text-muted-grey">{t.perHour(f.euro(rate))}</p>}
 
       {/* Quick chips */}
       <div role="group" aria-label={t.chipsLabel} className="mt-5 flex flex-wrap justify-center gap-2">
