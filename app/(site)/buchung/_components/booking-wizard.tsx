@@ -818,6 +818,23 @@ export function BookingWizard() {
       showErrors({ address: addressT.otherPostcode(pc, draft.postcode) + ' ' + addressT.usePostcode(pc) + '?' });
       return;
     }
+    // [address audit 2026-11-30] Street not in this postcode / outside Berlin, no house number,
+    // or another postcode typed into the address → show it at the address field
+    if (error.code === 'ADDRESS_NOT_FOUND' || error.code === 'ADDRESS_NUMBER_MISSING' || error.code === 'ADDRESS_POSTCODE_CONFLICT') {
+      const rawPostcodes: unknown = error.body?.postcodes;
+      const postcodes = Array.isArray(rawPostcodes) ? rawPostcodes.filter((p): p is string => typeof p === 'string') : [];
+      const mentioned = typeof error.body?.mentioned === 'string' ? error.body.mentioned : '';
+      const text =
+        error.code === 'ADDRESS_NUMBER_MISSING'
+          ? addressT.addNumber
+          : error.code === 'ADDRESS_POSTCODE_CONFLICT'
+            ? addressT.postcodeConflict(mentioned, draft.postcode)
+            : postcodes.length
+              ? addressT.notInPostcode(draft.postcode, postcodes.join(', '))
+              : addressT.notInBerlin;
+      showErrors({ address: text });
+      return;
+    }
     const freshQuote = (error.body?.quote ?? null) as Quote | null;
     if (error.code === 'PRICE_CHANGED') {
       // Price changed meanwhile (offer ended, balance used …): show the new price, ask to confirm again

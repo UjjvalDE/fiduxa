@@ -26,7 +26,7 @@ import { parseCalendarDate, todayInBerlin } from "../utils/helpers.js";
 import { unreadCounts } from "../services/booking-message.service.js";
 import { buildQuote, pricingSnapshot, publicQuote } from "../services/quote.service.js";
 import { resolveCleanerCode } from "../services/promotion.service.js";
-import { addressRegisterSize, verifyAddress } from "../services/address.service.js";
+import { addressRegisterSize, checkBookingAddress } from "../services/address.service.js";
 import { reserveBookingDiscounts, rollbackBookingDiscounts } from "../services/booking-discounts.service.js";
 import { withLocks } from "../utils/lock.js";
 import { POLICIES } from "../config/pricing.js";
@@ -215,20 +215,17 @@ export const createBookingRequest = async (req, res, next) => {
     // Payment-method policy (POLICIES.paymentMethods – currently PayPal only)
     assertMethodEnabled(data.paymentMethod);
 
-    // Address vs. the official Berlin register (when it is loaded): an existing
-    // address in ANOTHER postcode is refused (wrong area / wrong cleaner route);
-    // an unknown address (new building …) is accepted but flagged for the office.
+    // [address audit 2026-11-30] Address vs. the official Berlin register (when it
+    // is loaded) – rule in address.service.js checkBookingAddress: the street must
+    // exist in the booking's postcode (outside-Berlin addresses with a Berlin
+    // postcode are refused); an unknown house number on a known street (new
+    // building …) is accepted but flagged addressVerified:false for the office.
     let addressCheck = null;
     if ((await addressRegisterSize()) > 0) {
-      addressCheck = await verifyAddress(data.address, data.postcode);
-      if (addressCheck.verified && !addressCheck.postcodeMatches) {
-        return res.status(422).json({
-          success: false,
-          code: "ADDRESS_POSTCODE_MISMATCH",
-          postcode: addressCheck.postcode,
-          address: addressCheck.address,
-          message: `This address is in postcode ${addressCheck.postcode}, not ${data.postcode}. Please check the postcode.`,
-        });
+      addressCheck = await checkBookingAddress(data.address, data.postcode);
+      if (!addressCheck.ok) {
+        const { ok: _ok, verified: _verified, ...refusal } = addressCheck;
+        return res.status(422).json({ success: false, ...refusal });
       }
     }
 

@@ -1,6 +1,7 @@
 // Central pricing & operations configuration.
 // All money values are integer cents. Placeholder values – confirm with
 // your accountant / business plan before launch (blueprint §9).
+import { BERLIN_POSTCODE_REGEX } from "../data/berlin-postcodes.js";
 
 export const PRICING = {
   currency: "EUR",
@@ -34,8 +35,10 @@ export const PRICING = {
 
 export const OPERATIONS = {
   timezone: "Europe/Berlin",
-  // Berlin postcodes 10115–14199
-  servicePostcodeRegex: /^1[0-4]\d{3}$/,
+  // [address audit 2026-11-30] Exactly the 193 postcodes of the official Berlin
+  // address register (data/berlin-postcodes.js) – /^1[0-4]\d{3}$/ also matched
+  // Potsdam, Teltow, Falkensee, Schönefeld …
+  servicePostcodeRegex: BERLIN_POSTCODE_REGEX,
   // A booked slot is held this long while the customer pays.
   // Must be longer than the Stripe Checkout lifetime (30 min).
   holdMinutes: Number(process.env.SLOT_HOLD_MINUTES) || 35,
