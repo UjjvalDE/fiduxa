@@ -315,8 +315,12 @@ export const decideAdjustment = async (booking, adjustment, decision, { actorId 
 /** Admin: mark an open/proposed adjustment as paid (cash / invoice) or waive it. Saves. */
 export const resolveAdjustment = async (booking, adjustment, { action, via = "invoice", actorId }) => {
   if (!["open", "proposed"].includes(adjustment.status)) throw httpError(409, "This adjustment is already settled.");
+  const extension = await import("./extra-time.service.js");
+  const isExtension = extension.isExtension(adjustment);
   const now = new Date();
   if (action === "waive") {
+    // Waived extension: no charge and the time is NOT added (hold released)
+    if (isExtension) await extension.waiveExtension(booking, adjustment);
     adjustment.status = "waived";
   } else {
     if (adjustment.deltaCents < 0) throw httpError(409, "A negative adjustment is refunded, not paid. Use waive or refund it manually.");
@@ -328,23 +332,52 @@ export const resolveAdjustment = async (booking, adjustment, { action, via = "in
   // A pay link that is still open is no longer needed
   await Payment.updateMany({ purpose: "adjustment", adjustment: adjustment._id, status: "created" }, { $set: { status: "expired" } });
   await booking.save();
+  // Extension paid by cash / invoice (office): it becomes active now
+  if (isExtension && action !== "waive") await extension.activatePaidExtension(booking._id, adjustment._id);
   if (action === "waive") await trySend("Price adjustment", () => sendPriceAdjustmentEmail({ booking, adjustment, variant: "waived" }));
   return adjustment;
 };
 
-/** Webhook / capture: an adjustment pay link was paid. Returns the booking. */
+/**
+ * Webhook / capture: an adjustment pay link was paid. Returns the booking.
+ * Idempotent: the adjustment is claimed atomically, so a repeated webhook /
+ * capture never applies it (or an extension's extra time) twice.
+ */
 export const applyPaidAdjustment = async (payment) => {
   const booking = await Booking.findById(payment.booking);
   if (!booking) return null;
   const adjustment = booking.priceAdjustments.id(payment.adjustment);
   if (!adjustment || adjustment.status === "paid") return booking;
-  adjustment.status = "paid";
-  adjustment.paidVia = "online";
-  adjustment.payment = payment._id;
-  adjustment.resolvedAt = new Date();
-  await booking.save();
-  await trySend("Price adjustment", () => sendPriceAdjustmentEmail({ booking, adjustment, variant: "paid" }));
-  return booking;
+  const { isExtension, activatePaidExtension } = await import("./extra-time.service.js");
+  const extension = isExtension(adjustment);
+  // Money for an extension that was withdrawn / expired meanwhile: never add
+  // the time silently – the office refunds it.
+  if (extension && adjustment.status !== "open") {
+    await trySend("Admin notification", () =>
+      sendAdminNotificationEmail({
+        subject: `Zahlung für beendete Verlängerung: ${booking.reference}`,
+        lines: [`Betrag: ${euro(payment.amountCents ?? adjustment.deltaCents)}`, `Status der Anfrage: ${adjustment.status}`, "Bitte prüfen und ggf. erstatten."],
+      })
+    );
+    return booking;
+  }
+  const claimed = await Booking.updateOne(
+    { _id: booking._id, priceAdjustments: { $elemMatch: { _id: adjustment._id, status: adjustment.status } } },
+    {
+      $set: {
+        "priceAdjustments.$.status": "paid",
+        "priceAdjustments.$.paidVia": "online",
+        "priceAdjustments.$.payment": payment._id,
+        "priceAdjustments.$.resolvedAt": new Date(),
+      },
+    }
+  );
+  if (claimed.modifiedCount === 0) return Booking.findById(booking._id);
+  if (extension) return (await activatePaidExtension(booking._id, adjustment._id)) ?? Booking.findById(booking._id);
+  const fresh = await Booking.findById(booking._id);
+  const paidAdjustment = fresh.priceAdjustments.id(adjustment._id);
+  await trySend("Price adjustment", () => sendPriceAdjustmentEmail({ booking: fresh, adjustment: paidAdjustment, variant: "paid" }));
+  return fresh;
 };
 
 /**
@@ -354,6 +387,13 @@ export const applyPaidAdjustment = async (payment) => {
 export const captureAdjustmentPayPal = async ({ booking, payment, orderId }) => {
   if (payment.status === "paid") return true;
   if (payment.status === "expired" || booking.status === "cancelled") return false;
+  // Extension withdrawn / expired meanwhile: do not take the money
+  const adjustment = booking.priceAdjustments?.id(payment.adjustment);
+  if (adjustment && ["expired", "withdrawn", "declined", "waived"].includes(adjustment.status)) {
+    payment.status = "expired";
+    await payment.save();
+    return false;
+  }
   const capture = await capturePayPalOrder(orderId);
   if (capture.status !== "COMPLETED") {
     payment.status = capture.status === "PENDING" ? "processing" : "failed";

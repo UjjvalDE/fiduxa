@@ -17,6 +17,7 @@ import { eligibilityProblem } from "./work-eligibility.service.js";
 import { isPaused } from "./reliability.service.js";
 import { withLock } from "../utils/lock.js";
 import { httpError } from "../utils/helpers.js";
+import { JOB_SPAN_FIELDS, occupiedMinutes } from "../utils/job-span.js";
 
 // payment_pending counts too: a recurring occurrence waiting for its pay link
 // already belongs to the preferred cleaner's schedule.
@@ -39,11 +40,13 @@ export const workerConflictError = (conflict, message) =>
     conflictReference: conflict?.reference,
   });
 
-/** [start, end) of a booking in real time (slot start + booked duration) */
+/**
+ * [start, end) of a booking in real time: slot start + booked duration
+ * + late-start recovery + accepted extension waiting for payment (job-span.js)
+ */
 export const jobTimeRange = (booking) => {
   const start = slotStartInstant(booking.preferredDate, booking.slot);
-  const minutes = booking.estimate?.durationMinutes ?? 120;
-  return { start, end: new Date(start.getTime() + minutes * 60 * 1000) };
+  return { start, end: new Date(start.getTime() + occupiedMinutes(booking) * 60 * 1000) };
 };
 
 const overlaps = (a, b, bufferMs) =>
@@ -60,7 +63,7 @@ export const findWorkerConflict = async (workerId, booking) => {
     assignedWorker: workerId,
     preferredDate: { $gte: new Date(day - DAY_MS), $lte: new Date(day + DAY_MS) },
     status: { $in: BUSY_STATUSES },
-  }).select("reference preferredDate slot estimate.durationMinutes");
+  }).select(`reference preferredDate slot ${JOB_SPAN_FIELDS}`);
 
   const range = jobTimeRange(booking);
   const buffer = OPERATIONS.travelBufferMinutes * 60 * 1000;
@@ -77,7 +80,7 @@ export const loadBusyRanges = async (workerIds, dates) => {
     preferredDate: { $in: dates },
     status: { $in: BUSY_STATUSES },
   })
-    .select("assignedWorker reference preferredDate slot estimate.durationMinutes")
+    .select(`assignedWorker reference preferredDate slot ${JOB_SPAN_FIELDS}`)
     .lean();
   const map = new Map();
   for (const row of rows) {
@@ -94,7 +97,7 @@ export const loadBusyRanges = async (workerIds, dates) => {
  * under the schedule lock. Throws 409 WORKER_SCHEDULE_CONFLICT on overlap.
  */
 export const saveScheduleChange = async (booking) => {
-  const timeChanged = ["preferredDate", "slot", "slotEnd", "estimate"].some((path) => booking.isModified(path));
+  const timeChanged = ["preferredDate", "slot", "slotEnd", "estimate", "timing"].some((path) => booking.isModified(path));
   if (!booking.assignedWorker || !timeChanged || !BUSY_STATUSES.includes(booking.status)) return booking.save();
   return withWorkerSchedule(booking.assignedWorker, async () => {
     const conflict = await findWorkerConflict(booking.assignedWorker, booking);
@@ -333,4 +336,36 @@ export const alertUnassignedJobs = async () => {
     sent += 1;
   }
   return sent;
+};
+
+/**
+ * Free time after a job before the cleaner's NEXT job (incl. travel buffer):
+ * { minutes, next } – minutes = Infinity when nothing follows. Used to cap a
+ * late-start recovery and to offer only extensions that fit.
+ */
+export const freeMinutesAfter = async (workerId, booking) => {
+  if (!workerId) return { minutes: Infinity, next: null };
+  const day = new Date(booking.preferredDate).getTime();
+  const others = await Booking.find({
+    _id: { $ne: booking._id },
+    assignedWorker: workerId,
+    preferredDate: { $gte: new Date(day - DAY_MS), $lte: new Date(day + DAY_MS) },
+    status: { $in: BUSY_STATUSES },
+  })
+    .select(`reference preferredDate slot ${JOB_SPAN_FIELDS}`)
+    .lean();
+  const range = jobTimeRange(booking);
+  const buffer = OPERATIONS.travelBufferMinutes * 60 * 1000;
+  let minutes = Infinity;
+  let next = null;
+  for (const other of others) {
+    const r = jobTimeRange(other);
+    if (r.start.getTime() < range.start.getTime()) continue; // earlier job – not "next"
+    const free = Math.floor((r.start.getTime() - buffer - range.end.getTime()) / 60000);
+    if (free < minutes) {
+      minutes = free;
+      next = other;
+    }
+  }
+  return { minutes: Math.max(0, minutes), next };
 };

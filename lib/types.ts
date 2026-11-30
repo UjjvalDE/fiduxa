@@ -1519,7 +1519,7 @@ export interface CancelPreview {
   cutoffs: { start: string; freeUntil: string };
   policy: PoliciesSettings['cancellation'];
 }
-export type PriceAdjustmentStatus = 'proposed' | 'open' | 'paid' | 'refunded' | 'waived' | 'declined' | 'expired';
+export type PriceAdjustmentStatus = 'proposed' | 'open' | 'paid' | 'refunded' | 'waived' | 'declined' | 'expired' | 'withdrawn';
 /** booking.priceAdjustments[] – price deltas after edits / duration reviews */
 export interface PriceAdjustment {
   _id: string;
@@ -1533,11 +1533,13 @@ export interface PriceAdjustment {
   resolvedAt?: string;
   paidVia?: 'online' | 'cash' | 'invoice';
   checkoutUrl?: string;
-  /** cleaner = extra-time request during the job */
-  origin?: 'admin' | 'cleaner' | 'system';
+  /** cleaner = extra-time request during the job · customer = extension asked by the customer */
+  origin?: 'admin' | 'cleaner' | 'customer' | 'system';
   expiresAt?: string;
   previousDurationMinutes?: number;
   newSlotEnd?: string;
+  /** extension paid and active */
+  appliedAt?: string;
 }
 export interface PaymentRefundEntry {
   amountCents: number;
@@ -1568,6 +1570,10 @@ export type ExtraTimeRequestStatus = PriceAdjustmentStatus;
 /** worker job: own extra-time requests (no prices) */
 export interface WorkerExtraTimeRequest {
   id: string;
+  /** cleaner = own request · customer = the customer asks, the cleaner answers */
+  origin?: 'cleaner' | 'customer';
+  appliedAt?: string | null;
+  needsMyAnswer?: boolean;
   minutes: number;
   reason: string;
   status: ExtraTimeRequestStatus;
@@ -1601,11 +1607,50 @@ export interface AdminFeedbackSummary {
 /** Price adjustment incl. cleaner extra-time requests (origin "cleaner") */
 export type CustomerPriceAdjustment = Omit<PriceAdjustment, 'status'> & {
   status: PriceAdjustmentStatus | 'expired';
-  origin?: 'admin' | 'cleaner' | 'system';
+  origin?: 'admin' | 'cleaner' | 'customer' | 'system';
   expiresAt?: string;
   previousDurationMinutes?: number;
   newSlotEnd?: string;
 };
+
+// [shift time: late start + paid extensions]
+export type ShiftTimeLogType =
+  | 'started'
+  | 'late_start'
+  | 'extension_requested'
+  | 'extension_accepted'
+  | 'extension_declined'
+  | 'extension_active'
+  | 'extension_expired'
+  | 'extension_withdrawn';
+/** Booked vs. actual times of a job (customer booking detail + cleaner job detail) */
+export interface ShiftTime {
+  scheduledStart: string;
+  originalEnd: string;
+  originalDurationMinutes: number;
+  actualStartAt: string | null;
+  lateMinutes: number | null;
+  graceMinutes: number;
+  /** late start > grace: minutes added to the end (not billable) */
+  recoveredMinutes: number;
+  /** late minutes that could not be added (next job of the cleaner) */
+  unrecoveredMinutes: number;
+  /** cleaner view only: reference of the job that limited the recovery */
+  cappedBy?: string | null;
+  /** paid, active extensions */
+  extensionMinutes: number;
+  pending: { origin: 'cleaner' | 'customer'; minutes: number; status: 'proposed' | 'open' } | null;
+  billableDurationMinutes: number;
+  totalDurationMinutes: number;
+  expectedEnd: string;
+  log: { at: string; type: ShiftTimeLogType; byRole: 'customer' | 'worker' | 'admin' | 'system'; minutes: number | null; fromEnd: string; toEnd: string; note: string }[];
+}
+/** GET /customer/bookings/:id → extension: what more time would cost */
+export interface ExtensionOptions {
+  possible: boolean;
+  reason?: 'status' | 'no_cleaner' | 'open';
+  options: { minutes: number; priceCents: number; newEnd: string; available: boolean }[];
+}
 /** GET /customer/invoices */
 export interface CustomerInvoice {
   bookingId: string;

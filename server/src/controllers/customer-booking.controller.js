@@ -32,7 +32,17 @@ import { unreadCounts } from "../services/booking-message.service.js";
 import { reviewWindowOpen } from "../controllers/review.controller.js";
 import { tipStateForBooking } from "../services/tip.service.js";
 import { saveScheduleChange } from "../services/job-dispatch.service.js";
-import { decideExtraTime, isCleanerRequest } from "../services/extra-time.service.js";
+import {
+  EXTRA_TIME,
+  createExtensionRequest,
+  decideExtension,
+  extensionOptions,
+  extraTimeView,
+  isExtension,
+  openExtension,
+  shiftTimeView,
+  withdrawExtension,
+} from "../services/extra-time.service.js";
 import { computeAlternatives, customerKeepWaiting, customerPickAlternative } from "../services/auto-assign.service.js";
 
 const CUSTOMER_HIDDEN_FIELDS =
@@ -88,9 +98,17 @@ export const getMyBooking = async (req, res, next) => {
     ]);
     const cleaner = worker ? publicWorkerCard(worker, await getWorkerStats(worker._id)) : null;
 
+    // The raw time log / capping job stay internal – shiftTime is the customer view
+    const out = booking.toJSON();
+    delete out.timeLog;
+    if (out.timing) delete out.timing.cappedBy;
+
     return res.json({
       success: true,
-      booking,
+      booking: out,
+      // Booked vs. actual times (late start, extensions) + what more time would cost
+      shiftTime: shiftTimeView(booking, { audience: "customer" }),
+      extension: await extensionOptions(booking),
       cleaner,
       review,
       canReview: !review && reviewWindowOpen(booking),
@@ -209,25 +227,67 @@ export const decideMyAdjustment = async (req, res, next) => {
     const adjustment = findAdjustment(booking, res, req.params.adjId);
     if (!adjustment) return;
 
-    // Cleaner extra-time requests also change duration/end time/cleaner pay
-    if (isCleanerRequest(adjustment)) await decideExtraTime(booking, adjustment, decision, { actorId: req.user._id });
-    else await decideAdjustment(booking, adjustment, decision, { actorId: req.user._id });
+    // Time extensions: the customer answers the CLEANER's requests only (their
+    // own requests wait for the cleaner); nothing changes before the payment
+    let decided = adjustment;
+    let current = booking;
+    if (isExtension(adjustment)) {
+      ({ adjustment: decided, booking: current } = await decideExtension(booking._id, adjustment._id, decision, { actor: req.user, role: "customer" }));
+    } else {
+      await decideAdjustment(booking, adjustment, decision, { actorId: req.user._id });
+    }
     await trySend("Admin notification", () =>
       sendAdminNotificationEmail({
         subject: `Preisanpassung ${decision === "approve" ? "angenommen" : "abgelehnt"}: ${booking.reference}`,
-        lines: [`Differenz: ${(adjustment.deltaCents / 100).toFixed(2)} €`, `Grund: ${adjustment.reason || "-"}`, `Status: ${adjustment.status}`],
+        lines: [`Differenz: ${(decided.deltaCents / 100).toFixed(2)} €`, `Grund: ${decided.reason || "-"}`, `Status: ${decided.status}`],
       })
     );
     return res.json({
       success: true,
       message: decision === "approve" ? "Adjustment approved." : "Adjustment declined.",
-      adjustment,
-      payment: booking.payment,
-      // New end time + final price (both shown to the customer)
-      slotEnd: booking.slotEnd,
-      durationMinutes: booking.estimate?.durationMinutes,
-      totalCents: booking.pricing?.totalCents ?? booking.estimate?.totalCents,
+      adjustment: decided,
+      payment: current.payment,
+      // End time + final price (an extension changes them only after the payment)
+      slotEnd: current.slotEnd,
+      durationMinutes: current.estimate?.durationMinutes,
+      totalCents: current.pricing?.totalCents ?? current.estimate?.totalCents,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/customer/bookings/:id/extensions  { minutes: 15|30|45|60, reason? }
+// Ask the assigned cleaner for more time (confirmed or running booking). The
+// cleaner accepts/declines; after acceptance the customer pays; only then the
+// duration and end time change (extra-time.service.js).
+export const requestMyExtension = async (req, res, next) => {
+  try {
+    const { minutes, reason } = z
+      .object({
+        minutes: z.number().int().refine((m) => EXTRA_TIME.options.includes(m), `Please choose ${EXTRA_TIME.options.join(", ")} minutes.`),
+        reason: z.string().trim().max(500).optional().default(""),
+      })
+      .parse(req.body ?? {});
+    const booking = await findOwnBooking(req, res);
+    if (!booking) return;
+    const { adjustment } = await createExtensionRequest(booking._id, req.user, { origin: "customer", minutes, reason });
+    return res.status(201).json({ success: true, message: "Request sent to your cleaner.", request: extraTimeView(adjustment) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/customer/bookings/:id/extensions/:adjId/withdraw
+// Take back an own request (not answered yet) or an extension that is not paid yet
+export const withdrawMyExtension = async (req, res, next) => {
+  try {
+    const booking = await findOwnBooking(req, res);
+    if (!booking) return;
+    const adjustment = findAdjustment(booking, res, req.params.adjId);
+    if (!adjustment) return;
+    const { adjustment: withdrawn } = await withdrawExtension(booking._id, adjustment._id, { actor: req.user });
+    return res.json({ success: true, message: "Extension withdrawn.", request: extraTimeView(withdrawn) });
   } catch (error) {
     next(error);
   }
@@ -288,6 +348,10 @@ export const editOwnBooking = async (req, res, next) => {
         success: false,
         message: `Bookings can be changed online up to ${OPERATIONS.cancellationCutoffHours} hours before the appointment. Please contact us.`,
       });
+    }
+    // A pending extension was priced for the current time – settle it first
+    if (openExtension(booking)) {
+      return res.status(409).json({ success: false, code: "EXTENSION_OPEN", message: "Please withdraw or pay the pending time extension before changing the booking." });
     }
     if (data.serviceId) {
       const service = findService(data.serviceId);

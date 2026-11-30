@@ -16,6 +16,7 @@ import {
   slotStartTime,
   todayInBerlin,
 } from "../utils/helpers.js";
+import { JOB_SPAN_FIELDS, occupiedMinutes } from "../utils/job-span.js";
 
 // Throws 400 if the date is not bookable (past, today, or too far ahead)
 export const assertBookableDate = (value) => {
@@ -88,7 +89,7 @@ const windowBounds = (slot) => {
 
 const bookingInterval = (b) => {
   const start = toMinutes(slotStartTime(b.slot));
-  return { start, end: start + (b.estimate?.durationMinutes ?? 120) };
+  return { start, end: start + occupiedMinutes(b) };
 };
 
 // Active bookings of the given days. Capacity is shared by all windows of a
@@ -100,7 +101,7 @@ const activeBookingsOn = async (dates, excludeId) =>
       status: { $in: ACTIVE_BOOKING_STATUSES },
       ...(excludeId && { _id: { $ne: excludeId } }),
     })
-      .select("preferredDate slot estimate.durationMinutes")
+      .select(`preferredDate slot ${JOB_SPAN_FIELDS}`)
       .lean()
   ).map((b) => ({ day: b.preferredDate.toISOString().slice(0, 10), ...bookingInterval(b) }));
 
@@ -346,7 +347,7 @@ export const ensureDefaultWindows = async () => {
 export const peakConcurrency = async (slot) => {
   const intervals = (
     await Booking.find({ availabilitySlot: slot._id, status: { $in: ACTIVE_BOOKING_STATUSES } })
-      .select("slot estimate.durationMinutes")
+      .select(`slot ${JOB_SPAN_FIELDS}`)
       .lean()
   ).map(bookingInterval);
   let peak = 0;

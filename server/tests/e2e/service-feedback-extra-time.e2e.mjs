@@ -1,6 +1,6 @@
 // E2E: invoices on completion, post-service feedback pop-ups (customer +
 // cleaner, cleaner answers internal only, admin averages + CSV), cleaner
-// extra-time requests (approve → duration/price/pay link/cleaner pay,
+// extra-time requests (approve → pay link → paid → duration/price/cleaner pay,
 // decline, expiry) and the PayPal-only payment-method policy.
 // PayPal is a local mock; no real payments, separate test DB.
 import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE } from "../helpers/harness.mjs";
@@ -117,8 +117,9 @@ r = await call("POST", `/worker/jobs/${jobA}/extra-time`, { minutes: 30, reason:
 check("extra time before start → 409", r.status === 409, r.body);
 r = await runJob(jobA);
 check("job started", r.status === 200, r.body);
-r = await call("POST", `/worker/jobs/${jobA}/extra-time`, { minutes: 30 }, annaT);
-check("reason required → 400/422", r.status === 400 || r.status === 422, r.status);
+// Owner rule: options 15/30/45/60 min, reason optional (was: reason required, up to 240 min)
+r = await call("POST", `/worker/jobs/${jobA}/extra-time`, { minutes: 90, reason: "Küche stärker verschmutzt" }, annaT);
+check("only 15/30/45/60 min → 400/422", r.status === 400 || r.status === 422, r.status);
 r = await call("POST", `/worker/jobs/${jobA}/extra-time`, { minutes: 20, reason: "Küche stärker verschmutzt" }, annaT);
 check("minutes must be 15-min steps", r.status === 400 || r.status === 422, r.status);
 r = await call("POST", `/worker/jobs/${jobA}/extra-time`, { minutes: 30, reason: "Küche stärker verschmutzt als angegeben" }, annaT);
@@ -137,15 +138,20 @@ const ordersBefore = paypal.created;
 r = await call("POST", `/customer/bookings/${jobA}/adjustments/${reqA.id}`, { decision: "approve" }, custT);
 b = await Booking.findById(jobA);
 const adjA = b.priceAdjustments.id(reqA.id);
-check("approve → duration +30, price + delta, end time moved", r.status === 200 && b.estimate.durationMinutes === origMinutes + 30 && b.pricing.totalCents === origTotal + adjA.deltaCents && b.slotEnd !== origEnd && b.slotEnd === adjA.newSlotEnd, { s: r.status, d: b.estimate.durationMinutes, t: b.pricing.totalCents, e: b.slotEnd });
+// Owner rule: the extension becomes active only after the payment (was: applied on approval)
+const endBeforePay = b.slotEnd;
+check("approve → nothing changes before the payment (duration, price), 30 min held", r.status === 200 && b.estimate.durationMinutes === origMinutes && b.pricing.totalCents === origTotal && b.timing.holdMinutes === 30, { s: r.status, d: b.estimate.durationMinutes, t: b.pricing.totalCents, e: b.slotEnd, h: b.timing?.holdMinutes });
 check("approve → PayPal pay link for the extra amount", adjA.status === "open" && /paypal\.com/.test(adjA.checkoutUrl) && paypal.created === ordersBefore + 1, adjA);
-check("response returns new end time + final price", r.body.slotEnd === b.slotEnd && r.body.totalCents === b.pricing.totalCents, r.body);
+check("response returns current end time + price", r.body.slotEnd === b.slotEnd && r.body.totalCents === b.pricing.totalCents, r.body);
 check("both parties informed (customer + cleaner mails)", (await Email.countDocuments({ template: "extraTime.approved" })) === 1 && (await Email.countDocuments({ template: "extraTime.worker.approved", to: "anna@t.local" })) === 1);
 const adjOrder = new URL(adjA.checkoutUrl).searchParams.get("token");
 check("PayPal order amount = extra charge", paypal.orders.get(adjOrder)?.amount.value === (adjA.deltaCents / 100).toFixed(2), paypal.orders.get(adjOrder)?.amount);
 r = await call("POST", "/payments/paypal/capture", { bookingId: jobA, orderId: adjOrder }, custT);
 b = await Booking.findById(jobA);
 check("extra amount paid via PayPal → adjustment paid", r.status === 200 && r.body.adjustmentPaid === true && b.priceAdjustments.id(reqA.id).status === "paid", r.body);
+check("paid → duration +30, price + delta, end time moved, hold released",
+  b.estimate.durationMinutes === origMinutes + 30 && b.pricing.totalCents === origTotal + adjA.deltaCents && b.slotEnd !== origEnd && b.slotEnd !== endBeforePay && b.slotEnd === b.priceAdjustments.id(reqA.id).newSlotEnd && b.timing.holdMinutes === 0,
+  { d: b.estimate.durationMinutes, t: b.pricing.totalCents, e: b.slotEnd, h: b.timing?.holdMinutes });
 r = await call("POST", `/customer/bookings/${jobA}/adjustments/${reqA.id}`, { decision: "decline" }, custT);
 check("decided request cannot be decided again → 409", r.status === 409, r.status);
 r = await call("GET", `/worker/jobs/${jobA}`, null, annaT);

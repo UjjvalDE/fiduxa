@@ -517,7 +517,7 @@ export const getMyBookings = async (req, res, next) => {
     }
 
     const bookings = await Booking.find(filter)
-      .select("-adminNotes -statusHistory.changedBy -quotation.sentBy -assignedBy -quotationHistory -jobOffer -job.issueReported -workerPayout")
+      .select("-adminNotes -statusHistory.changedBy -quotation.sentBy -assignedBy -quotationHistory -jobOffer -job.issueReported -workerPayout -timeLog -timing.cappedBy")
       .populate("assignedWorker", "name avatarUpdatedAt")
       .sort({ preferredDate: -1, createdAt: -1 });
 

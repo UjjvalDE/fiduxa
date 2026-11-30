@@ -59,6 +59,7 @@ import { PayoutStatusBadge, payoutDisplayStatus } from '../../_components/portal
 import { centsToInput, parseEuroToCents, useJobTime } from '../../_components/cash';
 import { JobStatusBadge, type WorkerJobWithSlot } from '../../_components/job-card';
 import { ExtraTimePanel, WorkerFeedbackDialog } from '../../_components/job-feedback';
+import { ShiftTimeCard } from '@/componets/site/shift-time-card';
 import { ConfirmLatePanel } from '../../_components/job-confirmation';
 import { CustomerRatingCard } from '../../_components/customer-rating';
 import { EmergencyPanel, isAutoMode } from '../../_components/auto-assign';
@@ -1107,6 +1108,14 @@ function JobDetail({ id }: { id: string }) {
         <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {actionError}
         </p>
+      )}
+
+      {/* Booked vs. actual times: arrival, late start, extensions, final expected end */}
+      <ShiftTimeCard shift={job.shiftTime} audience="worker" />
+
+      {/* Upcoming job: the customer may ask for more time – accept / decline */}
+      {job.status === 'confirmed' && (job.extraTimeRequests?.length ?? 0) > 0 && (
+        <ExtraTimePanel jobId={job._id} inProgress={false} requests={job.extraTimeRequests ?? []} onChange={reload} />
       )}
 
       {job.status === 'in_progress' && !needsLateConfirm && (

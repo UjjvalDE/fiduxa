@@ -29,7 +29,7 @@ import { translateApiError } from '@/lib/i18n/api-errors';
 import catalogue from '@/lib/i18n/messages/catalogue';
 import common from '@/lib/i18n/messages/common';
 import profileMessages from '@/lib/i18n/messages/profile';
-import type { Booking, BookingPayment, BookingStatus, BookingWithSeries, CancelPreview, CleanerCard as CleanerCardData, CustomerReview, CustomerTip, PublicPricing, TipOptions } from '@/lib/types';
+import type { Booking, BookingPayment, BookingStatus, BookingWithSeries, CancelPreview, CleanerCard as CleanerCardData, CustomerReview, CustomerTip, ExtensionOptions, PublicPricing, ShiftTime, TipOptions } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { CleanerAvatar } from '@/componets/site/cleaner-avatar';
 import { MessageThread } from '@/componets/site/message-thread';
@@ -57,6 +57,8 @@ import { ReviewSection } from './review-section';
 import { TipSection } from './tip-section';
 import { ComplaintSection } from './complaint-section';
 import { CustomerAdjustments } from './price-adjustments';
+import { ExtensionRequest } from './extension-request';
+import { ShiftTimeCard } from '@/componets/site/shift-time-card';
 import { EditBooking } from './booking-edit';
 import {
   DEFAULT_CANCELLATION_HOURS,
@@ -111,6 +113,10 @@ function useCancellationHours() {
 /** GET /customer/bookings/:id */
 interface BookingDetailResponse {
   booking: Booking;
+  /** Booked vs. actual times (late start, extensions) */
+  shiftTime?: ShiftTime;
+  /** What more time would cost (15/30/45/60 min) */
+  extension?: ExtensionOptions;
   cleaner: CleanerCardData | null;
   review: CustomerReview | null;
   canReview: boolean;
@@ -153,6 +159,8 @@ export function BookingDetail({ id }: { id: string }) {
         tip: res.tip ?? null,
         canTip: Boolean(res.canTip),
         tipOptions: res.tipOptions ?? null,
+        shiftTime: res.shiftTime,
+        extension: res.extension,
       });
     } catch (e) {
       setError(e ?? new Error('unknown'));
@@ -303,6 +311,8 @@ export function BookingDetail({ id }: { id: string }) {
           />
           {booking.status !== 'cancelled' && booking.status !== 'expired' && booking.status !== 'payment_pending' && <ComplaintSection bookingId={booking._id} />}
           <CustomerAdjustments booking={booking} onChanged={load} />
+          <ExtensionRequest bookingId={booking._id} extension={detail.extension} onChanged={load} />
+          <ShiftTimeCard shift={detail.shiftTime} audience="customer" />
           <Card title={t.detail.appointmentTitle}>
             <dl className="m-0 grid gap-4 sm:grid-cols-2">
               <Item label={t.detail.date}>

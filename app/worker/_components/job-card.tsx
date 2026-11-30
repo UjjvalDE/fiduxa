@@ -1,6 +1,6 @@
 'use client';
 
-import type { WorkerExtraTimeRequest } from '@/lib/types';
+import type { ShiftTime, WorkerExtraTimeRequest } from '@/lib/types';
 import Link from 'next/link';
 import { CalendarDays, ChevronRight, Clock, MapPin, MessageSquare, PawPrint } from 'lucide-react';
 
@@ -24,6 +24,8 @@ export type WorkerJobWithSlot = Omit<WorkerJob, 'workerPayout'> & {
   assignedAt?: string;
   workerPayout?: (WorkerPayout & { cashHeldCents?: number }) | null;
   extraTimeRequests?: WorkerExtraTimeRequest[];
+  /** Booked vs. actual times (late start, extensions) */
+  shiftTime?: ShiftTime;
   /** Past job still open: late confirmation ("Job erledigt bestätigen") */
   confirmation?: JobConfirmationInfo | null;
   /** Auto assignment: assigned and not opened yet / "can't make it" possible */
