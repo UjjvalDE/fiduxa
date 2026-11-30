@@ -53,6 +53,8 @@ const settingsSchema = new mongoose.Schema(
       teamBufferMinutes: { type: Number, min: 0, max: 120 },
       // Gap between two jobs of the same cleaner (dispatch, slot list, overlap check)
       travelBufferMinutes: { type: Number, min: 0, max: 180 },
+      // Booking types offered for new bookings: both / one-time only / recurring only
+      bookingTypes: { type: String, enum: ["both", "one-time", "recurring"] },
     },
 
     payments: {

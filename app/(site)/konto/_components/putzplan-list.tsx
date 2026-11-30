@@ -25,6 +25,7 @@ import {
 } from '@/componets/ui/alert-dialog';
 import { ErrorBox } from '../../buchung/_components/form-field';
 import { slotRange } from '../../_shared/slot-range';
+import { recurringOffered, usePricing } from '../../_shared/use-pricing';
 import messages from '../_putzplan-messages';
 import { paymentHref } from './booking-helpers';
 
@@ -348,6 +349,9 @@ export function PutzplanList() {
   }, [load]);
 
   const replace = (next: BookingSeries) => setSeries((prev) => (prev ? prev.map((s) => (s._id === next._id ? next : s)) : prev));
+  // Admin setting "Buchungsarten": one-time only → no new plans (running plans keep working)
+  const { pricing } = usePricing();
+  const canStartPlan = recurringOffered(pricing);
 
   return (
     <div className="grid gap-5">
@@ -368,9 +372,9 @@ export function PutzplanList() {
             <Repeat className="h-5 w-5" aria-hidden="true" />
           </span>
           <p className="m-0 text-lg font-bold text-pine-dark">{t.emptyTitle}</p>
-          <p className="m-0 max-w-md text-sm text-muted-grey">{t.emptyText}</p>
-          <Link href="/buchung?frequency=weekly" className="button min-h-[44px]">
-            {t.bookCta}
+          <p className="m-0 max-w-md text-sm text-muted-grey">{canStartPlan ? t.emptyText : t.emptyTextOff}</p>
+          <Link href={canStartPlan ? '/buchung?frequency=weekly' : '/buchung'} className="button min-h-[44px]">
+            {canStartPlan ? t.bookCta : t.bookOneTimeCta}
           </Link>
         </div>
       ) : (

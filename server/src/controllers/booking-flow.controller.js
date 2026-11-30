@@ -20,6 +20,7 @@ import {
 import { confirmBooking } from "../services/booking-lifecycle.service.js";
 import { findExtra, findService } from "../data/catalogue.js";
 import { ACTIVE_BOOKING_STATUSES, OPERATIONS, PRICING, SUPPORTED_LOCALES } from "../config/pricing.js";
+import { assertFrequencyOffered } from "../services/booking-types.service.js";
 import { generateBookingReference } from "../utils/booking-reference.js";
 import { parseCalendarDate, todayInBerlin } from "../utils/helpers.js";
 import { unreadCounts } from "../services/booking-message.service.js";
@@ -205,6 +206,8 @@ export const createBookingRequest = async (req, res, next) => {
   try {
     const data = bookingSchema.parse(req.body);
     assertFrequencyAllowed(data.serviceId, data.frequency);
+    // Admin booking-type setting (one-time only / recurring only) – new bookings only
+    assertFrequencyOffered(data.frequency);
 
     const preferredDate = assertBookableDate(data.preferredDate);
 
@@ -458,6 +461,7 @@ export const getQuote = async (req, res, next) => {
   try {
     const data = quoteSchema.parse(req.body);
     assertFrequencyAllowed(data.serviceId, data.frequency);
+    assertFrequencyOffered(data.frequency);
     const quote = await buildQuote({
       input: {
         serviceId: data.serviceId,

@@ -11,7 +11,7 @@ import { EXTRA_IDS } from "../data/catalogue.js";
 import { saveSettings, settingsView } from "../services/settings.service.js";
 import { recordAudit } from "../services/audit.service.js";
 import { reconcileCommissionTiers } from "../services/commission.service.js";
-import { COMMISSION_LIMITS } from "../config/pricing.js";
+import { BOOKING_TYPES, COMMISSION_LIMITS } from "../config/pricing.js";
 import { DOCUMENT_KINDS } from "../config/pricing.js"; // [E]
 import { recordCashPayment } from "../services/cash.service.js";
 import { bumpAvailability } from "../services/availability.service.js";
@@ -69,6 +69,8 @@ const settingsSchema = z
         cancellationCutoffHours: z.number().int().min(0).max(168),
         teamBufferMinutes: z.number().int().min(0).max(120),
         travelBufferMinutes: z.number().int().min(0).max(180).optional(),
+        // Booking types for NEW bookings (running recurring plans continue)
+        bookingTypes: z.enum(BOOKING_TYPES).optional(),
       })
       .optional(),
     payments: z

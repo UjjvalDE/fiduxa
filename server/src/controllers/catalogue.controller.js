@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { demoModeActive, paypalMode } from "../services/paypal-mode.js";
 import { EXTRAS, SERVICES, extraAvailableFor, findService } from "../data/catalogue.js";
-import { OPERATIONS, PRICING } from "../config/pricing.js";
+import { OPERATIONS, PRICING, RECURRING_FREQUENCIES, frequencyOffered } from "../config/pricing.js";
 import { cashAllowed } from "../services/payment.service.js";
 
 // GET /api/v1/services
@@ -66,6 +66,9 @@ export const getPublicPricing = (req, res) => {
       cancellationCutoffHours: OPERATIONS.cancellationCutoffHours,
       maxBookingDaysAhead: OPERATIONS.maxBookingDaysAhead,
       startStepMinutes: OPERATIONS.startStepMinutes,
+      // Booking types for new bookings: "both" | "one-time" | "recurring"
+      bookingTypes: OPERATIONS.bookingTypes,
+      offeredFrequencies: ["one-time", ...RECURRING_FREQUENCIES].filter(frequencyOffered),
       cashEnabled: cashAllowed(),
       // "sandbox" = demo payments: the site shows a test-mode notice, no real money
       paymentMode: paypalMode(),

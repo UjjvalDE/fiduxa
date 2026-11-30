@@ -13,7 +13,7 @@ import { translateApiError, translateApiMessage } from '@/lib/i18n/api-errors';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
 import type { Frequency, ServiceId } from '@/lib/types';
-import { formatPercent, usePricing } from '../(site)/_shared/use-pricing';
+import { formatPercent, recurringOffered, usePricing } from '../(site)/_shared/use-pricing';
 import homeMessages from './messages';
 
 const QUICK_SERVICES: ServiceId[] = ['home-cleaning', 'deep-cleaning', 'end-of-tenancy', 'business-cleaning'];
@@ -199,7 +199,7 @@ export function PricePanel() {
         </div>
       </div>
       <div className="price-divider" />
-      {[t.rows.price, t.rows.extras, [t.rows.recurring, pricing ? discountText : '…']].map(([label, detail]) => (
+      {[t.rows.price, t.rows.extras, ...(recurringOffered(pricing) ? [[t.rows.recurring, pricing ? discountText : '…']] : [])].map(([label, detail]) => (
         <div className="price-row" key={label}>
           <span>
             <Check size={15} aria-hidden="true" />

@@ -215,6 +215,10 @@ const DE: Dict = {
   'This booking can no longer be changed online.': 'Diese Buchung kann online nicht mehr geändert werden.',
   'A reschedule needs preferredDate, slotId and startTime together.': 'Für eine Terminänderung werden Datum, Zeitfenster und Startzeit zusammen benötigt.',
   'This service is not available for your booking frequency.': 'Diese Leistung ist für deine Buchungsfrequenz nicht verfügbar.',
+  // booking types (admin: one-time only / recurring only)
+  'Recurring cleanings are currently not offered. Please book a one-time cleaning.': 'Regelmäßige Reinigungen bieten wir derzeit nicht an. Bitte buche eine einmalige Reinigung.',
+  'One-time cleanings are currently not offered. Please choose a recurring cleaning (weekly, every two weeks or monthly).':
+    'Einmalige Reinigungen bieten wir derzeit nicht an. Bitte wähle eine regelmäßige Reinigung (wöchentlich, alle 2 Wochen oder alle 4 Wochen).',
   'This booking is already paid. For changes to duration or extras please contact us.': 'Diese Buchung ist bereits bezahlt. Für Änderungen an Dauer oder Zusatzleistungen kontaktiere uns bitte.',
   'Your cleaner is not available at the new time. Please pick another time or contact us.': 'Deine Reinigungskraft ist zum neuen Termin nicht verfügbar. Bitte wähle eine andere Zeit oder kontaktiere uns.',
   'This time is no longer available. Please choose another slot.': 'Diese Zeit ist leider nicht mehr frei. Bitte wähle ein anderes Zeitfenster.',
@@ -491,6 +495,10 @@ const PL: Dict = {
   'This booking can no longer be changed online.': 'Tej rezerwacji nie można już zmienić online.',
   'A reschedule needs preferredDate, slotId and startTime together.': 'Zmiana terminu wymaga podania razem daty, okna czasowego i godziny rozpoczęcia.',
   'This service is not available for your booking frequency.': 'Ta usługa nie jest dostępna dla Twojej częstotliwości rezerwacji.',
+  // booking types (admin: one-time only / recurring only)
+  'Recurring cleanings are currently not offered. Please book a one-time cleaning.': 'Obecnie nie oferujemy regularnych sprzątań. Zarezerwuj sprzątanie jednorazowe.',
+  'One-time cleanings are currently not offered. Please choose a recurring cleaning (weekly, every two weeks or monthly).':
+    'Obecnie nie oferujemy jednorazowych sprzątań. Wybierz sprzątanie regularne (co tydzień, co 2 tygodnie lub co 4 tygodnie).',
   'This booking is already paid. For changes to duration or extras please contact us.': 'Ta rezerwacja jest już opłacona. W sprawie zmian czasu lub usług dodatkowych skontaktuj się z nami.',
   'Your cleaner is not available at the new time. Please pick another time or contact us.': 'Twoja osoba sprzątająca nie jest dostępna w nowym terminie. Wybierz inną godzinę lub skontaktuj się z nami.',
   'This time is no longer available. Please choose another slot.': 'Ten termin nie jest już dostępny. Wybierz inne okno czasowe.',

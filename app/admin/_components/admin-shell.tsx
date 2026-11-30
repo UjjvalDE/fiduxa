@@ -117,6 +117,7 @@ const GROUPS: { key: GroupKey; items: string[] }[] = [
 const SETTINGS_KEYWORDS: { section: string; keywords: string[] }[] = [
   { section: 'preise', keywords: ['preis', 'stundenpreis', 'stundensatz', 'mwst', 'ust', 'umsatzsteuer', 'vat', 'price', 'hourly', 'rate', 'tax', 'cena', 'stawka', 'podatek', 'minimum', 'mindest'] },
   { section: 'zusatzleistungen', keywords: ['extra', 'zusatz', 'fenster', 'kühlschrank', 'ofen', 'bügeln', 'window', 'fridge', 'oven', 'ironing', 'dodatk', 'okna'] },
+  { section: 'buchungsarten', keywords: ['buchungsart', 'einmalig', 'wiederkehrend', 'regelmäßig', 'putzplan', 'abo', 'frequenz', 'booking type', 'one-time', 'recurring', 'frequency', 'subscription', 'rodzaj', 'jednorazow', 'cykliczn', 'regularn'] },
   { section: 'buchungsregeln', keywords: ['buchung', 'vorlauf', 'puffer', 'fahrzeit', 'dauer', 'stunden', 'booking', 'lead time', 'buffer', 'travel', 'duration', 'slot', 'kapazität', 'capacity', 'rezerwac', 'bufor'] },
   { section: 'zahlungsarten', keywords: ['zahlung', 'paypal', 'bar', 'cash', 'karte', 'stripe', 'rechnung', 'payment', 'card', 'invoice', 'płatno', 'gotówka', 'faktura'] },
   { section: 'gutscheine', keywords: ['gutschein', 'geschenk', 'gift', 'voucher', 'bon', 'prezent'] },

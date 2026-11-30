@@ -132,6 +132,7 @@ export const settingsView = () => ({
     cancellationCutoffHours: OPERATIONS.cancellationCutoffHours,
     teamBufferMinutes: OPERATIONS.teamBufferMinutes,
     travelBufferMinutes: OPERATIONS.travelBufferMinutes,
+    bookingTypes: OPERATIONS.bookingTypes,
   },
   payments: {
     cashEnabled: PAYMENT_OPTIONS.cashEnabled,
@@ -169,6 +170,8 @@ export const saveSettings = async (data, adminId) => {
   for (const section of ["pricing", "booking", "payments", "workerPay", "extras", "giftCards", "finance", "recurring", "invoicing", "reliability", "security", "verification", "policies" /* [slot-sections] */]) {
     if (data[section] !== undefined) set[section] = data[section];
   }
+  // Older admin clients send the booking section without bookingTypes: keep the current choice
+  if (set.booking && !set.booking.bookingTypes) set.booking = { ...set.booking, bookingTypes: OPERATIONS.bookingTypes };
   // Older admin clients send the policies without paymentMethods: keep the current choice
   if (set.policies && !set.policies.paymentMethods) set.policies = { ...set.policies, paymentMethods: clone(OPERATIONS.policies.paymentMethods) };
   // …and the assignment rules (round 3)

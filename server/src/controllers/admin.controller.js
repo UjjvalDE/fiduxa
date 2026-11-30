@@ -8,7 +8,7 @@ import mongoose from "mongoose";
 import Booking from "../models/booking.model.js";
 import User from "../models/user.model.js";
 import AuditLog from "../models/audit-log.model.js";
-import { ACTIVE_BOOKING_STATUSES, ALL_BOOKING_STATUSES } from "../config/pricing.js";
+import { ACTIVE_BOOKING_STATUSES, ALL_BOOKING_STATUSES, RECURRING_FREQUENCIES } from "../config/pricing.js";
 import { trySend } from "../services/email.service.js";
 import { cancelBooking, confirmBooking } from "../services/booking-lifecycle.service.js";
 import {
@@ -112,6 +112,13 @@ export const getAllBookings = async (req, res, next) => {
       filter.preferredDate = {};
       if (from) filter.preferredDate.$gte = from;
       if (to) filter.preferredDate.$lt = new Date(to.getTime() + DAY_MS);
+    }
+
+    // ?type=one-time | recurring (recurring = weekly / biweekly / monthly, incl. plan occurrences)
+    if (req.query.type) {
+      if (req.query.type === "one-time") filter.frequency = "one-time";
+      else if (req.query.type === "recurring") filter.frequency = { $in: RECURRING_FREQUENCIES };
+      else return res.status(400).json({ success: false, message: "Invalid booking type." });
     }
 
     if (req.query.assigned === "true") filter.assignedWorker = { $ne: null };

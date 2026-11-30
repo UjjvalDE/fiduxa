@@ -27,7 +27,7 @@ import { useApi, useQueryParams } from '../_components/use-api';
 import cashMessages from '../_cash-messages';
 import bookingMessages from './_messages';
 
-const KEYS = ['status', 'search', 'from', 'to', 'assigned', 'workerId', 'sort', 'page'] as const;
+const KEYS = ['status', 'search', 'type', 'from', 'to', 'assigned', 'workerId', 'sort', 'page'] as const;
 
 const CURRENT_STATUSES: BookingStatus[] = ['payment_pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'expired'];
 const LEGACY_STATUSES: BookingStatus[] = ['pending_quotation', 'quotation_sent', 'accepted', 'rejected'];
@@ -70,7 +70,7 @@ function BookingsList() {
   const f = useFormat();
   const { values, setParams } = useQueryParams(KEYS);
   const [searchDraft, setSearchDraft] = useState(values.search);
-  const ids = { status: useId(), search: useId(), from: useId(), to: useId(), assigned: useId() };
+  const ids = { status: useId(), search: useId(), type: useId(), from: useId(), to: useId(), assigned: useId() };
 
   useEffect(() => setSearchDraft(values.search), [values.search]);
 
@@ -86,7 +86,7 @@ function BookingsList() {
       <PageHeader title={t.list.title} description={t.list.description} />
 
       <form
-        className="mb-4 grid gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-2 lg:grid-cols-6"
+        className="mb-4 grid gap-3 rounded-2xl border border-border bg-white p-4 sm:grid-cols-2 lg:grid-cols-7"
         onSubmit={(e) => {
           e.preventDefault();
           setParams({ search: searchDraft.trim() });
@@ -140,6 +140,14 @@ function BookingsList() {
           </NativeSelect>
         </div>
         <div className="space-y-1.5">
+          <Label htmlFor={ids.type}>{t.list.type}</Label>
+          <NativeSelect id={ids.type} value={values.type} onChange={(e) => setParams({ type: e.target.value })}>
+            <option value="">{t.list.all}</option>
+            <option value="one-time">{t.list.typeOneTime}</option>
+            <option value="recurring">{t.list.typeRecurring}</option>
+          </NativeSelect>
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor={ids.from}>{t.list.from}</Label>
           <Input id={ids.from} type="date" value={values.from} onChange={(e) => setParams({ from: e.target.value })} />
         </div>
@@ -153,7 +161,7 @@ function BookingsList() {
             onChange={(e) => setParams({ to: e.target.value })}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-6">
+        <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-7">
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-charcoal">
             <input
               type="checkbox"
@@ -239,7 +247,9 @@ function BookingsList() {
                     </TableCell>
                     <TableCell className="text-sm">
                       {c.services[b.serviceId] ?? b.serviceId}
-                      <span className="block text-xs text-muted-grey">{b.areaM2} m²</span>
+                      <span className="block text-xs text-muted-grey">
+                        {b.areaM2} m²{b.frequency && b.frequency !== 'one-time' && ` · ${c.frequencies[b.frequency]}`}
+                      </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm">
                       {f.dateShort(b.preferredDate)}

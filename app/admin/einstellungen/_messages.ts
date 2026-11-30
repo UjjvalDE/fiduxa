@@ -80,6 +80,13 @@ const de = {
     cancellationCutoffHint: '0–168 Stunden vor dem Termin',
     teamBuffer: 'Puffer zwischen zwei Einsätzen eines Teams (Min.)',
     teamBufferHint: 'Fahrtzeit; 0–120 Minuten',
+    typesLegend: 'Buchungsarten',
+    typesHint: 'Welche Reinigungen Kundinnen und Kunden neu buchen können. Gilt nur für neue Buchungen – laufende Putzpläne und bestehende Termine bleiben unverändert.',
+    typeOptions: {
+      both: { label: 'Einmalig und wiederkehrend', hint: 'Standard: einmalige Reinigung oder Putzplan (wöchentlich, alle 2 Wochen, alle 4 Wochen).' },
+      'one-time': { label: 'Nur einmalige Reinigung', hint: 'Keine neuen Putzpläne; Hinweise auf den Abo-Rabatt werden ausgeblendet.' },
+      recurring: { label: 'Nur wiederkehrende Reinigung', hint: 'Nur Putzpläne. Grund- und Endreinigung (nur einmalig buchbar) sind dann nicht buchbar.' },
+    },
   },
   payments: {
     title: 'Zahlungsarten',
@@ -253,6 +260,13 @@ const en: SettingsMessages = {
     cancellationCutoffHint: '0–168 hours before the appointment',
     teamBuffer: 'Buffer between two jobs of a team (min)',
     teamBufferHint: 'Travel time; 0–120 minutes',
+    typesLegend: 'Booking types',
+    typesHint: 'Which cleanings customers can newly book. Applies to new bookings only – running cleaning plans and existing appointments stay unchanged.',
+    typeOptions: {
+      both: { label: 'One-time and recurring', hint: 'Default: a one-time cleaning or a cleaning plan (weekly, every 2 weeks, every 4 weeks).' },
+      'one-time': { label: 'One-time cleaning only', hint: 'No new cleaning plans; mentions of the recurring discount are hidden.' },
+      recurring: { label: 'Recurring cleaning only', hint: 'Cleaning plans only. Deep and end-of-tenancy cleaning (one-time only) can then not be booked.' },
+    },
   },
   payments: {
     title: 'Payment methods',
@@ -423,6 +437,13 @@ const pl: SettingsMessages = {
     cancellationCutoffHint: '0–168 godzin przed terminem',
     teamBuffer: 'Bufor między dwoma zleceniami zespołu (min)',
     teamBufferHint: 'Czas dojazdu; 0–120 minut',
+    typesLegend: 'Rodzaje rezerwacji',
+    typesHint: 'Jakie sprzątania klienci mogą nowo rezerwować. Dotyczy tylko nowych rezerwacji – trwające plany sprzątania i istniejące terminy pozostają bez zmian.',
+    typeOptions: {
+      both: { label: 'Jednorazowe i cykliczne', hint: 'Domyślnie: jednorazowe sprzątanie lub plan sprzątania (co tydzień, co 2 tygodnie, co 4 tygodnie).' },
+      'one-time': { label: 'Tylko sprzątanie jednorazowe', hint: 'Brak nowych planów sprzątania; informacje o rabacie za regularność są ukryte.' },
+      recurring: { label: 'Tylko sprzątanie cykliczne', hint: 'Tylko plany sprzątania. Sprzątanie gruntowne i po wyprowadzce (tylko jednorazowe) nie są wtedy dostępne.' },
+    },
   },
   payments: {
     title: 'Metody płatności',

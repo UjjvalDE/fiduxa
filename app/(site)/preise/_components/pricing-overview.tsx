@@ -7,7 +7,7 @@ import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import catalogue from '@/lib/i18n/messages/catalogue';
 import common from '@/lib/i18n/messages/common';
 import type { Condition, Frequency } from '@/lib/types';
-import { formatPercent, usePricing } from '../../_shared/use-pricing';
+import { formatPercent, recurringOffered, usePricing } from '../../_shared/use-pricing';
 import messages from '../_messages';
 
 const CONDITIONS: Condition[] = ['basic', 'normal', 'moderate', 'heavy'];
@@ -34,7 +34,8 @@ export function PricingOverview() {
   const f = useFormat();
   const factor = (n: number) => f.number(n, { maximumFractionDigits: 2 });
 
-  const discounts = pricing
+  // Recurring discounts are only advertised while recurring cleanings are offered (admin: Buchungsarten)
+  const discounts = pricing && recurringOffered(pricing)
     ? (Object.entries(pricing.frequencyDiscount) as [Frequency, number][]).filter(([, rate]) => rate > 0)
     : [];
 
@@ -169,7 +170,8 @@ export function HourlyPriceTable() {
   }
 
   const hours = TABLE_HOURS.filter((h) => h * 60 >= pricing.minimumMinutes && h * 60 <= pricing.maximumMinutes);
-  const discounts = (Object.entries(pricing.frequencyDiscount) as [Frequency, number][]).filter(([, rate]) => rate > 0);
+  const recurring = recurringOffered(pricing);
+  const discounts = recurring ? (Object.entries(pricing.frequencyDiscount) as [Frequency, number][]).filter(([, rate]) => rate > 0) : [];
   const price = (h: number, discount = 0) => {
     const labour = Math.round(h * pricing.hourlyRateCents);
     return labour - Math.round(labour * discount);
@@ -180,7 +182,7 @@ export function HourlyPriceTable() {
       <p className="m-0 rounded-2xl bg-pine p-5 text-lg font-bold leading-snug text-white sm:text-xl">
         {t.headline(f.euro(pricing.hourlyRateCents), f.hours(pricing.minimumMinutes))}
       </p>
-      <p className="m-0 max-w-3xl text-[15px] leading-relaxed text-muted-grey">{t.lead}</p>
+      <p className="m-0 max-w-3xl text-[15px] leading-relaxed text-muted-grey">{recurring ? t.lead : t.leadOneTime}</p>
       <div className="overflow-x-auto rounded-2xl border border-border bg-white">
         <table className="w-full min-w-[420px] border-collapse text-left text-sm">
           <caption className="sr-only">{t.caption}</caption>
@@ -218,7 +220,7 @@ export function HourlyPriceTable() {
       </div>
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="m-0 text-xs leading-relaxed text-muted-grey">
-          {t.note}
+          {recurring ? t.note : t.noteOneTime}
           {pricing.pricesIncludeVat ? ` ${tOverview.inclVat}` : ''}
         </p>
         <Link href="/buchung" className="button shrink-0">

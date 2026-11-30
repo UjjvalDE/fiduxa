@@ -14,6 +14,7 @@ import { recordAudit } from "../services/audit.service.js";
 import { reserveAndCreate } from "../services/availability.service.js";
 import { reserveBookingDiscounts, rollbackBookingDiscounts } from "../services/booking-discounts.service.js";
 import { confirmBooking } from "../services/booking-lifecycle.service.js";
+import { assertFrequencyOffered } from "../services/booking-types.service.js";
 import { sendPasswordResetEmail, trySend } from "../services/email.service.js";
 import { sendPaymentLinkEmail } from "../services/invoice-email.service.js";
 import { assertMethodEnabled, createCheckoutForBooking, isOnlinePaymentAvailable } from "../services/payment.service.js";
@@ -152,6 +153,8 @@ export const createManualBooking = async (req, res, next) => {
     if (!service.frequencies.includes(data.frequency)) {
       throw httpError(422, `${service.nameEn} can only be booked as: ${service.frequencies.join(", ")}.`);
     }
+    // Booking-type setting (one-time only / recurring only) applies to new office bookings too
+    assertFrequencyOffered(data.frequency);
     if (data.durationMinutes != null) {
       if (data.durationMinutes < PRICING.minimumMinutes || data.durationMinutes > PRICING.maximumMinutes || data.durationMinutes % PRICING.roundingMinutes !== 0) {
         throw httpError(422, `Duration must be between ${PRICING.minimumMinutes} and ${PRICING.maximumMinutes} minutes in ${PRICING.roundingMinutes}-minute steps.`);

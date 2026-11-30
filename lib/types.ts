@@ -30,6 +30,8 @@ export interface User {
 export type ServiceId = 'home-cleaning' | 'deep-cleaning' | 'end-of-tenancy' | 'business-cleaning';
 export type Condition = 'basic' | 'normal' | 'moderate' | 'heavy';
 export type Frequency = 'one-time' | 'weekly' | 'biweekly' | 'monthly';
+/** Admin setting "Buchungsarten": which frequencies new bookings may use */
+export type BookingTypes = 'both' | 'one-time' | 'recurring';
 /** Slot start time "HH:MM" (legacy bookings: "morning" | "afternoon") */
 export type SlotId = string;
 
@@ -74,6 +76,10 @@ export interface PublicPricing {
   maxBookingDaysAhead: number;
   /** Start times are offered every N minutes inside the availability windows */
   startStepMinutes?: number;
+  /** Admin setting "Buchungsarten" (missing on older servers = both) */
+  bookingTypes?: BookingTypes;
+  /** Frequencies new bookings may use (the server refuses others: 422 FREQUENCY_NOT_OFFERED) */
+  offeredFrequencies?: Frequency[];
   /** Customers may pay the cleaner in cash after the job */
   cashEnabled?: boolean;
   /** PayPal mode: live = real money, sandbox = test money */
@@ -182,6 +188,9 @@ export interface PlatformSettings {
     maxBookingDaysAhead: number;
     cancellationCutoffHours: number;
     teamBufferMinutes: number;
+    travelBufferMinutes?: number;
+    /** Which bookings customers may start: both (default) / one-time only / recurring only */
+    bookingTypes?: BookingTypes;
   };
   payments: {
     cashEnabled: boolean;
