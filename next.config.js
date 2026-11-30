@@ -8,6 +8,9 @@ const apiTarget = process.env.API_PROXY_TARGET || 'http://localhost:3100';
 // Security headers for every page (a strict CSP needs nonce support for the
 // inline scripts in app/layout.tsx – see the audit report).
 const securityHeaders = [
+  // HTTPS only (browsers ignore HSTS on plain-http responses, so local dev is unaffected).
+  // The API already sends the same header; pages did not.
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

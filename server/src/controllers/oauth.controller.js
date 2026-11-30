@@ -164,6 +164,13 @@ const resolveCustomer = async (provider, identity, { appleUser, lang }) => {
     if (firstVerification) {
       existing.emailVerified = true;
       existing.emailVerifiedAt = new Date();
+      // Pre-account-takeover protection: nobody ever proved control of this
+      // mailbox for the password-registered account, so its password (and any
+      // session issued with it) may belong to someone else who registered the
+      // address first. The real owner just proved it via the provider: drop
+      // the password and end older sessions ("forgot password" sets a new one).
+      existing.set("password", undefined);
+      existing.tokenVersion = (existing.tokenVersion ?? 0) + 1;
     }
     await existing.save();
     if (firstVerification) await grantWelcomeOffer(existing);

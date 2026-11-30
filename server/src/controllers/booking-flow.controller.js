@@ -31,6 +31,7 @@ import { addressRegisterSize, verifyAddress } from "../services/address.service.
 import { reserveBookingDiscounts, rollbackBookingDiscounts } from "../services/booking-discounts.service.js";
 import { withLocks } from "../utils/lock.js";
 import { POLICIES } from "../config/pricing.js";
+import { CUSTOMER_HIDDEN_FIELDS } from "./customer-booking.controller.js";
 
 const HOUSEHOLD_SERVICE_IDS = ["home-cleaning", "deep-cleaning", "end-of-tenancy"];
 
@@ -530,7 +531,9 @@ export const getMyBookings = async (req, res, next) => {
     }
 
     const bookings = await Booking.find(filter)
-      .select("-adminNotes -statusHistory.changedBy -quotation.sentBy -assignedBy -quotationHistory -jobOffer -job.issueReported -workerPayout -timeLog -timing.cappedBy")
+      // Same hidden fields as the single-booking view: no assignment history,
+      // pending offers, matching scores/distances or cleaner emergency reasons
+      .select(`${CUSTOMER_HIDDEN_FIELDS} -timeLog -timing.cappedBy`)
       .populate("assignedWorker", "name avatarUpdatedAt")
       .sort({ preferredDate: -1, createdAt: -1 });
 

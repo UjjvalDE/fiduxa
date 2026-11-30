@@ -1,4 +1,4 @@
-import jwt from "jsonwebtoken";
+import { verifyToken } from "../utils/generate-token.js";
 import User from "../models/user.model.js";
 import { SESSION_COOKIE_NAME } from "../utils/session-cookie.js";
 import { maybeRenewSession } from "../services/session.service.js";
@@ -18,7 +18,7 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
 
     // Short-lived 2FA challenges are not sessions
     if (decoded.purpose) {
@@ -72,7 +72,7 @@ export const optionalAuth = async (req, res, next) => {
   const token = header?.startsWith("Bearer ") ? header.split(" ")[1] : req.cookies?.[SESSION_COOKIE_NAME];
   if (!token) return next();
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     if (decoded.purpose) return next();
     const user = await User.findById(decoded.userId);
     if (user?.isActive && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) req.user = user;
