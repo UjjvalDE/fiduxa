@@ -18,7 +18,14 @@ import {
   refundBookingPayment,
   refundPaymentRecord,
 } from "../services/payment.service.js";
-import { capturePayPalOrder, isPayPalConfigured, isPayPalSimulationAllowed, verifyPayPalWebhookSignature } from "../services/paypal.service.js";
+import {
+  capturePayPalOrder,
+  getPayPalOrderCapture,
+  isPayPalConfigured,
+  isPayPalSimulationAllowed,
+  isPayPalWebhookConfigured,
+  verifyPayPalWebhookSignature,
+} from "../services/paypal.service.js";
 import { withLock } from "../utils/lock.js";
 import { logger } from "../utils/logger.js";
 
@@ -26,7 +33,9 @@ import { reclaimSlot, releaseSlot } from "../services/availability.service.js";
 import { reacquireBookingDiscounts } from "../services/booking-discounts.service.js";
 import { activatePaidGiftCard } from "../services/gift-card-purchase.service.js";
 import { applyPaidAdjustment, captureAdjustmentPayPal } from "../services/money-policies.service.js";
-import { assertTipRefundable, markTipRefunded } from "../services/tip.service.js";
+import { assertTipRefundable, creditTip, markTipRefunded } from "../services/tip.service.js";
+import GiftCard from "../models/gift-card.model.js";
+import { adjustGiftCardBalance } from "../services/gift-card.service.js";
 
 // Late payment for an expired hold: slot, promotion and gift card amounts
 // must ALL be available again – otherwise the payment is refunded.
@@ -240,6 +249,11 @@ const applyPaidPayment = async (payment) => {
     await activatePaidGiftCard(payment);
     return null;
   }
+  // Tip whose capture was pending at PayPal (resolved by webhook)
+  if (payment.purpose === "tip") {
+    await creditTip(payment);
+    return null;
+  }
   // Pay link for a price adjustment: the booking itself stays as it is
   if (payment.purpose === "adjustment") return applyPaidAdjustment(payment);
   const booking = await Booking.findById(payment.booking);
@@ -368,18 +382,108 @@ export const handleStripeWebhook = async (req, res) => {
   }
 };
 
+/**
+ * A booking payment just became "paid" although ANOTHER payment of the same
+ * booking is already paid (double order): refund this one in full and tell
+ * the office. Returns true when it was such a duplicate.
+ */
+const refundIfDuplicate = async (payment) => {
+  if (payment.purpose !== "booking" || !payment.booking) return false;
+  const other = await Payment.exists({ _id: { $ne: payment._id }, booking: payment.booking, purpose: "booking", status: { $in: ["paid", "partially_refunded"] } });
+  if (!other) return false;
+  let refunded = false;
+  try {
+    await refundPaymentRecord(payment, { reason: "Duplicate payment – booking already paid" });
+    refunded = true;
+  } catch (error) {
+    logger.error({ err: error, paymentId: String(payment._id) }, "Refund of a duplicate booking payment failed");
+  }
+  await trySend("Admin notification", () =>
+    sendAdminNotificationEmail({
+      subject: "Doppelte Zahlung für eine Buchung",
+      lines: [`Order: ${payment.checkoutSessionId}`, `Betrag: ${(payment.amountCents / 100).toFixed(2)} €`, refunded ? "Automatisch erstattet." : "ERSTATTUNG OFFEN – bitte manuell erstatten."],
+    })
+  );
+  return true;
+};
+
+/**
+ * Webhook PAYMENT.CAPTURE.COMPLETED / DENIED for a capture that was PENDING
+ * at PayPal (eCheck, payment review): re-read the order from PayPal (never
+ * trust the event body for money) and settle the payment. Idempotent – only
+ * a payment in "processing" is touched. Returns { outcome }.
+ */
+const resolvePendingPayPalPayment = (payment) =>
+  withLock(payment.purpose === "booking" && payment.booking ? `paypal-booking:${payment.booking}` : `paypal:${payment.checkoutSessionId}`, async () => {
+    const fresh = await Payment.findById(payment._id);
+    if (!fresh || fresh.status !== "processing") return { outcome: fresh?.status === "paid" ? "already_paid" : "ignored" };
+    const state = await getPayPalOrderCapture(fresh.checkoutSessionId);
+
+    if (state.status === "COMPLETED") {
+      if (state.amountCents !== fresh.amountCents || state.currency !== "EUR") {
+        fresh.status = "failed";
+        fresh.failureReason = `Amount mismatch: got ${state.amountCents} ${state.currency}`;
+        await fresh.save();
+        await trySend("Admin notification", () =>
+          sendAdminNotificationEmail({ subject: "PayPal-Zahlung mit abweichendem Betrag", lines: [`Order: ${fresh.checkoutSessionId}`, fresh.failureReason] })
+        );
+        return { outcome: "mismatch" };
+      }
+      fresh.status = "paid";
+      fresh.paidAt = new Date();
+      if (state.captureId) fresh.paymentIntentId = state.captureId;
+      await fresh.save();
+      if (await refundIfDuplicate(fresh)) return { outcome: "duplicate_refunded" };
+      await applyPaidPayment(fresh);
+      return { outcome: "paid" };
+    }
+
+    if (["DECLINED", "DENIED", "FAILED", "VOIDED"].includes(state.status)) {
+      fresh.status = "failed";
+      fresh.failureReason = `PayPal status ${state.status}`;
+      await fresh.save();
+      let reference = "";
+      if (fresh.purpose === "booking") {
+        const booking = await Booking.findOne({ _id: fresh.booking, "payment.status": "pending" });
+        if (booking) {
+          reference = booking.reference;
+          booking.set("payment.status", "failed");
+          // Give the customer a fresh window to pay another way; the hold expires otherwise
+          if (booking.status === "payment_pending") booking.holdExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+          await booking.save();
+        }
+      }
+      await trySend("Admin notification", () =>
+        sendAdminNotificationEmail({
+          subject: `PayPal-Zahlung abgelehnt${reference ? `: ${reference}` : ""}`,
+          lines: [`Order: ${fresh.checkoutSessionId}`, `Zweck: ${fresh.purpose}`, "Die zunächst ausstehende Zahlung wurde von PayPal abgelehnt. Bitte ggf. Kontakt mit dem Kunden aufnehmen."],
+        })
+      );
+      return { outcome: "declined" };
+    }
+    return { outcome: "pending" };
+  });
+
 // Shared PayPal settlement (return page + webhook). Captures an approved order,
 // verifies the amount and confirms the booking. Idempotent: an already paid
 // payment is never captured again. Returns { outcome, booking } with outcome
 // "already_paid" | "invalid" | "expired" | "paid" | "mismatch" | "pending" | "declined".
 // Throws PayPal errors (error.paypal) for the caller to translate.
+// Lock per BOOKING (not per order): two approved orders of the same booking
+// (second tab / order renewed shortly before expiry) must never both be
+// captured – that charged the customer twice (payment audit).
 const settlePayPalOrder = ({ booking, payment, orderId, actorId = null }) =>
-  withLock(`paypal:${orderId}`, async () => {
+  withLock(`paypal-booking:${booking._id}`, async () => {
     const freshPayment = await Payment.findById(payment._id);
+    booking = (await Booking.findById(booking._id)) ?? booking;
     if (freshPayment.status === "paid" || booking.payment?.status === "paid") {
-      return { outcome: "already_paid", booking: await Booking.findById(booking._id) };
+      return { outcome: "already_paid", booking };
     }
     payment = freshPayment;
+    // Another order of this booking is pending at PayPal: never take a second payment
+    if (booking.payment?.status === "pending" && booking.payment?.checkoutSessionId && booking.payment.checkoutSessionId !== orderId) {
+      return { outcome: "pending", booking };
+    }
 
     if (booking.status === "cancelled" || payment.status === "expired") return { outcome: "invalid", booking };
 
@@ -426,6 +530,9 @@ const settlePayPalOrder = ({ booking, payment, orderId, actorId = null }) =>
       payment.paidAt = new Date();
       payment.paymentIntentId = capture.captureId;
       await payment.save();
+      // Safety net (lock expired during a very slow PayPal call …): the booking
+      // was paid by another order meanwhile → give this money back at once
+      if (await refundIfDuplicate(payment)) return { outcome: "already_paid", booking: await Booking.findById(booking._id) };
       const updated = await applyPaidPayment(payment);
       return { outcome: "paid", booking: updated ?? current };
     }
@@ -487,7 +594,8 @@ const PAYPAL_DECLINED_ISSUES = ["INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED", 
 export const handlePayPalWebhook = async (req, res) => {
   const skipVerify = process.env.NODE_ENV === "test" && process.env.PAYPAL_WEBHOOK_SKIP_VERIFY === "1";
   const webhookId = process.env.PAYPAL_WEBHOOK_ID;
-  if (!isPayPalConfigured() || (!webhookId && !skipVerify)) {
+  // Live and/or demo webhook id (a demo-only setup has just PAYPAL_WEBHOOK_ID_SANDBOX)
+  if ((!isPayPalConfigured("live") && !isPayPalConfigured("sandbox")) || (!isPayPalWebhookConfigured() && !skipVerify)) {
     return res.status(503).json({ success: false, message: "Webhook not configured." });
   }
 
@@ -499,18 +607,58 @@ export const handlePayPalWebhook = async (req, res) => {
     return res.status(400).json({ success: false, message: "Invalid webhook payload." });
   }
 
+  // Mode of the PayPal system that signed the event (null = test skip)
+  let verifiedMode = null;
   if (!skipVerify) {
-    let verified = false;
     try {
-      verified = await verifyPayPalWebhookSignature(req.headers, event, webhookId);
+      verifiedMode = await verifyPayPalWebhookSignature(req.headers, event, webhookId);
     } catch (error) {
       logger.error({ err: error }, "PayPal webhook verification request failed");
       return res.status(500).json({ success: false }); // PayPal retries
     }
-    if (!verified) {
+    if (!verifiedMode) {
       logger.warn({ transmissionId: req.headers["paypal-transmission-id"] }, "PayPal webhook signature check failed");
       return res.status(400).json({ success: false, message: "Invalid signature." });
     }
+  }
+  // A demo (sandbox) event never touches a live payment and vice versa
+  const sameMode = (payment) => !verifiedMode || !payment.mode || payment.mode === verifiedMode;
+
+  // Pending capture (eCheck / review) finished at PayPal
+  if (["PAYMENT.CAPTURE.COMPLETED", "PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.DECLINED"].includes(event.event_type)) {
+    const captureId = String(event.resource?.id || "");
+    const relatedOrder = String(event.resource?.supplementary_data?.related_ids?.order_id || "");
+    try {
+      const payment =
+        (captureId && (await Payment.findOne({ provider: "paypal", paymentIntentId: captureId }))) ||
+        (relatedOrder && (await Payment.findOne({ provider: "paypal", checkoutSessionId: relatedOrder })));
+      if (!payment) return res.json({ received: true, ignored: "unknown_capture" });
+      if (!sameMode(payment)) return res.json({ received: true, ignored: "mode_mismatch" });
+      if (payment.status !== "processing") return res.json({ received: true, duplicate: payment.status === "paid" });
+      const { outcome } = await resolvePendingPayPalPayment(payment);
+      logger.info({ captureId, orderId: payment.checkoutSessionId, outcome }, "PayPal capture webhook processed");
+      return res.json({ received: true, outcome });
+    } catch (error) {
+      logger.error({ err: error, captureId }, "PayPal capture webhook failed");
+      return res.status(500).json({ success: false }); // PayPal retries
+    }
+  }
+
+  // Chargeback / refund made in the PayPal account: the office must look at it
+  if (event.event_type === "PAYMENT.CAPTURE.REVERSED" || event.event_type === "PAYMENT.CAPTURE.REFUNDED") {
+    const captureId = String(event.resource?.id || "");
+    const payment = captureId ? await Payment.findOne({ provider: "paypal", paymentIntentId: captureId }).catch(() => null) : null;
+    // Our own refunds also trigger PAYMENT.CAPTURE.REFUNDED – only unknown ones are reported
+    const ours = event.event_type === "PAYMENT.CAPTURE.REFUNDED" && payment?.refunds?.length;
+    if (payment && sameMode(payment) && !ours) {
+      await trySend("Admin notification", () =>
+        sendAdminNotificationEmail({
+          subject: event.event_type === "PAYMENT.CAPTURE.REVERSED" ? "PayPal: Rückbuchung (Chargeback)" : "PayPal: Erstattung außerhalb von Fiduxa",
+          lines: [`Capture: ${captureId}`, `Order: ${payment.checkoutSessionId}`, `Zweck: ${payment.purpose}`, "Bitte im PayPal-Konto prüfen und die Buchung / Auszahlung entsprechend anpassen."],
+        })
+      );
+    }
+    return res.json({ received: true });
   }
 
   if (event.event_type !== "CHECKOUT.ORDER.APPROVED") return res.json({ received: true });
@@ -519,6 +667,7 @@ export const handlePayPalWebhook = async (req, res) => {
   try {
     const payment = orderId && (await Payment.findOne({ provider: "paypal", checkoutSessionId: orderId }));
     if (!payment) return res.json({ received: true, ignored: "unknown_order" });
+    if (!sameMode(payment)) return res.json({ received: true, ignored: "mode_mismatch" });
     if (payment.status === "paid") return res.json({ received: true, duplicate: true });
     // Gift card purchases and tips are captured by their own return pages
     if (payment.purpose !== "booking") return res.json({ received: true, ignored: "not_a_booking" });
@@ -654,18 +803,46 @@ export const refundPayment = async (req, res, next) => {
       });
     }
 
-    const refund = { id: await refundPaymentRecord(payment, { amountCents, reason, by: req.user._id }) };
+    // Gift card purchase: only the UNUSED balance can be refunded, and it is
+    // taken off the card first (atomically) so it can never be spent AND refunded
+    let giftCardTaken = 0;
+    if (payment.purpose === "gift_card") {
+      const card = await GiftCard.findById(payment.giftCard).select("balanceCents status");
+      const wanted = amountCents ?? remaining;
+      const unused = Math.min(remaining, card?.balanceCents ?? 0);
+      if (!card || wanted > unused) {
+        return res.status(409).json({
+          success: false,
+          code: "GIFT_CARD_SPENT",
+          unusedCents: unused,
+          message: `Only the unused gift card balance (${(unused / 100).toFixed(2)} €) can be refunded.`,
+        });
+      }
+      await adjustGiftCardBalance({ cardId: card._id, amountCents: -wanted, actor: req.user._id, note: `Purchase refunded${reason ? `: ${reason}` : ""}` });
+      giftCardTaken = wanted;
+    }
+
+    let refund;
+    try {
+      refund = { id: await refundPaymentRecord(payment, { amountCents, reason, by: req.user._id }) };
+    } catch (error) {
+      if (giftCardTaken) await adjustGiftCardBalance({ cardId: payment.giftCard, amountCents: giftCardTaken, actor: req.user._id, note: "Refund failed – balance restored" });
+      throw error;
+    }
+    if (giftCardTaken) {
+      await GiftCard.updateOne({ _id: payment.giftCard, balanceCents: 0, status: { $in: ["active", "redeemed"] } }, { $set: { status: "disabled", disabledReason: "Purchase refunded" } });
+    }
     const refundedNow = amountCents ?? remaining;
 
     if (payment.purpose === "tip") {
       // The booking itself is untouched; the tip leaves the cleaner's pending payout
       await markTipRefunded(payment);
-    } else if (payment.purpose !== "adjustment") {
+    } else if (payment.purpose === "booking") {
       await Booking.updateOne(
         { _id: payment.booking },
         { $set: { "payment.status": bookingRefundStatus(payment), "payment.refundedAt": payment.refundedAt } }
       );
-    } else {
+    } else if (payment.purpose === "adjustment") {
       await Booking.updateOne(
         { _id: payment.booking, "priceAdjustments._id": payment.adjustment },
         { $set: { "priceAdjustments.$.status": "refunded", "priceAdjustments.$.refundId": refund.id, "priceAdjustments.$.resolvedAt": new Date(), "priceAdjustments.$.resolvedBy": req.user._id } }
@@ -675,7 +852,7 @@ export const refundPayment = async (req, res, next) => {
     // Refund of a completed job: hold the cleaner's unpaid earnings until the
     // office has decided how to handle the dispute (admin releases or keeps it).
     // A tip refund only concerns the tip.
-    if (payment.purpose !== "tip") {
+    if (payment.booking && ["booking", "adjustment"].includes(payment.purpose)) {
       await Booking.updateOne(
         { _id: payment.booking, "workerPayout.status": "pending" },
         { $set: { "workerPayout.status": "on_hold" } }

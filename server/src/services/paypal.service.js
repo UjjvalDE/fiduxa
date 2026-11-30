@@ -63,17 +63,28 @@ const accessToken = async (mode = paypalMode()) => {
 };
 
 /** Call the PayPal API (in `mode`, default: the current switch). Returns { status, body }. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export const paypalRequest = async (method, path, body, requestId, mode = paypalMode()) => {
-  const res = await fetch(`${apiBase(mode)}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${await accessToken(mode)}`,
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-      ...(requestId && { "PayPal-Request-Id": requestId }),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${apiBase(mode)}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await accessToken(mode)}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+        ...(requestId && { "PayPal-Request-Id": requestId }),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      // A hanging PayPal call must not hold the request (and its lock) forever;
+      // retries are safe – every money call carries a PayPal-Request-Id.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error?.paypal || error?.status) throw error;
+    throw Object.assign(new Error(`PayPal request failed: ${error?.name ?? "Error"} ${error?.message ?? ""}`.trim()), { paypal: true });
+  }
   const json = await res.json().catch(() => ({}));
   return { status: res.status, body: json };
 };
@@ -329,9 +340,32 @@ const verifyIn = async (mode, headers, event, webhookId) => {
 /**
  * Live and demo PayPal each have their own webhook (PAYPAL_WEBHOOK_ID,
  * PAYPAL_WEBHOOK_ID_SANDBOX). `webhookId` (legacy) = the live one.
+ * Returns the PayPal system that signed the event ("live" | "sandbox") or
+ * null when the signature is not valid – the caller only lets an event touch
+ * payments of that same mode (a demo event never settles a live payment).
  */
-export const verifyPayPalWebhookSignature = async (headers, event, webhookId = process.env.PAYPAL_WEBHOOK_ID) =>
-  (await verifyIn("live", headers, event, webhookId)) ||
-  (await verifyIn("sandbox", headers, event, process.env.PAYPAL_WEBHOOK_ID_SANDBOX)) ||
+export const verifyPayPalWebhookSignature = async (headers, event, webhookId = process.env.PAYPAL_WEBHOOK_ID) => {
+  if (await verifyIn("live", headers, event, webhookId)) return "live";
+  if (await verifyIn("sandbox", headers, event, process.env.PAYPAL_WEBHOOK_ID_SANDBOX)) return "sandbox";
   // single-key setups (tests, older env): verify against the current mode
-  (await verifyIn(paypalMode(), headers, event, webhookId));
+  const mode = paypalMode();
+  if (mode !== "live" && (await verifyIn(mode, headers, event, webhookId))) return mode;
+  return null;
+};
+
+/** Webhook configured at all (live and/or demo webhook id) */
+export const isPayPalWebhookConfigured = () => Boolean(process.env.PAYPAL_WEBHOOK_ID || process.env.PAYPAL_WEBHOOK_ID_SANDBOX);
+
+/**
+ * Current state of an order's capture, read from PayPal (in the payment's
+ * mode) – the source of truth for pending captures resolved by webhooks.
+ * Returns { status, captureId, amountCents, currency }.
+ */
+export const getPayPalOrderCapture = async (orderId) => {
+  const mode = (await Payment.findOne({ checkoutSessionId: orderId }).select("mode").lean())?.mode ?? paypalMode();
+  const response = await paypalRequest("GET", `/v2/checkout/orders/${encodeURIComponent(orderId)}`, undefined, undefined, mode);
+  if (response.status >= 300) throw paypalError("PayPal order lookup failed", response);
+  const capture = response.body.purchase_units?.[0]?.payments?.captures?.[0];
+  if (!capture) return { status: response.body.status ?? "UNKNOWN", captureId: null, amountCents: null, currency: null };
+  return { status: capture.status, captureId: capture.id, amountCents: Math.round(Number(capture.amount?.value) * 100), currency: capture.amount?.currency_code };
+};

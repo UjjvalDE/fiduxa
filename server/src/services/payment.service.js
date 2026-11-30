@@ -4,6 +4,7 @@ import Payment from "../models/payment.model.js";
 import { findService } from "../data/catalogue.js";
 import { OPERATIONS, PAYMENT_OPTIONS, POLICIES } from "../config/pricing.js";
 import { httpError, slotLabel } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
 import {
   createPayPalOrder,
   createPayPalOrderForBooking,
@@ -43,6 +44,16 @@ export const bookingMethods = () => [...availableMethods(), ...(cashAllowed() ? 
 
 // No online method at all → bookings use "invoice" mode.
 export const isOnlinePaymentAvailable = () => availableMethods().length > 0;
+
+/**
+ * May a customer booking be CONFIRMED unpaid ("invoice") because no online
+ * method is available (keys missing for the current PayPal mode, PayPal
+ * switched off)? Never in production – unless the owner explicitly enabled
+ * "invoice" in POLICIES.paymentMethods. Dev/test setups without PayPal keys
+ * keep the invoice fallback; PAYMENT_REQUIRE_ONLINE=1 forces the production rule.
+ */
+export const invoiceFallbackAllowed = () =>
+  methodAllowedByPolicy("invoice") || (process.env.NODE_ENV !== "production" && process.env.PAYMENT_REQUIRE_ONLINE !== "1");
 
 /** Requested method if available, otherwise the first available one */
 export const pickMethod = (requested) => {
@@ -249,37 +260,49 @@ export const refundableCents = (payment) => Math.max(0, (payment?.amountCents ??
  * one `refunds[]` entry per refund). Throws on provider errors or a bad amount.
  * Returns the provider refund id.
  */
-export const refundPaymentRecord = async (payment, { amountCents, reason = "", by } = {}) => {
-  const remaining = refundableCents(payment);
-  const amount = amountCents ?? remaining;
-  if (!Number.isInteger(amount) || amount < 1 || amount > remaining) {
-    throw httpError(422, `The refund amount must be between 0.01 € and ${(remaining / 100).toFixed(2)} €.`);
-  }
-  const attempt = (payment.refunds?.length ?? 0) + 1;
-  const partial = amount < (payment.amountCents ?? 0);
+export const refundPaymentRecord = (payment, { amountCents, reason = "", by } = {}) =>
+  // One refund per payment at a time (payment audit): two parallel refunds
+  // used to both reach the provider while only one was recorded (VersionError).
+  withLock(`refund:${payment._id}`, async () => {
+    const fresh = (await Payment.findById(payment._id)) ?? payment;
+    const remaining = refundableCents(fresh);
+    const amount = amountCents ?? remaining;
+    if (!["paid", "partially_refunded"].includes(fresh.status) || !Number.isInteger(amount) || amount < 1 || amount > remaining) {
+      throw Object.assign(httpError(422, `The refund amount must be between 0.01 € and ${(remaining / 100).toFixed(2)} €.`), { code: "REFUND_TOO_HIGH", remainingCents: remaining });
+    }
+    const attempt = (fresh.refunds?.length ?? 0) + 1;
+    const partial = amount < (fresh.amountCents ?? 0);
+    const requestKey = attempt === 1 && !partial ? `refund-${fresh._id}` : `refund-${fresh._id}-${attempt}-${amount}`;
 
-  let refundId;
-  if (payment.provider === "paypal") {
-    refundId = await refundPayPalCapture(payment.paymentIntentId, payment._id, {
-      ...(partial && { amountCents: amount }),
-      requestKey: attempt === 1 && !partial ? `refund-${payment._id}` : `refund-${payment._id}-${attempt}-${amount}`,
-    });
-  } else {
-    const refund = await getStripe().refunds.create(
-      { payment_intent: payment.paymentIntentId, ...(partial && { amount }) },
-      { idempotencyKey: attempt === 1 && !partial ? `refund-${payment._id}` : `refund-${payment._id}-${attempt}-${amount}` }
+    let refundId;
+    if (fresh.provider === "paypal") {
+      refundId = await refundPayPalCapture(fresh.paymentIntentId, fresh._id, { ...(partial && { amountCents: amount }), requestKey });
+    } else {
+      const refund = await getStripe().refunds.create(
+        { payment_intent: fresh.paymentIntentId, ...(partial && { amount }) },
+        { idempotencyKey: requestKey }
+      );
+      refundId = refund.id;
+    }
+    const now = new Date();
+    const refundedCents = (fresh.refundedCents ?? 0) + amount;
+    const updated = await Payment.findOneAndUpdate(
+      { _id: fresh._id },
+      {
+        $inc: { refundedCents: amount },
+        $push: { refunds: { amountCents: amount, reason, refundId, at: now, by } },
+        $set: { status: refundedCents >= fresh.amountCents ? "refunded" : "partially_refunded", refundedAt: now, refundId },
+      },
+      { returnDocument: "after" }
     );
-    refundId = refund.id;
-  }
-  const now = new Date();
-  payment.refundedCents = (payment.refundedCents ?? 0) + amount;
-  payment.refunds = [...(payment.refunds ?? []), { amountCents: amount, reason, refundId, at: now, by }];
-  payment.status = payment.refundedCents >= payment.amountCents ? "refunded" : "partially_refunded";
-  payment.refundedAt = now;
-  payment.refundId = refundId;
-  await payment.save();
-  return refundId;
-};
+    // Keep the caller's document in step (it reads status / refundedCents next)
+    if (updated) {
+      const values = updated.toObject({ depopulate: true });
+      if (typeof payment.init === "function") payment.init(values);
+      else Object.assign(payment, values);
+    }
+    return refundId;
+  });
 
 /** Booking payment status after a refund on its payment record */
 export const bookingRefundStatus = (payment) => (payment.status === "refunded" ? "refunded" : "partially_refunded");

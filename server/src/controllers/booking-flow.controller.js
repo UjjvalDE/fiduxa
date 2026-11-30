@@ -16,6 +16,7 @@ import {
   isOnlinePaymentAvailable,
   pickMethod,
   assertMethodEnabled,
+  invoiceFallbackAllowed, // [payment-audit F-009]
 } from "../services/payment.service.js";
 import { confirmBooking } from "../services/booking-lifecycle.service.js";
 import { findExtra, findService } from "../data/catalogue.js";
@@ -274,6 +275,10 @@ export const createBookingRequest = async (req, res, next) => {
       const paymentMethod = fullyCovered || wantsCash ? null : pickMethod(data.paymentMethod);
       const onlinePayment = !fullyCovered && !wantsCash && isOnlinePaymentAvailable() && Boolean(paymentMethod);
       const method = fullyCovered ? "gift_card" : wantsCash ? "cash" : paymentMethod ?? "invoice";
+      // [payment-audit F-009] No online method available (keys missing for the
+      // current PayPal mode, PayPal switched off): never confirm an unpaid
+      // booking in production – refuse before anything is reserved.
+      if (method === "invoice" && !invoiceFallbackAllowed()) return { noOnlinePayment: true, quote };
 
       const reserved = await reserveBookingDiscounts({
         quote,
@@ -361,6 +366,14 @@ export const createBookingRequest = async (req, res, next) => {
       return { booking, method, onlinePayment, fullyCovered, quote };
     });
 
+    // [payment-audit F-009]
+    if (outcome.noOnlinePayment) {
+      return res.status(503).json({
+        success: false,
+        code: "ONLINE_PAYMENT_UNAVAILABLE",
+        message: "Online payment is temporarily unavailable. Please try again later.",
+      });
+    }
     if (outcome.priceChanged) {
       return res.status(409).json({
         success: false,
