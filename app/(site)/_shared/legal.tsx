@@ -23,7 +23,7 @@ export function LegalPage({ title, intro, sections, updated }: { title: string; 
           <div className="eyebrow">
             <span className="eyebrow-dot" /> {t.eyebrow}
           </div>
-          <h1 className="!mb-0 !mt-5 max-w-3xl !text-4xl font-extrabold !leading-[1.05] tracking-tight text-pine-dark sm:!text-5xl">{title}</h1>
+          <h1 className="!mb-0 !mt-5 max-w-3xl !text-3xl font-extrabold !leading-[1.05] tracking-tight text-pine-dark sm:!text-5xl">{title}</h1>
           <div
             role="note"
             className="mt-8 flex max-w-3xl items-start gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950"
