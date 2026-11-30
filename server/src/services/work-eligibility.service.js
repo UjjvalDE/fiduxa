@@ -187,11 +187,13 @@ const sendCleanerExpiryReminder = async ({ worker, doc, days }) => {
   const url = `${getSiteUrl()}/worker/dokumente`;
   const date = formatGermanDate(doc.expiresAt);
   const subject = `Dein Dokument läuft in ${days} Tagen ab – Your document expires in ${days} days`;
+  // g.hello is a function ("Hallo <name>,") – never interpolate it directly
   const text = [
-    `${g.hello} ${worker.name},`,
+    g.hello(worker.name),
     `dein Dokument „${KIND_LABEL[doc.kind]}“ läuft am ${date} ab. Bitte lade rechtzeitig ein gültiges Dokument hoch – nach Ablauf kannst du keine neuen Aufträge annehmen, und Aufträge nach diesem Datum werden neu vergeben.`,
     `Your document "${KIND_LABEL[doc.kind]}" expires on ${date}. Please upload a valid document in time – after expiry you cannot take new jobs.`,
     url,
+    g.regards,
   ].join("\n\n");
   return sendRawEmail({
     to: worker.email,
@@ -200,7 +202,7 @@ const sendCleanerExpiryReminder = async ({ worker, doc, days }) => {
     text,
     html: emailLayout(
       "Dokument läuft bald ab",
-      `<p>${g.hello} ${escapeHtml(worker.name)},</p><p>dein Dokument „${KIND_LABEL[doc.kind]}“ läuft am <strong>${date}</strong> ab. Bitte lade rechtzeitig ein gültiges Dokument hoch – nach Ablauf kannst du keine neuen Aufträge annehmen.</p><p style="color:#65736B">Your document expires on ${date}. Please upload a valid one in time.</p>${emailButton(url, "Dokument hochladen")}`,
+      `<p>${escapeHtml(g.hello(worker.name))}</p><p>dein Dokument „${escapeHtml(KIND_LABEL[doc.kind])}“ läuft am <strong>${escapeHtml(date)}</strong> ab. Bitte lade rechtzeitig ein gültiges Dokument hoch – nach Ablauf kannst du keine neuen Aufträge annehmen.</p><p style="color:#65736B">Your document expires on ${date}. Please upload a valid one in time.</p>${emailButton(url, "Dokument hochladen")}`,
       g.regardsHtml
     ),
   });

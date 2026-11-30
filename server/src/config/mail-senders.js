@@ -10,6 +10,10 @@ import nodemailer from "nodemailer";
 
 export const FINANCE_TEMPLATES = new Set([
   "invoice", "payout", "cancellationFee", "paymentLink", "seriesPayment", "giftCardPurchase",
+  // Customer money mails of price adjustments / paid extensions: pay links,
+  // payment receipts and refunds (the cleaner copies extraTime.worker.* stay common)
+  "priceAdjustment.pay", "priceAdjustment.paid", "priceAdjustment.refunded",
+  "extraTime.approved", "extraTime.paid",
 ]);
 
 const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;

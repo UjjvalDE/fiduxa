@@ -12,7 +12,15 @@ const lang = (locale) => (LOCALES[locale] ? locale : "de");
 const day = (date, l) =>
   new Date(date).toLocaleDateString(LOCALES[l], { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "Fiduxa";
+// The catalogue has de + en names only; Polish mails use these
+const SERVICE_NAMES_PL = {
+  "home-cleaning": "Sprzątanie mieszkania",
+  "deep-cleaning": "Gruntowne sprzątanie",
+  "end-of-tenancy": "Sprzątanie po przeprowadzce",
+  "business-cleaning": "Sprzątanie biur i lokali",
+};
 const serviceName = (id, l) => {
+  if (l === "pl" && SERVICE_NAMES_PL[id]) return SERVICE_NAMES_PL[id];
   const s = SERVICES.find((x) => x.id === id);
   return (l === "de" ? s?.name ?? s?.label : s?.nameEn ?? s?.labelEn ?? s?.name) ?? id;
 };

@@ -2,14 +2,11 @@
 // RELIABILITY.strikeLimit strikes within RELIABILITY.strikeWindowDays pause the
 // cleaner (workerStatus stays "approved", reliability.pausedAt is set) until an
 // admin lifts the pause. Paused cleaners see no open jobs and get no offers.
-import nodemailer from "nodemailer";
-import { createSmtpTransport, resolveSender } from "../config/mail-senders.js";
-
 import User from "../models/user.model.js";
 import { RELIABILITY } from "../config/pricing.js";
 import { DAY_MS, escapeHtml } from "../utils/helpers.js";
 import { recordAudit } from "./audit.service.js";
-import { trySend } from "./email.service.js";
+import { emailLayout, sendRawEmail, trySend } from "./email.service.js";
 
 const STRIKES_FOR = { late_release: () => RELIABILITY.strikesPerLateRelease ?? 1, no_show: () => RELIABILITY.strikesPerNoShow ?? 2, other: () => 1 };
 
@@ -47,13 +44,9 @@ export const reliabilityView = (user) => {
 };
 
 // ---------------------------------------------------------------------------
-// Cleaner email (own minimal transport – same rules as email.service.js:
-// JSON transport in tests, SMTP otherwise; never throws into the caller)
+// Cleaner email – through the shared outbox (logged under Admin → E-Mails,
+// retried with backoff, never blocks the request on SMTP)
 // ---------------------------------------------------------------------------
-const transporter = () => {
-  if (process.env.NODE_ENV === "test" && process.env.EMAIL_TRANSPORT === "json") return nodemailer.createTransport({ jsonTransport: true });
-  return createSmtpTransport(resolveSender());
-};
 
 const STRIKE_TEXT = {
   de: {
@@ -88,24 +81,26 @@ const STRIKE_TEXT = {
   },
 };
 
-export const sendStrikeEmail = async ({ worker, kind, count, active, paused }) => {
+export const sendStrikeEmail = async ({ worker, kind, count, active, paused, bookingRef = "" }) => {
   const t = STRIKE_TEXT[worker.preferredLanguage] ?? STRIKE_TEXT.de;
   const limit = RELIABILITY.strikeLimit;
-  const lines = [
-    t.hello(worker.name),
-    "",
-    t.body(t.kind[kind] ?? t.kind.other, count, undefined),
+  const body = [
+    t.body(t.kind[kind] ?? t.kind.other, count, bookingRef || undefined),
     t.status(active, limit, RELIABILITY.strikeWindowDays),
     paused ? t.paused : t.warn(Math.max(0, limit - active)),
-    "",
-    t.regards,
   ];
-  return transporter().sendMail({
-    from: resolveSender().from,
+  const subject = t.subject(paused);
+  return sendRawEmail({
+    template: "reliabilityStrike",
+    bookingRef,
     to: worker.email,
-    subject: `[Fiduxa] ${t.subject(paused)}`,
-    text: lines.join("\n"),
-    html: `<p>${lines.map((l) => escapeHtml(l).replace(/\n/g, "<br/>")).join("<br/>")}</p>`,
+    subject: `[Fiduxa] ${subject}`,
+    text: [t.hello(worker.name), "", ...body, "", t.regards].join("\n"),
+    html: emailLayout(
+      subject,
+      `<p>${escapeHtml(t.hello(worker.name))}</p>${body.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}`,
+      escapeHtml(t.regards).replace(/\n/g, "<br/>")
+    ),
   });
 };
 
@@ -136,7 +131,7 @@ export const addStrike = async (userOrId, { kind, bookingRef = "", note = "", co
     entityId: user._id,
     after: { kind, count: n, bookingRef, note, activeStrikes: active, paused: isPaused(user) },
   });
-  await trySend("Reliability strike", () => sendStrikeEmail({ worker: user, kind, count: n, active, paused: isPaused(user) }));
+  await trySend("Reliability strike", () => sendStrikeEmail({ worker: user, kind, count: n, active, paused: isPaused(user), bookingRef }));
   // Paused → their future jobs go to other cleaners (auto mode: replacement)
   let replaced = null;
   if (justPaused) {
