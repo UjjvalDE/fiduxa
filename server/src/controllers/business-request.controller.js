@@ -12,6 +12,9 @@ import {
   trySend,
 } from "../services/email.service.js";
 import { escapeRegex, getPagination, paginationMeta } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
+
+const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 const businessRequestSchema = z.object({
   company: z.object({
@@ -70,21 +73,38 @@ const businessRequestSchema = z.object({
 export const createBusinessRequest = async (req, res, next) => {
   try {
     const data = businessRequestSchema.parse(req.body);
-    const reference = await generateBookingReference();
+    const email = data.company.email.toLowerCase();
 
-    const request = await BusinessRequest.create({
-      reference,
-      company: { ...data.company, email: data.company.email.toLowerCase() },
-      site: data.site,
-      premises: data.premises,
-      service: data.service,
-      operations: data.operations,
-      locale: data.locale,
-      consent: {
-        privacyAcceptedAt: new Date(),
-        marketing: data.consent.marketing,
-      },
+    // A double submit (double click, retry, two tabs) of the same request
+    // answers with the first reference instead of storing it twice.
+    const { request, duplicate } = await withLock(`business-request:${email}`, async () => {
+      const existing = await BusinessRequest.findOne({
+        "company.email": email,
+        "site.postcode": data.site.postcode,
+        "site.address": data.site.address,
+        "premises.type": data.premises.type,
+        createdAt: { $gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) },
+      }).select("reference");
+      if (existing) return { request: existing, duplicate: true };
+      const created = await BusinessRequest.create({
+        reference: await generateBookingReference(),
+        company: { ...data.company, email },
+        site: data.site,
+        premises: data.premises,
+        service: data.service,
+        operations: data.operations,
+        locale: data.locale,
+        consent: {
+          privacyAcceptedAt: new Date(),
+          marketing: data.consent.marketing,
+        },
+      });
+      return { request: created, duplicate: false };
     });
+    const { reference } = request;
+    if (duplicate) {
+      return res.status(201).json({ success: true, message: "Business request received.", reference });
+    }
 
     await trySend("Business request confirmation", () =>
       sendBusinessRequestReceivedEmail({

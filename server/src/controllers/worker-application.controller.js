@@ -19,6 +19,7 @@ import { recordAudit } from "../services/audit.service.js";
 import { sendAdminNotificationEmail, sendApplicationReceivedEmail, trySend } from "../services/email.service.js";
 import { createWorkerInvitation } from "./worker-admin.controller.js";
 import { escapeRegex, getPagination, paginationMeta } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
 import { hasBytes, keys, removeStoredKeys, sendStoredFile, storeBytes } from "../services/file-store.service.js";
 
 const CV_MAX_BYTES = 5 * 1024 * 1024;
@@ -77,14 +78,14 @@ export const submitApplication = async (req, res, next) => {
     const data = parsed.data;
     const email = data.email.toLowerCase();
 
-    const recent = await WorkerApplication.findOne({
-      email,
-      status: { $in: ["new", "contacted"] },
-      createdAt: { $gte: new Date(Date.now() - 30 * 86400e3) },
-    }).select("_id");
-    if (recent) {
-      return res.status(409).json({ success: false, message: "We already have your application and will get back to you soon." });
-    }
+    const hasRecent = () =>
+      WorkerApplication.exists({
+        email,
+        status: { $in: ["new", "contacted"] },
+        createdAt: { $gte: new Date(Date.now() - 30 * 86400e3) },
+      });
+    const alreadyApplied = () => res.status(409).json({ success: false, message: "We already have your application and will get back to you soon." });
+    if (await hasRecent()) return alreadyApplied();
 
     let cv;
     const appId = new mongoose.Types.ObjectId();
@@ -100,19 +101,27 @@ export const submitApplication = async (req, res, next) => {
       cv = { ...stored, name: data.cv.name.replace(/[^\w.\- ()äöüÄÖÜß]/g, "_"), type: decoded.kind.type };
     }
 
-    let application;
-    try {
-      application = await WorkerApplication.create({
-        _id: appId,
-        ...data,
-        email,
-        cv,
-        privacyAcceptedAt: new Date(),
-      });
-    } catch (error) {
-      await removeStoredKeys([cv?.storageKey], "application.create-failed");
-      throw error;
-    }
+    // Re-check + create under a per-email lock: a double submit (slow CV
+    // upload, retry, two tabs) must not store the application twice.
+    const application = await withLock(`application:${email}`, async () => {
+      if (await hasRecent()) {
+        await removeStoredKeys([cv?.storageKey], "application.duplicate");
+        return null;
+      }
+      try {
+        return await WorkerApplication.create({
+          _id: appId,
+          ...data,
+          email,
+          cv,
+          privacyAcceptedAt: new Date(),
+        });
+      } catch (error) {
+        await removeStoredKeys([cv?.storageKey], "application.create-failed");
+        throw error;
+      }
+    });
+    if (!application) return alreadyApplied();
 
     await trySend("Application received", () => sendApplicationReceivedEmail({ to: email, name: data.name, locale: data.locale }));
     await trySend("Admin notification", () =>

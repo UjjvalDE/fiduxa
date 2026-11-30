@@ -7,6 +7,9 @@ import {
   trySend,
 } from "../services/email.service.js";
 import { getPagination, paginationMeta } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
+
+const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 const contactSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -23,15 +26,23 @@ const contactSchema = z.object({
 export const createContactMessage = async (req, res, next) => {
   try {
     const data = contactSchema.parse(req.body);
+    const email = data.email.toLowerCase();
 
-    const contact = await ContactMessage.create({
-      name: data.name,
-      email: data.email.toLowerCase(),
-      phone: data.phone,
-      subject: data.subject,
-      message: data.message,
-      privacyAcceptedAt: new Date(),
+    // A double submit (double click, retry, two tabs) of the same message is
+    // stored – and forwarded to the office – only once.
+    const contact = await withLock(`contact:${email}`, async () => {
+      const duplicate = await ContactMessage.exists({ email, message: data.message, createdAt: { $gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) } });
+      if (duplicate) return null;
+      return ContactMessage.create({
+        name: data.name,
+        email,
+        phone: data.phone,
+        subject: data.subject,
+        message: data.message,
+        privacyAcceptedAt: new Date(),
+      });
     });
+    if (!contact) return res.status(201).json({ success: true, message: "Message received." });
 
     await trySend("Admin notification", () =>
       sendAdminNotificationEmail({
