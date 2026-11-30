@@ -43,6 +43,8 @@ const de = {
   loadError: 'Zahlungsmodus konnte nicht geladen werden.',
   banner: 'DEMO-MODUS: Zahlungen laufen mit Testgeld – keine echten Einnahmen',
   bannerLink: 'Zahlungsmodus ändern',
+  testPayment: 'TEST',
+  testPaymentHint: 'Im Demo-Modus mit Testgeld (PayPal-Sandbox) bezahlt – keine echte Einnahme.',
 };
 
 const en: typeof de = {
@@ -84,6 +86,8 @@ const en: typeof de = {
   loadError: 'Could not load the payment mode.',
   banner: 'DEMO MODE: payments use test money – no real revenue',
   bannerLink: 'Change payment mode',
+  testPayment: 'TEST',
+  testPaymentHint: 'Paid with test money in demo mode (PayPal sandbox) – not real revenue.',
 };
 
 const pl: typeof de = {
@@ -125,6 +129,8 @@ const pl: typeof de = {
   loadError: 'Nie udało się wczytać trybu płatności.',
   banner: 'TRYB DEMO: płatności odbywają się pieniędzmi testowymi – brak prawdziwych przychodów',
   bannerLink: 'Zmień tryb płatności',
+  testPayment: 'TEST',
+  testPaymentHint: 'Opłacono pieniędzmi testowymi w trybie demo (PayPal Sandbox) – to nie jest prawdziwy przychód.',
 };
 
 export default defineMessages({ de, en, pl });

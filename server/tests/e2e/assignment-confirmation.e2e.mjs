@@ -33,6 +33,7 @@ const { default: User } = await import(ROOT + "/src/models/user.model.js");
 const { default: Booking } = await import(ROOT + "/src/models/booking.model.js");
 const { default: BookingSeries } = await import(ROOT + "/src/models/booking-series.model.js");
 const { default: Email } = await import(ROOT + "/src/models/email.model.js");
+const { default: AuditLog } = await import(ROOT + "/src/models/audit-log.model.js");
 const { loadSettings } = await import(ROOT + "/src/services/settings.service.js");
 const { confirmBooking } = await import(ROOT + "/src/services/booking-lifecycle.service.js");
 const { expireAssignmentOffers, offerDeadline } = await import(ROOT + "/src/services/auto-assign.service.js");
@@ -307,6 +308,17 @@ check("dispatch assign with override → still an offer the cleaner confirms", r
 r = await call("POST", `/admin/dispatch/bookings/${jobA._id}/offer/withdraw`, {}, adminT);
 jobA = await Booking.findById(jobA._id);
 check("office withdraws the offer → offer gone (history 'offer_withdrawn')", r.status === 200 && !(String(jobA.assignment.offer?.worker ?? "") === String(w1)) && jobA.assignmentHistory.some((h) => h.action === "offer_withdrawn"), [r.status, r.body, jobA.assignment]);
+
+// Offer + withdrawal are visible in Admin → Protokoll (audit-logs filtered by the booking)
+r = await call("GET", `/admin/audit-logs?entityId=${jobA._id}&limit=100`, null, adminT);
+const auditActions = (r.body.logs ?? []).map((l) => l.action);
+check("audit log lists the office offer and its withdrawal for the booking", r.status === 200 && auditActions.includes("booking.worker.offered") && auditActions.includes("booking.worker.offer_withdrawn"), auditActions);
+
+// Internal admin notes are audited (before/after), unchanged saves add no entry
+r = await call("PATCH", `/admin/bookings/${jobA._id}/notes`, { adminNotes: "Schlüssel beim Nachbarn" }, adminT);
+await call("PATCH", `/admin/bookings/${jobA._id}/notes`, { adminNotes: "Schlüssel beim Nachbarn" }, adminT);
+const notesAudit = await AuditLog.find({ entityId: jobA._id, action: "booking.notes.updated" }).lean();
+check("admin note → one audit entry 'booking.notes.updated' with before/after (no duplicate for an unchanged save)", r.status === 200 && notesAudit.length === 1 && notesAudit[0].after?.adminNotes === "Schlüssel beim Nachbarn" && notesAudit[0].before?.adminNotes === "", notesAudit);
 
 const { failures, passes } = summary();
 console.log(`\n${passes} passed, ${failures} failed`);

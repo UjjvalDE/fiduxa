@@ -7,25 +7,36 @@ import { toast } from 'sonner';
 import { Button } from '@/componets/ui/button';
 import { Input } from '@/componets/ui/input';
 import { ApiError, api, qs } from '@/lib/api';
-import { useMessages } from '@/lib/i18n/client';
+import { useFormat, useMessages } from '@/lib/i18n/client';
+import common from '@/lib/i18n/messages/common';
 import { cn } from '@/lib/utils';
 
 import dispatchMessages from '../_dispatch-messages';
+import auditMessages from '../protokoll/_messages';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, SectionCard } from '../_components/states';
 import { berlinToday, useApi, useErrorText } from '../_components/use-api';
 import type { DispatchBookingRow, DispatchDetail, DispatchOffer, DispatchOverview } from './_types';
 
 const DAY_MS = 86_400_000;
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-const shortDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return d.toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' });
-};
-const stamp = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '–');
+
+/** Dates in the app language (not the browser's), timestamps in Berlin time, translated service names */
+function useDispatchFormat() {
+  const f = useFormat();
+  const c = useMessages(common);
+  return {
+    shortDate: (iso: string) => f.dateShort(`${iso.slice(0, 10)}T00:00:00Z`),
+    stamp: (iso: string | null | undefined) => f.dateTime(iso),
+    service: (id: string) => (c.services as Record<string, string>)[id] ?? id,
+    /** 24 → "24,0" (de/pl) / "24.0" (en) */
+    decimal: (n: number | null | undefined) => (n == null ? '–' : f.number(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })),
+  };
+}
 
 /** "Waiting for the cleaner to confirm: Name · answer by … (source)" */
 function OfferNote({ offer }: { offer: DispatchOffer }) {
   const t = useMessages(dispatchMessages);
+  const { stamp } = useDispatchFormat();
   return (
     <span className="mt-0.5 block rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900">
       <strong>{t.offerPending}:</strong> {t.offerBy(offer.worker.name ?? '–', stamp(offer.expiresAt))}
@@ -35,10 +46,11 @@ function OfferNote({ offer }: { offer: DispatchOffer }) {
 }
 
 function BookingLine({ b, onOpen, label }: { b: DispatchBookingRow; onOpen: (id: string) => void; label: string }) {
+  const { shortDate, service } = useDispatchFormat();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-0">
       <div className="min-w-0 text-sm">
-        <span className="font-semibold text-pine-dark">{b.reference}</span> · {shortDate(b.date)} {b.slot}–{b.slotEnd} · {b.postcode} · {b.serviceId}
+        <span className="font-semibold text-pine-dark">{b.reference}</span> · {shortDate(b.date)} {b.slot}–{b.slotEnd} · {b.postcode} · {service(b.serviceId)}
         {b.worker?.name && <span className="text-muted-grey"> · {b.worker.name}</span>}
         {b.assignment.score != null && <span className="text-muted-grey"> · {b.assignment.score}</span>}
         {b.assignment.offer && <OfferNote offer={b.assignment.offer} />}
@@ -52,10 +64,13 @@ function BookingLine({ b, onOpen, label }: { b: DispatchBookingRow; onOpen: (id:
 
 function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const t = useMessages(dispatchMessages);
+  const ta = useMessages(auditMessages);
+  const { shortDate, stamp, service, decimal } = useDispatchFormat();
   const errorText = useErrorText();
   const { data, error, loading, reload } = useApi<DispatchDetail>(`/admin/dispatch/bookings/${id}`);
   const [busy, setBusy] = useState<string | null>(null);
   const [removeReason, setRemoveReason] = useState('');
+  const assignable = data?.booking.status === 'confirmed';
 
   const done = () => {
     reload();
@@ -82,7 +97,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
     setBusy('auto');
     try {
       const r = await api.post<{ state: string }>(`/admin/dispatch/bookings/${id}/auto`);
-      toast.success(t.rerunDone(r.state));
+      toast.success(t.rerunDone(t.states[r.state] ?? r.state));
       done();
     } catch (err) {
       toast.error(errorText(err));
@@ -130,12 +145,15 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
       {data && (
         <div className="space-y-6 text-sm">
           <p>
-            {shortDate(data.booking.date)} {data.booking.slot}–{data.booking.slotEnd} · {data.booking.address}, {data.booking.postcode} · {data.booking.serviceId}
+            {shortDate(data.booking.date)} {data.booking.slot}–{data.booking.slotEnd} · {data.booking.address}, {data.booking.postcode} · {service(data.booking.serviceId)}
             {data.booking.extras.length > 0 && ` + ${data.booking.extras.join(', ')}`}
             {' · '}
-            {data.booking.worker?.name ?? t.none} {data.booking.assignment.reasonLabel && `· ${t.reason}: ${data.booking.assignment.reasonLabel}`}
+            {data.booking.worker?.name ?? t.none}{' '}
+            {data.booking.assignment.reason && `· ${t.reason}: ${t.problems[data.booking.assignment.reason] ?? data.booking.assignment.reasonLabel ?? data.booking.assignment.reason}`}
             {data.booking.assignment.offer && <OfferNote offer={data.booking.assignment.offer} />}
           </p>
+          {!assignable && <p className="rounded-md border border-border bg-cream p-3 text-muted-grey">{t.notAssignable}</p>}
+          {assignable && (
           <div className="flex flex-wrap items-end gap-2">
             <Button size="sm" onClick={rerun} disabled={Boolean(busy)}>
               {busy === 'auto' && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -156,6 +174,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </>
             )}
           </div>
+          )}
 
           <div>
             <h3 className="mb-2 font-semibold text-pine-dark">{t.candidates}</h3>
@@ -182,15 +201,15 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
                           {c.name}
                           {current && ` (${t.current})`}
                           {offered && ` (${t.offered})`}
-                          {c.problemLabel && !current && <span className="block">{c.problemLabel}</span>}
+                          {c.problem && !current && <span className="block">{t.problems[c.problem] ?? c.problemLabel ?? c.problem}</span>}
                         </td>
-                        <td className="py-1 pr-2 font-semibold">{c.score}</td>
+                        <td className="py-1 pr-2 font-semibold">{decimal(c.score)}</td>
                         {Object.keys(t.parts).map((k) => (
                           <td key={k} className="py-1 pr-2">{Math.round((c.parts[k] ?? 0) * 100)}</td>
                         ))}
-                        <td className="py-1 pr-2">{c.km ?? '–'}</td>
+                        <td className="py-1 pr-2">{decimal(c.km)}</td>
                         <td className="py-1">
-                          {!current && !offered && (
+                          {assignable && !current && !offered && (
                             <Button size="sm" variant={c.suitable ? 'default' : 'outline'} onClick={() => assign(c.id)} disabled={Boolean(busy)}>
                               {busy === c.id && <Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />}
                               {t.assign}
@@ -210,9 +229,9 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
             <ul className="space-y-1">
               {data.history.map((h, i) => (
                 <li key={i}>
-                  {stamp(h.at)} · <strong>{h.action}</strong>
+                  {stamp(h.at)} · <strong>{t.historyActions[h.action] ?? h.action}</strong>
                   {h.worker?.name && ` · ${h.worker.name}`}
-                  {h.previousWorker?.name && ` (← ${h.previousWorker.name})`} · {h.by?.name ?? t.system} ({h.byRole})
+                  {h.previousWorker?.name && ` (← ${h.previousWorker.name})`} · {h.by?.name ?? t.system} ({t.roles[h.byRole] ?? h.byRole})
                   {h.reason && ` · ${h.reason}`}
                   {h.score != null && ` · ${h.score}`}
                 </li>
@@ -234,7 +253,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
             <ul className="space-y-1">
               {data.audit.map((a, i) => (
                 <li key={i}>
-                  {stamp(a.at)} · {a.action} · {a.actor?.name ?? t.system}
+                  {stamp(a.at)} · {ta.actions[a.action] ?? a.action} · {a.actor?.name ?? t.system}
                 </li>
               ))}
             </ul>
@@ -247,6 +266,7 @@ function DetailPanel({ id, onClose, onChanged }: { id: string; onClose: () => vo
 
 export default function AdminDispatchPage() {
   const t = useMessages(dispatchMessages);
+  const { shortDate, stamp, service, decimal } = useDispatchFormat();
   const [from, setFrom] = useState(berlinToday());
   const [days, setDays] = useState(7);
   const [selected, setSelected] = useState<string | null>(null);
@@ -298,9 +318,9 @@ export default function AdminDispatchPage() {
                 {data.unassigned.map((b) => (
                   <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-0 text-sm">
                     <div>
-                      <span className="font-semibold text-pine-dark">{b.reference}</span> · {shortDate(b.date)} {b.slot}–{b.slotEnd} · {b.postcode} · {b.serviceId}
+                      <span className="font-semibold text-pine-dark">{b.reference}</span> · {shortDate(b.date)} {b.slot}–{b.slotEnd} · {b.postcode} · {service(b.serviceId)}
                       <span className="block text-xs text-muted-grey">
-                        {t.reason}: {b.assignment.reasonLabel ?? t.none} · {t.attempts(b.assignment.attempts)}
+                        {t.reason}: {(b.assignment.reason && t.problems[b.assignment.reason]) ?? b.assignment.reasonLabel ?? t.none} · {t.attempts(b.assignment.attempts)}
                         {b.assignment.escalatedAt && ` · ${t.escalated}`}
                         {b.assignment.customerChoice && ` · ${t.choice[b.assignment.customerChoice] ?? b.assignment.customerChoice}`}
                       </span>
@@ -341,7 +361,7 @@ export default function AdminDispatchPage() {
                               {j.start}–{j.end} {j.reference}
                             </button>
                           ))}
-                          {!d.off && d.windows.length > 0 && <span className="block">{t.free((d.freeMinutes / 60).toFixed(1))}</span>}
+                          {!d.off && d.windows.length > 0 && <span className="block">{t.free(decimal(d.freeMinutes / 60))}</span>}
                         </td>
                       ))}
                     </tr>
@@ -375,7 +395,7 @@ export default function AdminDispatchPage() {
               <ul className="space-y-1 text-sm">
                 {data.emergencies.map((e, i) => (
                   <li key={i}>
-                    {stamp(e.at)} · <strong>{e.reference}</strong> ({shortDate(e.date)} {e.slot}) · {e.kind} · {e.worker?.name ?? '–'} · {e.reason} → {e.replacement ? `${t.replacement}: ${e.replacement.name}` : t.noReplacement}
+                    {stamp(e.at)} · <strong>{e.reference}</strong> ({shortDate(e.date)} {e.slot}) · {t.historyActions[e.kind] ?? e.kind} · {e.worker?.name ?? '–'} · {e.reason} → {e.replacement ? `${t.replacement}: ${e.replacement.name}` : t.noReplacement}
                     <Button size="sm" variant="link" onClick={() => setSelected(e.bookingId)}>{t.open}</Button>
                   </li>
                 ))}
