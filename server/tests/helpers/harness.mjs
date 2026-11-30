@@ -8,7 +8,8 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 export const prepareEnv = (dbName) => {
   const url = new URL(process.env.MONGODB_TEST_URI || "mongodb://127.0.0.1:27999");
-  url.pathname = `/${dbName}`;
+  // E2E_DB_SUFFIX: separate databases per parallel run (e.g. several worktrees)
+  url.pathname = `/${dbName}${process.env.E2E_DB_SUFFIX ? `_${process.env.E2E_DB_SUFFIX}` : ""}`;
   const uri = url.toString();
   if (!/test|e2e|load/i.test(dbName)) throw new Error("Test database name must contain test/e2e/load");
   if (process.env.MONGODB_URI && process.env.MONGODB_URI === uri) throw new Error("Refusing to run against MONGODB_URI");
