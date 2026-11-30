@@ -26,6 +26,16 @@ const createTransporter = (sender) => {
 };
 
 const BOOKING_REF = /FID-\d{4}-\d{5}/;
+
+/**
+ * The SMTP server refused the RECIPIENT with a permanent 5xx reply (e.g. 550
+ * "mailbox unavailable", 556 "domain does not accept mail"): retrying cannot
+ * help, so the mail fails at once instead of 4 more attempts over ~2.5 h.
+ * Login / connection / 4xx problems stay retryable (fixable configuration).
+ */
+export const isPermanentRejection = (error) =>
+  error?.code === "EENVELOPE" && Number(error?.responseCode) >= 500 && Number(error?.responseCode) < 600;
+
 // Retry schedule after a failed delivery (minutes); the 5th failure is final.
 const RETRY_MINUTES = [1, 5, 30, 120];
 export const MAX_EMAIL_ATTEMPTS = 5;
@@ -73,7 +83,7 @@ export const deliverEmail = async (record) => {
   } catch (error) {
     claimed.attempts += 1;
     claimed.lastError = String(error?.message || error).slice(0, 1000);
-    if (claimed.attempts >= MAX_EMAIL_ATTEMPTS) {
+    if (claimed.attempts >= MAX_EMAIL_ATTEMPTS || isPermanentRejection(error)) {
       claimed.status = "failed";
     } else {
       const minutes = RETRY_MINUTES[Math.min(claimed.attempts - 1, RETRY_MINUTES.length - 1)];
@@ -179,6 +189,8 @@ export const trySend = async (label, fn) => {
 
 const LOCALES = { de: "de-DE", en: "en-GB", pl: "pl-PL" };
 const lang = (locale) => (LOCALES[locale] ? locale : "de");
+// 2.5 → "2,5" (de/pl) / "2.5" (en); 100 min → "1,67" instead of 1.6666666666666667
+const formatHours = (h, locale) => Number(h || 0).toLocaleString(LOCALES[locale], { maximumFractionDigits: 2 });
 
 const SERVICE_NAMES = {
   de: {
@@ -211,7 +223,7 @@ const T = {
     appointment: "Termin",
     address: "Adresse",
     duration: "Dauer",
-    hours: (h) => `${h} Std.`,
+    hours: (h) => `${formatHours(h, "de")} Std.`,
     amount: "Betrag",
     paid: "bezahlt",
     invoice: "Sie erhalten eine Rechnung per E-Mail.",
@@ -269,7 +281,7 @@ const T = {
     appointment: "Appointment",
     address: "Address",
     duration: "Duration",
-    hours: (h) => `${h} h`,
+    hours: (h) => `${formatHours(h, "en")} h`,
     amount: "Amount",
     paid: "paid",
     invoice: "You will receive an invoice by email.",
@@ -327,7 +339,7 @@ const T = {
     appointment: "Termin",
     address: "Adres",
     duration: "Czas trwania",
-    hours: (h) => `${h} godz.`,
+    hours: (h) => `${formatHours(h, "pl")} godz.`,
     amount: "Kwota",
     paid: "zapłacono",
     invoice: "Fakturę otrzymasz e-mailem.",
@@ -1109,6 +1121,7 @@ export const sendWelcomeOfferEmail = async ({ to, name, locale, percent, code, e
 // ---------------------------------------------------------------------------
 const GIFT = {
   de: {
+    cardLabel: "FIDUXA · GUTSCHEIN",
     recipientSubject: (from) => `${from} schenkt dir eine Reinigung – dein Fiduxa-Gutschein`,
     recipientTitle: "Du hast einen Fiduxa-Gutschein erhalten!",
     recipientIntro: (from, amount) => `${from} schenkt dir einen Fiduxa-Gutschein über ${amount} – für ein wunderbar sauberes Zuhause.`,
@@ -1126,6 +1139,7 @@ const GIFT = {
     note: "Gutscheine sind Mehrzweck-Gutscheine. Die Umsatzsteuer fällt erst bei der Einlösung an.",
   },
   en: {
+    cardLabel: "FIDUXA · GIFT CARD",
     recipientSubject: (from) => `${from} has given you a cleaning – your Fiduxa gift card`,
     recipientTitle: "You received a Fiduxa gift card!",
     recipientIntro: (from, amount) => `${from} gives you a Fiduxa gift card worth ${amount} – for a beautifully clean home.`,
@@ -1143,6 +1157,7 @@ const GIFT = {
     note: "Gift cards are multi-purpose vouchers. VAT is charged when the card is redeemed.",
   },
   pl: {
+    cardLabel: "FIDUXA · KARTA PODARUNKOWA",
     recipientSubject: (from) => `${from} podarował(a) Ci sprzątanie – Twoja karta podarunkowa Fiduxa`,
     recipientTitle: "Otrzymałeś(-aś) kartę podarunkową Fiduxa!",
     recipientIntro: (from, amount) => `${from} podarował(a) Ci kartę podarunkową Fiduxa o wartości ${amount} – na pięknie czysty dom.`,
@@ -1163,7 +1178,7 @@ const GIFT = {
 
 const giftCardBlock = (card, l, g) => `
   <div style="margin:20px 0;padding:24px;border-radius:16px;background:#174D3A;color:#ffffff;font-family:Arial,sans-serif">
-    <div style="font-size:14px;letter-spacing:2px;opacity:.8">FIDUXA · GUTSCHEIN</div>
+    <div style="font-size:14px;letter-spacing:2px;opacity:.8">${escapeHtml(g.cardLabel)}</div>
     <div style="font-size:36px;font-weight:bold;margin:12px 0">${escapeHtml(formatMoney(card.initialCents, l))}</div>
     <div style="font-size:13px;opacity:.8">${escapeHtml(g.code)}</div>
     <div style="font-size:22px;font-weight:bold;letter-spacing:2px;font-family:monospace">${escapeHtml(card.code)}</div>

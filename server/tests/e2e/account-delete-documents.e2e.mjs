@@ -169,6 +169,15 @@ check("Eva (EU, ID only) accepts the late job", r.status === 200, r.body);
 const mails = (template, to) => EmailMessage.countDocuments({ template, ...(to && { to }) });
 let out = await processDocumentExpiries();
 check("30-day reminder sent once to the cleaner", out.reminders === 1 && (await mails("documentExpiryReminder", "tara@t.local")) === 1, out);
+{
+  // Regression: the greeting interpolated the hello() FUNCTION ("(name) => `Hallo …`")
+  const m = await EmailMessage.findOne({ template: "documentExpiryReminder", to: "tara@t.local" }).lean();
+  check(
+    "reminder greets the cleaner by name (no function source / undefined in text or html)",
+    m.text.startsWith("Hallo Tara Third,") && m.html.includes("Hallo Tara Third,") && !/=>|undefined/.test(m.text + m.html),
+    m.text.slice(0, 80)
+  );
+}
 out = await processDocumentExpiries();
 check("no duplicate reminder on the next run", out.reminders === 0 && (await mails("documentExpiryReminder", "tara@t.local")) === 1, out);
 await call("PATCH", `/admin/workers/${tara._id}/documents/${taraPermit}`, { status: "verified", expiresAt: day(6) }, adminT);

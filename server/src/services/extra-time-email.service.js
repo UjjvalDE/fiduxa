@@ -157,7 +157,7 @@ const sendWorkerMail = ({ booking, worker, template, subject, title, de, en, pai
     html: emailLayout(
       title,
       `<p>Hallo ${escapeHtml(worker.name)},</p><p>${escapeHtml(de)}</p><p style="color:#65736B">${escapeHtml(en)}</p>${rows(pairs)}${button ? emailButton(button.url, button.label) : ""}`,
-      "<p>Dein Fiduxa-Team</p>"
+      "Dein Fiduxa-Team"
     ),
   });
 

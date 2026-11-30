@@ -2,7 +2,7 @@
 // adjustments (pay link, proposal after a duration review, refund, waiver).
 // Rendered through the shared e-mail layout; de / en / pl ("du").
 import { emailButton, emailGreeting, emailLayout, sendRawEmail } from "./email.service.js";
-import { escapeHtml } from "../utils/helpers.js";
+import { escapeHtml, slotLabel } from "../utils/helpers.js";
 import { getSiteUrl } from "../utils/site-url.js";
 
 const LOCALES = { de: "de-DE", en: "en-GB", pl: "pl-PL" };
@@ -61,7 +61,7 @@ export const sendCancellationFeeEmail = async ({ booking, fee }) => {
     fee.outstandingCents > 0 ? t.outstanding(money(fee.outstandingCents, l)) : fee.refundCents > 0 ? t.kept(money(fee.refundCents, l)) : t.keptAll;
   const pairs = [
     [t.reference, booking.reference],
-    [t.appointment, `${day(booking.preferredDate, l)}, ${booking.slot}`],
+    [t.appointment, `${day(booking.preferredDate, l)}, ${slotLabel(booking.slot, booking.slotEnd)}`],
     [t.fee, `${money(fee.feeCents, l)} (${fee.feePct} %)`],
   ];
   return sendRawEmail({
