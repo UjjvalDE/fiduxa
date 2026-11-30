@@ -13,6 +13,7 @@ import {
 } from "../controllers/customer-booking.controller.js";
 import { messageHandlers } from "../controllers/booking-message.controller.js";
 import { createReview } from "../controllers/review.controller.js";
+import { captureMyTip, startMyTip } from "../controllers/tip.controller.js";
 import { getMySeries, listMySeries, skipMyOccurrence, updateMySeries } from "../controllers/recurring-series.controller.js";
 import { dismissMyFeedback, getMyPendingFeedback } from "../controllers/job-feedback.controller.js";
 import { createMyComplaint, listMyBookingComplaints } from "../controllers/complaint.controller.js";
@@ -39,6 +40,9 @@ customerBookingRouter.patch("/:id", editOwnBooking);
 customerBookingRouter.get("/:id/messages", customerMessages.list);
 customerBookingRouter.post("/:id/messages", customerMessages.create);
 customerBookingRouter.post("/:id/review", createReview);
+// Tip for the cleaner after a completed job (PayPal, 100 % to the cleaner)
+customerBookingRouter.post("/:id/tip", requireCompleteProfile, startMyTip);
+customerBookingRouter.post("/:id/tip/capture", captureMyTip);
 // Complaints about the cleaning (own bookings only)
 customerBookingRouter.get("/:id/complaints", listMyBookingComplaints);
 customerBookingRouter.post("/:id/complaints", createMyComplaint);

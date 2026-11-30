@@ -5,9 +5,12 @@ import { testDataPlugin } from "./plugins/test-data.plugin.js";
 // The webhook – never the browser redirect – moves a payment to "paid".
 const paymentSchema = new mongoose.Schema(
   {
-    // What is paid: a booking, a gift card purchase or a price adjustment
+    // What is paid: a booking, a gift card purchase, a price adjustment
     // (difference after an edit / duration review of an already paid booking)
-    purpose: { type: String, enum: ["booking", "gift_card", "adjustment"], default: "booking" },
+    // or a tip for the cleaner (100 % cleaner money – never Fiduxa revenue)
+    purpose: { type: String, enum: ["booking", "gift_card", "adjustment", "tip"], default: "booking" },
+    // purpose "tip": the Tip record (booking is set too, for the admin list)
+    tip: { type: mongoose.Schema.Types.ObjectId, ref: "Tip", default: null },
     // purpose "adjustment": id of the booking.priceAdjustments entry
     adjustment: { type: mongoose.Schema.Types.ObjectId, default: null },
     booking: {

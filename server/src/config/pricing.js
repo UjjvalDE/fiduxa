@@ -99,6 +99,17 @@ export const GIFT_CARDS = {
   maxPerBooking: 3,
 };
 
+// Tips for the cleaner after a completed job (PayPal). 100 % go to the cleaner –
+// no commission, no fee deducted (Fiduxa carries the PayPal fee). Not revenue.
+export const TIPS = {
+  enabled: true,
+  presetAmountsCents: [500, 1000, 1500],
+  minCents: 100, // 1 €
+  maxCents: 20000, // 200 €
+  // How long after completion a tip can be given (same as the review window)
+  windowDays: 60,
+};
+
 // Cleaner pay (placeholder – confirm with your accountant / contracts)
 // Payment options that do not depend on API keys
 export const PAYMENT_OPTIONS = {

@@ -849,6 +849,7 @@ const X = {
     payoutBody: (amount, last4) => `Wir haben ${amount} auf dein Konto mit Endung ${last4 || "–"} überwiesen. Je nach Bank dauert die Gutschrift 1–2 Werktage.`,
     payoutBodyPaypal: (amount, email) => `Wir haben ${amount} an dein PayPal-Konto ${email} gesendet. Das Geld ist in der Regel sofort verfügbar.`,
     payoutJobs: "Aufträge",
+    payoutTips: "davon Trinkgeld",
     payoutButton: "Verdienst ansehen",
   },
   en: {
@@ -865,6 +866,7 @@ const X = {
     payoutBody: (amount, last4) => `We have transferred ${amount} to your account ending in ${last4 || "–"}. Depending on your bank it arrives within 1–2 working days.`,
     payoutBodyPaypal: (amount, email) => `We have sent ${amount} to your PayPal account ${email}. The money is usually available immediately.`,
     payoutJobs: "Jobs",
+    payoutTips: "of which tips",
     payoutButton: "View earnings",
   },
   pl: {
@@ -881,6 +883,7 @@ const X = {
     payoutBody: (amount, last4) => `Przelaliśmy ${amount} na Twoje konto kończące się na ${last4 || "–"}. W zależności od banku środki dotrą w ciągu 1–2 dni roboczych.`,
     payoutBodyPaypal: (amount, email) => `Wysłaliśmy ${amount} na Twoje konto PayPal ${email}. Pieniądze są zwykle dostępne od razu.`,
     payoutJobs: "Zlecenia",
+    payoutTips: "w tym napiwki",
     payoutButton: "Zobacz zarobki",
   },
 };
@@ -934,6 +937,8 @@ export const sendPayoutEmail = async ({ worker, payout }) => {
     ["Ref.", payout.reference],
     [t.amount, amount],
     [x.payoutJobs, String(payout.bookings.length)],
+    // Tips are part of the amount but listed separately
+    ...(payout.tipsCents > 0 ? [[x.payoutTips, formatMoney(payout.tipsCents, l)]] : []),
   ];
   return send({
     template: "payout",

@@ -21,6 +21,7 @@ import { PayoutHistoryTable, PayoutHoldButton, PayoutStatusBadge } from '../_com
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '../_components/states';
 import { apiMessage, useApi, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
+import tipMessages from '../_tip-messages';
 
 const KEYS = ['tab'] as const;
 
@@ -250,7 +251,10 @@ function WorkerGroup({ group, onChanged }: { group: OpenPayoutGroup; onChanged: 
   const t = useMessages(messages);
   const cash = useMessages(cashMessages);
   const f = useFormat();
-  const hasDueJobs = group.jobs.some((job) => job.status === 'due');
+  const tt = useMessages(tipMessages);
+  const tips = group.tips ?? [];
+  // Tips are paid out with the jobs – a cleaner with only due tips can be settled too
+  const hasDueJobs = group.jobs.some((job) => job.status === 'due') || tips.some((tip) => tip.status === 'due');
   const [open, setOpen] = useState(group.dueCents !== 0);
   const tableId = useId();
   const w = group.worker;
@@ -348,6 +352,7 @@ function WorkerGroup({ group, onChanged }: { group: OpenPayoutGroup; onChanged: 
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-xs text-muted-grey sm:px-6">
             <span className="font-medium text-charcoal">{t.sumGross(f.euro(group.grossCents))}</span>
             <span className="font-medium text-charcoal">{t.sumCommission(f.euro(group.commissionCents))}</span>
+            {(group.tipsCents ?? 0) > 0 && <span className="font-medium text-charcoal">{tt.sumTips(f.euro(group.tipsCents ?? 0))}</span>}
             <span>{t.commissionHint}</span>
           </p>
           <table className="w-full min-w-[1180px] text-sm">
@@ -408,6 +413,43 @@ function WorkerGroup({ group, onChanged }: { group: OpenPayoutGroup; onChanged: 
               ))}
             </tbody>
           </table>
+          {tips.length > 0 && (
+            <div className="border-t border-border px-4 py-3 sm:px-6">
+              <h3 className="mb-2 text-sm font-semibold text-pine-dark">{tt.tipsTitle}</h3>
+              <table className="w-full min-w-[640px] text-sm">
+                <thead className="text-left text-xs uppercase tracking-wide text-muted-grey">
+                  <tr>
+                    <th scope="col" className="py-2 pr-4 font-semibold">{tt.colReference}</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">{tt.colReceived}</th>
+                    <th scope="col" className="py-2 pr-4 text-right font-semibold">{tt.colAmount}</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">{tt.colDueAt}</th>
+                    <th scope="col" className="py-2 font-semibold">{tt.colStatus}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tips.map((tip) => (
+                    <tr key={tip._id} className="border-t border-border">
+                      <td className="py-2 pr-4">
+                        {tip.bookingId ? (
+                          <Link href={`/admin/buchungen/${tip.bookingId}`} className="font-mono font-semibold text-pine hover:underline">
+                            {tip.reference}
+                          </Link>
+                        ) : (
+                          <span className="font-mono">{tip.reference || '–'}</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-4 text-muted-grey">{f.dateTime(tip.paidAt)}</td>
+                      <td className="py-2 pr-4 text-right font-semibold tabular-nums">{f.euro(tip.amountCents)}</td>
+                      <td className="py-2 pr-4 text-muted-grey">{tip.dueAt ? f.dateTime(tip.dueAt) : '–'}</td>
+                      <td className="py-2">
+                        <PayoutStatusBadge status={tip.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </section>

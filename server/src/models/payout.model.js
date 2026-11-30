@@ -16,6 +16,9 @@ const payoutSchema = new mongoose.Schema(
     amountCents: { type: Number, required: true },
     currency: { type: String, default: "EUR" },
     bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Booking" }],
+    // Tips paid out with this settlement (100 % cleaner money, listed separately)
+    tips: [{ type: mongoose.Schema.Types.ObjectId, ref: "Tip" }],
+    tipsCents: { type: Number, default: 0 },
     bankAccountLast4: { type: String, default: "" },
     // PayPal payouts: receiver + provider references for reconciliation
     paypalEmail: { type: String, default: "" },

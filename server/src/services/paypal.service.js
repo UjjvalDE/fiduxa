@@ -136,6 +136,7 @@ export const createPayPalOrder = async ({ referenceId, invoiceId, description, a
 export const createPayPalOrderForBooking = async (booking, customerId, { amountCents, siteUrl }) => {
   const open = await Payment.findOne({
     booking: booking._id,
+    purpose: "booking",
     provider: "paypal",
     status: "created",
     mode: paypalMode(), // never reuse a demo order in live mode (or vice versa)

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import Booking from "../models/booking.model.js";
 import Payment from "../models/payment.model.js";
+import Tip from "../models/tip.model.js";
 import { FINANCE, PRICING } from "../config/pricing.js";
 import { todayInBerlin } from "../utils/helpers.js";
 
@@ -21,6 +22,10 @@ import { todayInBerlin } from "../utils/helpers.js";
 //
 // "Fiduxa commission" = gross revenue − cleaner pay (what stays with the
 // platform before VAT, fees, fixed costs and tax).
+//
+// Tips are NOT revenue: they are passed through 100 % to the cleaner and never
+// appear in any figure above (they only touch Tip/Payment records with
+// purpose "tip"). `tips` in the response is shown as a pass-through info line.
 
 const daysInMonth = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
@@ -173,9 +178,17 @@ export const getFinanceOverview = async (req, res, next) => {
       all: new Date(0),
     }[q.period];
     const periodEnd = q.period === "year" ? new Date(Date.UTC(q.year + 1, 0, 1)) : new Date(Date.now() + 86400e3);
-    const [refunds] = await Payment.aggregate([
-      { $match: { status: "refunded", refundedAt: { $gte: periodStart, $lt: periodEnd } } },
-      { $group: { _id: null, cents: { $sum: "$amountCents" }, count: { $sum: 1 } } },
+    const [[refunds], [tips]] = await Promise.all([
+      Payment.aggregate([
+        // Tip refunds are not refunds of revenue
+        { $match: { status: "refunded", purpose: { $ne: "tip" }, refundedAt: { $gte: periodStart, $lt: periodEnd } } },
+        { $group: { _id: null, cents: { $sum: "$amountCents" }, count: { $sum: 1 } } },
+      ]),
+      // Tips received in the period (real money): passed through to the cleaners
+      Tip.aggregate([
+        { $match: { status: "paid", demo: { $ne: true }, paidAt: { $gte: periodStart, $lt: periodEnd } } },
+        { $group: { _id: null, cents: { $sum: "$amountCents" }, count: { $sum: 1 } } },
+      ]),
     ]);
 
     const years = [...new Set(rows.map((r) => Number(r._id.day.slice(0, 4))))].sort();
@@ -192,6 +205,7 @@ export const getFinanceOverview = async (req, res, next) => {
       byMethod: group((r) => r._id.method),
       pipeline: { cents: pipeline?.cents ?? 0, bookings: pipeline?.count ?? 0 },
       refunds: { cents: refunds?.cents ?? 0, count: refunds?.count ?? 0 },
+      tips: { cents: tips?.cents ?? 0, count: tips?.count ?? 0 },
       assumptions: { ...FINANCE, vatRate },
     });
   } catch (error) {

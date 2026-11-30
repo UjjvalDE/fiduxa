@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import Booking from "../models/booking.model.js";
 import Payout from "../models/payout.model.js";
+import Tip from "../models/tip.model.js";
 import User from "../models/user.model.js";
 import { displayPayoutStatus, payoutDayOfMonth, payoutTarget, refreshPayout, settleWorker } from "../services/payout.service.js";
 import { recordAudit } from "../services/audit.service.js";
@@ -12,16 +13,25 @@ import { WORKER_PAY } from "../config/pricing.js";
 export const listOpenPayouts = async (req, res, next) => {
   try {
     const now = new Date();
-    const rows = await Booking.find({ "workerPayout.status": { $in: ["pending", "on_hold", "processing"] } })
-      .select("reference preferredDate assignedWorker workerPayout")
-      .populate("assignedWorker", "name email bankAccountLast4 bankAccountHolder payoutMethod")
-      .sort({ "workerPayout.dueAt": 1 })
-      .lean();
+    const workerFields = "name email bankAccountLast4 bankAccountHolder payoutMethod";
+    const [rows, tips] = await Promise.all([
+      Booking.find({ "workerPayout.status": { $in: ["pending", "on_hold", "processing"] } })
+        .select("reference preferredDate assignedWorker workerPayout")
+        .populate("assignedWorker", workerFields)
+        .sort({ "workerPayout.dueAt": 1 })
+        .lean(),
+      // Tips (real money only) are paid out with the jobs – included in the
+      // amounts, but listed separately
+      Tip.find({ status: "paid", demo: { $ne: true }, "payout.status": { $in: ["pending", "processing"] } })
+        .select("worker booking amountCents paidAt payout")
+        .populate("worker", workerFields)
+        .populate("booking", "reference")
+        .sort({ "payout.dueAt": 1 })
+        .lean(),
+    ]);
 
     const byWorker = new Map();
-    for (const row of rows) {
-      const w = row.assignedWorker;
-      if (!w) continue;
+    const groupOf = (w) => {
       const key = String(w._id);
       if (!byWorker.has(key)) {
         byWorker.set(key, {
@@ -40,10 +50,17 @@ export const listOpenPayouts = async (req, res, next) => {
           processingCents: 0,
           grossCents: 0,
           commissionCents: 0,
+          tipsCents: 0,
           jobs: [],
+          tips: [],
         });
       }
-      const group = byWorker.get(key);
+      return byWorker.get(key);
+    };
+    for (const row of rows) {
+      const w = row.assignedWorker;
+      if (!w) continue;
+      const group = groupOf(w);
       const status = displayPayoutStatus(row.workerPayout);
       // Net amounts: pay minus cash the cleaner already kept
       const net = (row.workerPayout.amountCents ?? 0) - (row.workerPayout.cashHeldCents ?? 0);
@@ -68,6 +85,24 @@ export const listOpenPayouts = async (req, res, next) => {
         status,
       });
     }
+    for (const tip of tips) {
+      if (!tip.worker) continue;
+      const group = groupOf(tip.worker);
+      const status = displayPayoutStatus(tip.payout);
+      if (status === "due") group.dueCents += tip.amountCents;
+      else if (status === "pending") group.pendingCents += tip.amountCents;
+      else group.processingCents += tip.amountCents;
+      group.tipsCents += tip.amountCents;
+      group.tips.push({
+        _id: tip._id,
+        reference: tip.booking?.reference ?? "",
+        bookingId: tip.booking?._id ?? null,
+        amountCents: tip.amountCents,
+        paidAt: tip.paidAt,
+        dueAt: tip.payout?.dueAt ?? null,
+        status,
+      });
+    }
 
     const groups = [...byWorker.values()].sort((a, b) => b.dueCents - a.dueCents);
     return res.json({
@@ -81,6 +116,7 @@ export const listOpenPayouts = async (req, res, next) => {
         processingCents: groups.reduce((s, g) => s + g.processingCents, 0),
         grossCents: groups.reduce((s, g) => s + g.grossCents, 0),
         commissionCents: groups.reduce((s, g) => s + g.commissionCents, 0),
+        tipsCents: groups.reduce((s, g) => s + g.tipsCents, 0),
       },
       now,
       groups,
@@ -120,6 +156,7 @@ export const createWorkerPayout = async (req, res, next) => {
         worker: data.workerId,
         amountCents: payout.amountCents,
         jobs: payout.bookings.length,
+        tipsCents: payout.tipsCents ?? 0,
         provider: payout.provider,
         status: payout.status,
         providerBatchId: payout.providerBatchId,
@@ -177,7 +214,7 @@ export const listPayouts = async (req, res, next) => {
       .sort({ paidAt: -1 })
       .limit(200)
       .lean();
-    return res.json({ success: true, payouts: payouts.map((p) => ({ ...p, jobCount: p.bookings.length })) });
+    return res.json({ success: true, payouts: payouts.map((p) => ({ ...p, jobCount: p.bookings.length, tipCount: p.tips?.length ?? 0 })) });
   } catch (error) {
     next(error);
   }

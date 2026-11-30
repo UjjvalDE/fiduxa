@@ -29,7 +29,7 @@ import { translateApiError } from '@/lib/i18n/api-errors';
 import catalogue from '@/lib/i18n/messages/catalogue';
 import common from '@/lib/i18n/messages/common';
 import profileMessages from '@/lib/i18n/messages/profile';
-import type { Booking, BookingPayment, BookingStatus, BookingWithSeries, CancelPreview, CleanerCard as CleanerCardData, CustomerReview, PublicPricing } from '@/lib/types';
+import type { Booking, BookingPayment, BookingStatus, BookingWithSeries, CancelPreview, CleanerCard as CleanerCardData, CustomerReview, CustomerTip, PublicPricing, TipOptions } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { CleanerAvatar } from '@/componets/site/cleaner-avatar';
 import { MessageThread } from '@/componets/site/message-thread';
@@ -54,6 +54,7 @@ import putzplanMessages from '../_putzplan-messages';
 import feedbackMessages from './feedback-messages';
 import { slotRange } from '../../_shared/slot-range';
 import { ReviewSection } from './review-section';
+import { TipSection } from './tip-section';
 import { ComplaintSection } from './complaint-section';
 import { CustomerAdjustments } from './price-adjustments';
 import { EditBooking } from './booking-edit';
@@ -114,6 +115,10 @@ interface BookingDetailResponse {
   review: CustomerReview | null;
   canReview: boolean;
   unreadMessages: number;
+  /** Optional tip for the cleaner (completed bookings) */
+  tip?: CustomerTip | null;
+  canTip?: boolean;
+  tipOptions?: TipOptions | null;
 }
 
 export function BookingDetail({ id }: { id: string }) {
@@ -126,7 +131,7 @@ export function BookingDetail({ id }: { id: string }) {
 
   const tf = useMessages(feedbackMessages);
   const tpp = useMessages(putzplanMessages);
-  const [detail, setDetail] = useState<Omit<BookingDetailResponse, 'booking'>>({ cleaner: null, review: null, canReview: false, unreadMessages: 0 });
+  const [detail, setDetail] = useState<Omit<BookingDetailResponse, 'booking'>>({ cleaner: null, review: null, canReview: false, unreadMessages: 0, tip: null, canTip: false, tipOptions: null });
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -145,6 +150,9 @@ export function BookingDetail({ id }: { id: string }) {
         review: res.review ?? null,
         canReview: Boolean(res.canReview),
         unreadMessages: res.unreadMessages ?? 0,
+        tip: res.tip ?? null,
+        canTip: Boolean(res.canTip),
+        tipOptions: res.tipOptions ?? null,
       });
     } catch (e) {
       setError(e ?? new Error('unknown'));
@@ -284,6 +292,14 @@ export function BookingDetail({ id }: { id: string }) {
             recurring={booking.frequency !== 'one-time'}
             cash={booking.payment?.method === 'cash' ? { reportedCents: booking.payment.cashCollectedCents ?? null } : null}
             onSaved={(review) => setDetail((d) => ({ ...d, review, canReview: false }))}
+            tipOffered={Boolean(detail.canTip && detail.tipOptions?.enabled)}
+          />
+          <TipSection
+            bookingId={booking._id}
+            cleanerName={detail.cleaner?.firstName ?? (worker ? firstName(worker.name) : '')}
+            tip={detail.tip ?? null}
+            canTip={Boolean(detail.canTip)}
+            options={detail.tipOptions ?? null}
           />
           {booking.status !== 'cancelled' && booking.status !== 'expired' && booking.status !== 'payment_pending' && <ComplaintSection bookingId={booking._id} />}
           <CustomerAdjustments booking={booking} onChanged={load} />

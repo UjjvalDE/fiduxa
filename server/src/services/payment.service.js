@@ -111,6 +111,7 @@ const createStripeCheckout = async (booking, customerId, amountCents) => {
   // Reuse a still-open session (double clicks / reloads)
   const openPayment = await Payment.findOne({
     booking: booking._id,
+    purpose: "booking",
     provider: "stripe",
     status: "created",
     amountCents,
@@ -289,7 +290,7 @@ export const bookingRefundStatus = (payment) => (payment.status === "refunded" ?
  * Returns true on success, false if nothing to refund or the provider failed.
  */
 export const refundBookingPayment = async (booking, { amountCents, reason, by } = {}) => {
-  const payment = await Payment.findOne({ booking: booking._id, purpose: { $ne: "adjustment" }, status: { $in: ["paid", "partially_refunded"] } }).sort({ paidAt: -1 });
+  const payment = await Payment.findOne({ booking: booking._id, purpose: { $nin: ["adjustment", "tip"] }, status: { $in: ["paid", "partially_refunded"] } }).sort({ paidAt: -1 });
   if (!payment?.paymentIntentId) return false;
   if (payment.provider === "paypal" ? !isPayPalConfigured() : !isPaymentConfigured()) return false;
 

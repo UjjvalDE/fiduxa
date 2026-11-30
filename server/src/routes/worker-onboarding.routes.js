@@ -11,6 +11,7 @@ import {
 } from "../controllers/worker-onboarding.controller.js";
 import { disputeReview, listMyReviews } from "../controllers/review.controller.js";
 import { getWorkerPerformance } from "../controllers/worker-performance.controller.js";
+import { getMyTipStats } from "../controllers/tip.controller.js";
 import {
   addHoliday,
   deleteAvatar,
@@ -62,6 +63,7 @@ workerOnboardingRouter.get("/reliability", workerOnly, getMyReliability);
 // Approved cleaners only
 workerOnboardingRouter.get("/calendar", approvedOnly, getCalendar);
 workerOnboardingRouter.get("/earnings", approvedOnly, getEarnings);
+workerOnboardingRouter.get("/tips", approvedOnly, getMyTipStats);
 workerOnboardingRouter.get("/performance", approvedOnly, getWorkerPerformance);
 workerOnboardingRouter.get("/reviews", approvedOnly, listMyReviews);
 workerOnboardingRouter.post("/reviews/:id/dispute", approvedOnly, disputeReview);

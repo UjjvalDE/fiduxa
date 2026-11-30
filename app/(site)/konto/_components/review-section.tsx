@@ -16,6 +16,7 @@ import { StructuredFeedbackFields, emptyStructured, structuredPayload, type Stru
 import { Textarea } from '@/componets/ui/tesxtarea';
 import { ErrorBox, FieldError, inputClass, textareaClass } from '../../buchung/_components/form-field';
 import feedbackMessages from './feedback-messages';
+import tipMessages from './tip-messages';
 
 const MAX_COMMENT = 1000;
 type Detail = 'punctuality' | 'quality' | 'friendliness';
@@ -30,11 +31,14 @@ export function ReviewSection({
   recurring,
   cash,
   onSaved,
+  tipOffered,
 }: {
   bookingId: string;
   cleanerName: string;
   review: CustomerReview | null;
   canReview: boolean;
+  /** A tip can be given → the thank-you box points to it (review step) */
+  tipOffered?: boolean;
   /** Booked duration – prefill for "how long did it actually take?" */
   plannedDurationMinutes?: number | null;
   /** Recurring booking → ask who should clean next time */
@@ -44,6 +48,7 @@ export function ReviewSection({
   onSaved: (review: CustomerReview) => void;
 }) {
   const t = useMessages(feedbackMessages).review;
+  const tt = useMessages(tipMessages);
   const [justSaved, setJustSaved] = useState(false);
 
   if (!review && !canReview) return null;
@@ -61,6 +66,14 @@ export function ReviewSection({
               <div>
                 <p className="m-0 font-bold">{t.thanksTitle}</p>
                 <p className="m-0 mt-1">{t.thanksText}</p>
+                {tipOffered && (
+                  <p className="m-0 mt-2">
+                    {tt.reviewHint}{' '}
+                    <a href="#trinkgeld" className="font-bold text-pine underline-offset-2 hover:underline">
+                      {tt.reviewHintCta}
+                    </a>
+                  </p>
+                )}
               </div>
             </div>
           )}
