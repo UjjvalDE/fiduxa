@@ -5,6 +5,7 @@ import EmailMessage from "../models/email.model.js";
 import { logger } from "../utils/logger.js";
 import { loadBytes } from "./file-store.service.js";
 import { createSmtpTransport, resolveSender } from "../config/mail-senders.js";
+import { trustpilotInviteBcc } from "./trustpilot.service.js";
 
 // ---------------------------------------------------------------------------
 // Transport
@@ -68,6 +69,7 @@ export const deliverEmail = async (record) => {
     const info = await transporter.sendMail({
       from: sender.from,
       to: claimed.to,
+      ...(claimed.bcc && { bcc: claimed.bcc }),
       subject: claimed.subject,
       text: claimed.text,
       html: claimed.html,
@@ -103,11 +105,12 @@ export const deliverEmail = async (record) => {
  * failure does NOT throw – the worker retries with exponential backoff.
  * Resolves with { id, status } ("sent" | "queued" | "failed").
  */
-const send = async ({ to, subject, text, html, template = "", bookingRef = "", attachments }) => {
+const send = async ({ to, bcc = "", subject, text, html, template = "", bookingRef = "", attachments }) => {
   if (!to) throw new Error("E-mail without recipient");
   const ref = bookingRef || `${subject} ${text}`.match(BOOKING_REF)?.[0] || "";
   const record = await EmailMessage.create({
     to,
+    ...(bcc && { bcc }),
     subject,
     text,
     html,
@@ -1413,10 +1416,13 @@ export const sendFeedbackRequestEmail = async ({ booking }) => {
   ];
   // No cleaner on the booking (rare office correction): nothing to rate
   const url = booking.assignedWorker ? customerReviewUrl(booking) : null;
+  // Trustpilot invitation (only while real reviews are on; never for demo-money bookings)
+  const bcc = url && booking.payment?.mode !== "sandbox" ? await trustpilotInviteBcc() : null;
   return send({
     template: "feedbackRequest",
     bookingRef: booking.reference,
     to: booking.customerDetails.email,
+    ...(bcc && { bcc }),
     subject: f.subject(booking.reference),
     text: `${t.hello(booking.customerDetails.name)}
 

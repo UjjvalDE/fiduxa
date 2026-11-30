@@ -7,6 +7,8 @@ import { testDataPlugin } from "./plugins/test-data.plugin.js";
 const emailSchema = new mongoose.Schema(
   {
     to: { type: String, required: true, trim: true, index: true },
+    // Hidden copy, e.g. the Trustpilot invitation address (Automatic Feedback Service)
+    bcc: { type: String, default: "", trim: true },
     subject: { type: String, required: true, maxlength: 500 },
     text: { type: String, default: "" },
     html: { type: String, default: "" },

@@ -1,5 +1,6 @@
 import Review from "../models/review.model.js";
 import Payment from "../models/payment.model.js";
+import { clearTrustpilotCache } from "../services/trustpilot.service.js";
 import { demoModeActive, envPayPalMode, keysConfigured, paypalMode, setPayPalModeOverride } from "../services/paypal-mode.js";
 import Settings from "../models/settings.model.js";
 import { clearHomeTrustCache, defaultHomeReviewsMode } from "./worker-application.controller.js";
@@ -308,6 +309,7 @@ export const setHomeReviewsMode = async (req, res, next) => {
     if (!["showcase", "real"].includes(mode)) return res.status(400).json({ success: false, message: "mode must be showcase or real" });
     const doc = await Settings.findOneAndUpdate({ key: "platform" }, { $set: { homeReviewsMode: mode } }, { upsert: true, returnDocument: "after" });
     clearHomeTrustCache();
+    clearTrustpilotCache();
     await recordAudit({ actor: req.user._id, action: "settings.homeReviewsMode", entityType: "settings", entityId: doc._id, after: { mode } });
     res.json({ success: true, mode });
   } catch (error) {

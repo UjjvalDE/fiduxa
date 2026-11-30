@@ -1,4 +1,5 @@
 import Settings from "../models/settings.model.js";
+import { trustpilotWidget } from "../services/trustpilot.service.js";
 import { SHOWCASE_RATING, SHOWCASE_REVIEWS } from "../config/showcase-reviews.js";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -303,6 +304,7 @@ export const getHomeTrust = async (req, res, next) => {
         reviews: SHOWCASE_REVIEWS,
         cleanerShare: WORKER_PAY.payModel === "commission" ? { minPct: 100 - Math.max(...pcts), maxPct: 100 - Math.min(...pcts) } : null,
         cancellationCutoffHours: OPERATIONS.cancellationCutoffHours,
+        trustpilot: null, // sample reviews → no third-party score next to them
       };
       trustCache = { at: Date.now(), body };
       return res.json(body);
@@ -332,6 +334,8 @@ export const getHomeTrust = async (req, res, next) => {
       }),
       cleanerShare: WORKER_PAY.payModel === "commission" ? { minPct: 100 - Math.max(...pcts), maxPct: 100 - Math.min(...pcts) } : null,
       cancellationCutoffHours: OPERATIONS.cancellationCutoffHours,
+      // Real reviews on → Trustpilot score badge in the footer (when configured)
+      trustpilot: trustpilotWidget(true),
     };
     trustCache = { at: Date.now(), body };
     return res.json(body);

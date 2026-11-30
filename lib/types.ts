@@ -1367,6 +1367,8 @@ export interface HomeTrust {
   /** share of the job price that goes to the cleaner (from the commission ladder) */
   cleanerShare: { minPct: number; maxPct: number } | null;
   cancellationCutoffHours: number;
+  /** Trustpilot badge config – only while real reviews are shown and Trustpilot is configured */
+  trustpilot?: { businessUnitId: string; profileUrl: string } | null;
 }
 
 export type WorkPermit = 'german' | 'eu' | 'settled' | 'residence_work' | 'blue_card' | 'asylum_permit' | 'none';

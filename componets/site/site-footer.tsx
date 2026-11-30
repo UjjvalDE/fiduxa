@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import { Logo } from './logo';
 import { LanguageSwitcher } from './language-switcher';
+import { TrustpilotBadge } from './trustpilot-badge';
 import { useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
 
@@ -46,6 +47,7 @@ export function SiteFooter() {
             ))}
           </nav>
         </div>
+        <TrustpilotBadge />
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} Fiduxa · Berlin</span>
           <div className="items-center">
