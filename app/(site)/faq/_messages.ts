@@ -166,7 +166,7 @@ const de = {
       category: 'Allgemein',
       question: 'Bietet ihr einen Notfall- oder Sofortservice an?',
       answer:
-        'Nein. Termine buchst du frühestens für den nächsten Tag aus unseren freien Zeitfenstern – kurzfristige Noteinsätze bieten wir nicht an. Bei Wasserschäden oder ähnlichen Notfällen wende dich bitte an einen spezialisierten Notdienst.',
+        'Nein. Termine buchst du aus unseren freien Zeitfenstern – frühestens drei Stunden im Voraus, sofern eine Reinigungskraft frei ist. Echte Noteinsätze bieten wir nicht an. Bei Wasserschäden oder ähnlichen Notfällen wende dich bitte an einen spezialisierten Notdienst.',
     },
     {
       id: 'gewerbe',
@@ -336,7 +336,7 @@ const en: Messages = {
       category: 'General',
       question: 'Do you offer an emergency or same-day service?',
       answer:
-        'No. You can book slots from the next day at the earliest from our free time windows – we do not offer short-notice emergency call-outs. For water damage or similar emergencies, please contact a specialist emergency service.',
+        'No. You book from our free time slots – at the earliest three hours ahead, if a cleaner is available. We do not offer real emergency call-outs. For water damage or similar emergencies, please contact a specialist emergency service.',
     },
     {
       id: 'gewerbe',
@@ -511,7 +511,7 @@ const pl: Messages = {
       category: 'Ogólne',
       question: 'Czy oferujecie usługi awaryjne lub natychmiastowe?',
       answer:
-        'Nie. Terminy rezerwujesz najwcześniej na następny dzień z naszych wolnych okien czasowych – nie oferujemy pilnych interwencji. W przypadku zalania lub podobnych sytuacji awaryjnych zwróć się do wyspecjalizowanego pogotowia.',
+        'Nie. Terminy rezerwujesz z naszych wolnych okien czasowych – najwcześniej trzy godziny wcześniej, jeśli osoba sprzątająca jest dostępna. Nie oferujemy prawdziwych interwencji awaryjnych. W przypadku zalania lub podobnych sytuacji awaryjnych zwróć się do wyspecjalizowanego pogotowia.',
     },
     {
       id: 'gewerbe',

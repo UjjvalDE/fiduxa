@@ -15,7 +15,7 @@ const de = {
     { q: 'Muss ich Putzmittel stellen?', a: 'Nein, die Reinigungskraft bringt alles Nötige mit.' },
   ],
   cta: 'Jetzt in Berlin buchen',
-  genericIntro: (d: string) => `Fiduxa vermittelt geprüfte Reinigungskräfte in ${d}.`,
+  genericIntro: (d: string) => `Fiduxa reinigt mit geprüften Reinigungskräften in ${d}.`,
 };
 
 export type DistrictMessages = typeof de;
@@ -35,7 +35,7 @@ const en: DistrictMessages = {
     { q: 'Do I need to provide cleaning supplies?', a: 'No, your cleaner brings everything needed.' },
   ],
   cta: 'Book in Berlin now',
-  genericIntro: (d) => `Fiduxa connects you with vetted cleaners in ${d}.`,
+  genericIntro: (d) => `Fiduxa cleans with vetted cleaners in ${d}.`,
 };
 
 const pl: DistrictMessages = {
@@ -53,7 +53,7 @@ const pl: DistrictMessages = {
     { q: 'Czy muszę zapewnić środki czystości?', a: 'Nie, osoba sprzątająca przynosi wszystko, co potrzebne.' },
   ],
   cta: 'Zarezerwuj w Berlinie',
-  genericIntro: (d) => `Fiduxa łączy Cię ze sprawdzonymi osobami sprzątającymi w dzielnicy ${d}.`,
+  genericIntro: (d) => `Fiduxa sprząta ze sprawdzonymi osobami sprzątającymi w dzielnicy ${d}.`,
 };
 
 export default defineMessages({ de, en, pl });
