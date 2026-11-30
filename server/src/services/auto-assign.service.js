@@ -687,7 +687,23 @@ export const replaceAssignment = (bookingId, { workerId, kind = "removed", reaso
       const doc = await Booking.findOneAndUpdate(
         { _id: booking._id, assignedWorker: workerId, status: "confirmed" },
         {
-          $set: { assignedWorker: null, assignedAt: null, assignedBy: null, "assignment.state": null, "assignment.score": null, "jobOffer.unassignedAlertSentAt": null },
+          $set: {
+            assignedWorker: null,
+            assignedAt: null,
+            assignedBy: null,
+            "assignment.state": null,
+            "assignment.score": null,
+            // Board mode: like a handed-back shift the job is open to EVERY free
+            // cleaner at once (no top-cleaner / plan-cleaner window any more)
+            "jobOffer.priorityWorkers": [],
+            "jobOffer.priorityWorker": null,
+            "jobOffer.priorityUntil": null,
+            "jobOffer.openedAt": new Date(),
+          },
+          // Re-arm the safety nets: the "still no cleaner" admin alert (the
+          // alert query looks for a MISSING field – null would never match) and
+          // the board-mode fallback assignment inside fallbackHours
+          $unset: { "jobOffer.unassignedAlertSentAt": "", "jobOffer.fallbackAt": "" },
           $addToSet: { "assignment.excluded": workerId, ...(["emergency", "no_show"].includes(kind) && { "jobOffer.releasedBy": workerId }) },
           $push: { assignmentHistory: entry(kind === "emergency" ? "emergency" : "removed", { worker: workerId, by, byRole, reason: reason || kind, details: { kind } }) },
         },

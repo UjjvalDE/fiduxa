@@ -12,14 +12,13 @@
 // Original and adjusted end stay visible (timing.*, booking.timeLog).
 import { freeMinutesAfter } from "./job-dispatch.service.js";
 import { slotStartInstant } from "../utils/helpers.js";
-import { logTime, plannedEnd, shiftEnd, snapshotOriginal, toMinutes } from "./extra-time.service.js";
+import { logTime, minutesLeftInDay, plannedEnd, shiftEnd, snapshotOriginal } from "./extra-time.service.js";
 
 export const LATE_START = {
   // Up to this many minutes late: no adjustment at all
   graceMinutes: 15,
 };
 
-const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
 
 /**
  * Record the actual start and apply the late-start rule. Mutates the booking
@@ -48,8 +47,8 @@ export const recordActualStart = async (booking, { now = new Date(), actorId } =
   }
 
   const { minutes: free, next } = await freeMinutesAfter(booking.assignedWorker, booking);
-  const endMinutes = toMinutes(endBefore);
-  const dayLeft = endMinutes == null ? lateMinutes : Math.max(0, LAST_MINUTE_OF_DAY - endMinutes);
+  // Real end (start + booked minutes + held extension), never a wrapped "HH:MM"
+  const dayLeft = minutesLeftInDay(booking);
   const recoveredMinutes = Math.max(0, Math.min(lateMinutes, free, dayLeft));
   const unrecoveredMinutes = lateMinutes - recoveredMinutes;
   const cappedBy = unrecoveredMinutes > 0 && next && free < lateMinutes ? next.reference : null;

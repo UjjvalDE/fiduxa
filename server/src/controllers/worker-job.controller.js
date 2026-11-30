@@ -292,12 +292,19 @@ export const startMyJob = async (req, res, next) => {
     // capped by the next job) under the cleaner's schedule lock
     const now = new Date();
     const lateStart = await withWorkerSchedule(req.user._id, async () => {
+      // Atomic claim: a double tap never starts twice, and a cancellation in the
+      // same moment wins or loses as a whole (cancelBooking claims "confirmed" too)
+      const claimed = await Booking.updateOne({ _id: booking._id, assignedWorker: req.user._id, status: "confirmed" }, { $set: { status: "in_progress" } });
+      if (claimed.modifiedCount !== 1) return null;
       booking.setStatus("in_progress", req.user._id, "Started by worker");
       booking.set("job.startedAt", now);
       const result = await recordActualStart(booking, { now, actorId: req.user._id });
       await booking.save();
       return result;
     });
+    if (!lateStart) {
+      return res.status(409).json({ success: false, code: "BOOKING_CHANGED", message: "This job was changed in the meantime (already started or cancelled). Please reload." });
+    }
 
     return res.json({
       success: true,
@@ -901,9 +908,16 @@ export const releaseJob = async (req, res, next) => {
       });
     }
 
+    // Atomic: still mine and still confirmed (not cancelled / started meanwhile)
+    const handedBack = await Booking.updateOne({ _id: booking._id, assignedWorker: req.user._id, status: "confirmed" }, { $set: { assignedWorker: null }, $unset: { assignedAt: "", assignedBy: "" } });
+    if (handedBack.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, code: "BOOKING_CHANGED", message: "This job was changed in the meantime. Please reload." });
+    }
     booking.assignedWorker = null;
     booking.assignedAt = undefined;
     booking.assignedBy = undefined;
+    // Already written above – never overwrite a cleaner who accepts it right now
+    for (const path of ["assignedWorker", "assignedAt", "assignedBy"]) booking.unmarkModified(path);
     booking.jobOffer.releasedBy.addToSet(req.user._id);
     booking.set("jobOffer.unassignedAlertSentAt", undefined);
     // A cancelled shift is offered to EVERY free cleaner at once – no top-cleaner
@@ -1017,9 +1031,14 @@ export const markOnTheWay = async (req, res, next) => {
       return res.status(409).json({ success: false, message: "This job is not scheduled for today." });
     }
 
-    if (!booking.job?.onTheWayAt) {
-      booking.set("job.onTheWayAt", new Date());
-      await booking.save();
+    // Atomic claim: two parallel taps never send the "on the way" mail twice
+    const at = new Date();
+    const claimed = await Booking.updateOne(
+      { _id: booking._id, assignedWorker: req.user._id, status: "confirmed", "job.onTheWayAt": null },
+      { $set: { "job.onTheWayAt": at } }
+    );
+    if (claimed.modifiedCount === 1) {
+      booking.set("job.onTheWayAt", at);
       await trySend("On the way", () =>
         sendCleanerOnTheWayEmail({ booking, workerName: req.user.name })
       );

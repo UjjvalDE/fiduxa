@@ -35,7 +35,8 @@ import {
   saveScheduleChange,
   workerConflictError,
 } from "./job-dispatch.service.js";
-import { httpError, slotStartInstant } from "../utils/helpers.js";
+import { httpError, slotStartInstant, slotStartTime } from "../utils/helpers.js";
+import { occupiedMinutes } from "../utils/job-span.js";
 import { withLock } from "../utils/lock.js";
 import { addPriceAdjustment, settleAdjustment } from "./money-policies.service.js";
 import {
@@ -143,6 +144,28 @@ const answerDeadline = (booking, origin, now = Date.now()) => {
   return new Date(Math.max(latest, now + EXTRA_TIME.minAnswerMinutes * MIN));
 };
 
+/**
+ * Minutes left until 23:59 of the job day after the job's CURRENT end (booked
+ * duration + late-start recovery + held extension). Times are "HH:MM" of the
+ * job day, so a job never runs past midnight (same cap as the late-start
+ * recovery) – otherwise slotEnd would wrap to "00:20".
+ */
+export const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
+export const minutesLeftInDay = (booking) => {
+  const start = toMinutes(slotStartTime(booking.slot));
+  if (start == null) return Infinity;
+  return Math.max(0, LAST_MINUTE_OF_DAY - (start + occupiedMinutes(booking)));
+};
+
+/** 409 EXTENSION_PAST_MIDNIGHT when `minutes` more would end after 23:59 */
+const assertFitsDay = (booking, minutes) => {
+  if (minutes <= minutesLeftInDay(booking)) return;
+  throw Object.assign(httpError(409, "This much extra time would run past midnight. Please choose fewer minutes."), {
+    code: "EXTENSION_PAST_MIDNIGHT",
+    maxMinutes: minutesLeftInDay(booking),
+  });
+};
+
 /** The longer job must not run into the cleaner's next job (incl. travel buffer) */
 const extensionConflict = async (booking, minutes) => {
   if (OPERATIONS.extraTimeBlockedByNextJob === false || !booking.assignedWorker) return null;
@@ -194,6 +217,7 @@ export const createExtensionRequest = async (bookingId, actor, { origin, minutes
         { code: "EXTENSION_OPEN" }
       );
     }
+    assertFitsDay(booking, minutes);
     const conflict = await extensionConflict(booking, minutes);
     if (conflict) throw workerConflictError(conflict, conflictMessage(origin, conflict));
 
@@ -307,6 +331,8 @@ export const decideExtension = async (bookingId, adjustmentId, decision, { actor
     } else {
       // Hold the minutes in the cleaner's schedule while the payment is pending;
       // atomic overlap re-check under the cleaner's schedule lock.
+      // The end may have moved since the request (late start) – still same day?
+      assertFitsDay(booking, adjustment.minutes);
       adjustment.status = "open";
       changeHold(booking, adjustment.minutes);
       logTime(booking, { type: "extension_accepted", byRole: role, by: actor._id, minutes: adjustment.minutes, fromEnd: plannedEnd(booking), toEnd: shiftEnd(booking, adjustment.minutes), adjustment: adjustment._id, note: "waiting for payment" });
@@ -424,15 +450,32 @@ export const expireOpenRequestsOnJobEnd = async (booking) => {
 
 /** Scheduler sweep: expire requests whose deadline passed. Returns the count. */
 export const expireStaleExtraTimeRequests = async (now = new Date()) => {
-  const bookings = await Booking.find({
+  const due = await Booking.find({
     priceAdjustments: { $elemMatch: { origin: { $in: ["cleaner", "customer"] }, status: "proposed", expiresAt: { $lte: now } } },
-  }).limit(200);
+  })
+    .select("_id")
+    .limit(200)
+    .lean();
   let count = 0;
-  for (const booking of bookings) {
-    const expired = [];
-    for (const a of booking.priceAdjustments) if (expireIfDue(booking, a, now)) expired.push(a);
+  for (const { _id } of due) {
+    // Same lock as answering / requesting: an answer in the last second and
+    // the sweep never both change the request (no "expired" with held time)
+    let booking;
+    let expired = [];
+    try {
+      ({ booking, expired } = await withExtensionLock(_id, async () => {
+        const fresh = await Booking.findById(_id);
+        const list = [];
+        if (!fresh) return { booking: null, expired: list };
+        for (const a of fresh.priceAdjustments) if (expireIfDue(fresh, a, now)) list.push(a);
+        if (list.length) await fresh.save();
+        return { booking: fresh, expired: list };
+      }));
+    } catch (error) {
+      console.error(`Extra-time expiry failed for booking ${_id}:`, error.message); // next run retries
+      continue;
+    }
     if (!expired.length) continue;
-    await booking.save();
     for (const a of expired) {
       count++;
       await notifyExpired(booking, a);
@@ -530,8 +573,10 @@ export const extensionOptions = async (booking) => {
   if (open && !(open.status === "proposed" && open.expiresAt && new Date(open.expiresAt) <= new Date())) {
     return { possible: false, reason: "open", options: [] };
   }
-  const free =
+  const nextJobFree =
     OPERATIONS.extraTimeBlockedByNextJob === false ? Infinity : (await freeMinutesAfter(booking.assignedWorker._id ?? booking.assignedWorker, booking)).minutes;
+  // Never past midnight of the job day either
+  const free = Math.min(nextJobFree, minutesLeftInDay(booking));
   return {
     possible: true,
     options: EXTRA_TIME.options.map((minutes) => ({

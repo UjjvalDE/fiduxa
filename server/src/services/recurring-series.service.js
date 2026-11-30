@@ -202,7 +202,17 @@ const createOccurrence = async (series, date, now) => {
   }
   const estimate = quote.estimate;
   const payable = quote.lines.payableCents;
-  const online = t.paymentMethod === "online" && isOnlinePaymentAvailable() && payable >= 50;
+  // Production (NODE_ENV=production or PAYMENT_REQUIRE_ONLINE=1): an occurrence
+  // is never confirmed unpaid "on invoice" – every non-cash plan pays each
+  // occurrence online (also plans whose first booking was covered by a gift
+  // card). Online payment down → no occurrence now, the office is told and the
+  // next run tries again. Dev/test keep the invoice fallback.
+  const requireOnline = process.env.NODE_ENV === "production" || process.env.PAYMENT_REQUIRE_ONLINE === "1";
+  if (requireOnline && t.paymentMethod !== "cash" && payable >= 50 && !isOnlinePaymentAvailable()) {
+    await noteProblem(series, date, "payment_unavailable", "Online-Zahlung nicht verfügbar – Termin wird beim nächsten Lauf erneut versucht");
+    return { booking: null, advance: false };
+  }
+  const online = (t.paymentMethod === "online" || (requireOnline && t.paymentMethod !== "cash")) && isOnlinePaymentAvailable() && payable >= 50;
   const method = t.paymentMethod === "cash" ? "cash" : online ? pickMethod() ?? "invoice" : "invoice";
   const reference = await generateBookingReference();
   // Priority window only when the preferred cleaner can actually take the job –
