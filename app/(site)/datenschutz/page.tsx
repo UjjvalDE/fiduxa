@@ -227,6 +227,15 @@ const CONTENT: Record<Locale, () => Content> = {
               Reichst du eine Beschwerde ein, verarbeiten wir deine Angaben und hochgeladene Fotos, um den Fall zu prüfen und zu lösen (Art. 6 Abs.
               1 lit. b und f DSGVO).
             </p>
+            <p>
+              <strong>Trustpilot:</strong> Sobald wir echte Kundenbewertungen auf unserer Website anzeigen, laden wir dich nach einer
+              abgeschlossenen Reinigung zusätzlich über die Trustpilot A/S (Pilestræde 58, 1112 Kopenhagen, Dänemark) zu einer Bewertung ein. Dazu
+              erhält Trustpilot deinen Namen, deine E-Mail-Adresse und die Buchungsreferenz. Ob du eine Bewertung abgibst, entscheidest du selbst.
+              Im Fußbereich der Website zeigen wir dann außerdem unsere Trustpilot-Bewertung über ein Widget von Trustpilot an; dabei wird deine
+              IP-Adresse an Trustpilot übertragen. Rechtsgrundlage ist unser berechtigtes Interesse an echten, unabhängigen Kundenbewertungen (Art.
+              6 Abs. 1 lit. f DSGVO). Du kannst der Einladung jederzeit widersprechen, z. B. per E-Mail an uns. Weitere Informationen:
+              https://legal.trustpilot.com/for-reviewers/end-user-privacy-terms
+            </p>
           </>
         ),
       },
@@ -580,6 +589,14 @@ const CONTENT: Record<Locale, () => Content> = {
             <p>
               If you submit a complaint, we process your details and uploaded photos in order to review and resolve the case (Art. 6(1)(b) and (f)
               GDPR).
+            </p>
+            <p>
+              <strong>Trustpilot:</strong> Once we show real customer reviews on our website, we additionally invite you to leave a review via
+              Trustpilot A/S (Pilestræde 58, 1112 Copenhagen, Denmark) after a completed cleaning. For this, Trustpilot receives your name, email
+              address and booking reference. Whether you leave a review is up to you. In the website footer we then also show our Trustpilot rating
+              via a Trustpilot widget, which transfers your IP address to Trustpilot. The legal basis is our legitimate interest in genuine,
+              independent customer reviews (Art. 6(1)(f) GDPR). You can object to the invitation at any time, e.g. by emailing us. More information:
+              https://legal.trustpilot.com/for-reviewers/end-user-privacy-terms
             </p>
           </>
         ),
@@ -938,6 +955,15 @@ const CONTENT: Record<Locale, () => Content> = {
             <p>
               Jeśli złożysz reklamację, przetwarzamy Twoje dane i przesłane zdjęcia, aby sprawdzić i rozwiązać sprawę (art. 6 ust. 1 lit. b i f
               RODO).
+            </p>
+            <p>
+              <strong>Trustpilot:</strong> Gdy zaczniemy pokazywać na stronie prawdziwe opinie klientów, po zakończonym sprzątaniu zaprosimy Cię
+              dodatkowo do wystawienia opinii za pośrednictwem Trustpilot A/S (Pilestræde 58, 1112 Kopenhaga, Dania). W tym celu Trustpilot
+              otrzymuje Twoje imię i nazwisko, adres e-mail oraz numer rezerwacji. To, czy wystawisz opinię, zależy wyłącznie od Ciebie. W stopce
+              strony pokazujemy wtedy również naszą ocenę Trustpilot za pomocą widżetu Trustpilot – Twój adres IP jest przy tym przekazywany do
+              Trustpilot. Podstawą prawną jest nasz prawnie uzasadniony interes w prawdziwych, niezależnych opiniach klientów (art. 6 ust. 1 lit. f
+              RODO). W każdej chwili możesz sprzeciwić się zaproszeniu, np. pisząc do nas e-mail. Więcej informacji:
+              https://legal.trustpilot.com/for-reviewers/end-user-privacy-terms
             </p>
           </>
         ),
