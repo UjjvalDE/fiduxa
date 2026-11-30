@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, createElement, useContext, useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { useLocale } from '@/lib/i18n/client';
@@ -24,12 +24,24 @@ const loadPricing = () => {
   return pricingPromise;
 };
 
+// Server-rendered pages pass the pricing they already loaded (PricingSeed), so the
+// first HTML shows real prices instead of "Preise werden geladen…" (search engines,
+// link previews, slow devices) – the browser then reuses it without a second request.
+const PricingSeedContext = createContext<PublicPricing | null>(null);
+
+export function PricingSeed({ value, children }: { value: PublicPricing | null; children: React.ReactNode }) {
+  if (value && !pricingPromise) pricingPromise = Promise.resolve(value);
+  return createElement(PricingSeedContext.Provider, { value }, children);
+}
+
 export function usePricing() {
   const { locale } = useLocale();
-  const [pricing, setPricing] = useState<PublicPricing | null>(null);
+  const seed = useContext(PricingSeedContext);
+  const [pricing, setPricing] = useState<PublicPricing | null>(seed);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (seed) return;
     let active = true;
     loadPricing()
       .then((data) => active && setPricing(data))
@@ -38,7 +50,7 @@ export function usePricing() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; the message language is not a reason to refetch
-  }, []);
+  }, [seed]);
 
   return { pricing, error, loading: !pricing && !error };
 }

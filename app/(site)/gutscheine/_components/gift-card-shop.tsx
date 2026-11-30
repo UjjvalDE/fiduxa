@@ -83,7 +83,7 @@ function loadDraft(): Draft | null {
 
 type Errors = Partial<Record<'amount' | 'recipientName' | 'recipientEmail' | 'senderName' | 'message' | 'deliveryDate' | 'method', string>>;
 
-export function GiftCardShop() {
+export function GiftCardShop({ initialConfig = null }: { initialConfig?: GiftCardConfig | null } = {}) {
   const t = useMessages(messages);
   const tf = t.form;
   const f = useFormat();
@@ -93,7 +93,8 @@ export function GiftCardShop() {
   const errorText = useErrorText();
   const { user, status } = useAuth();
   const config = useApi<GiftCardConfig & { success: boolean }>('/gift-cards/config');
-  const cfg = config.data;
+  // Server-loaded config renders the shop right away (no "Gutscheine werden geladen…" in the first HTML)
+  const cfg = config.data ?? initialConfig;
 
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [hydrated, setHydrated] = useState(false);

@@ -44,7 +44,7 @@ export default async function GiftCardsPage() {
             ))}
           </ul>
           <Suspense>
-            <GiftCardShop />
+            <GiftCardShop initialConfig={config} />
           </Suspense>
         </div>
       </section>

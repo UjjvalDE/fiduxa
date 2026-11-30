@@ -9,19 +9,24 @@ import { getExtrasContent } from '../_shared/catalogue';
 import { DurationSteps, HourlyPriceTable, PaymentFacts, PricingOverview, WorkedExample } from './_components/pricing-overview';
 import { EstimateCalculator } from './_components/estimate-calculator';
 import messages from './_messages';
+import { serverApiGet } from '../_shared/server-api';
+import { PricingSeed } from '../_shared/use-pricing';
+import type { PublicPricing } from '@/lib/types';
 
 export function generateMetadata(): Metadata {
   const t = getMessages(messages).page;
   return { title: t.metaTitle, description: t.metaDescription };
 }
 
-export default function PreisePage() {
+export default async function PreisePage() {
+  const pricing = (await serverApiGet<{ pricing: PublicPricing }>('/pricing', { revalidate: 60 }))?.pricing ?? null;
   const t = getMessages(messages).page;
   const tt = getMessages(messages).table;
   const c = getMessages(common);
   const extras = getExtrasContent(getLocale());
 
   return (
+    <PricingSeed value={pricing}>
     <>
       <PageHero
         eyebrow={t.eyebrow}
@@ -164,5 +169,6 @@ export default function PreisePage() {
         </div>
       </section>
     </>
+    </PricingSeed>
   );
 }
