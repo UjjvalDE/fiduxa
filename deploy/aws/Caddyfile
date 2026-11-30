@@ -6,6 +6,14 @@
 (fiduxa_site) {
 	encode zstd gzip
 
+	# The site uses no Next.js Server Actions. Scanners POST fake ones
+	# (Next-Action header), which made Next.js 13.5 log a TypeError and answer
+	# 500 – refuse them here instead.
+	@nextAction header Next-Action *
+	handle @nextAction {
+		respond 404
+	}
+
 	# Public site: no password gate
 	@api path /api/* /ready /health
 	handle @api {

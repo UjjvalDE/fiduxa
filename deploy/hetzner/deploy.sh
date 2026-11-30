@@ -8,6 +8,7 @@ git reset --hard origin/main
 cd deploy/hetzner
 docker compose --env-file .env up -d --build --remove-orphans
 docker image prune -f >/dev/null
+docker builder prune -f --filter until=72h >/dev/null || true
 
 # Wait for the API to report ready
 for i in $(seq 1 30); do
