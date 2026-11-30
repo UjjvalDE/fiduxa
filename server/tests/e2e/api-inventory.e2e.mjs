@@ -129,7 +129,9 @@ check("worker job routes require an approved cleaner", jobsNotApproved.length ==
 // Rate limiters are switched off in this process (DISABLE_RATE_LIMIT), so the
 // production wiring is inspected in a child process with the real limiters.
 {
-  const { spawnSync } = await import("node:child_process");
+  // execFile (async): spawnSync would block this process – and the API server
+  // running in it – long enough for keep-alive sockets to be reset under load
+  const { execFile } = await import("node:child_process");
   const script = `
     process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "inventory-only";
     delete process.env.DISABLE_RATE_LIMIT; delete process.env.TRUST_PROXY;
@@ -137,7 +139,11 @@ check("worker job routes require an approved cleaner", jobsNotApproved.length ==
     const { default: app } = await import(${JSON.stringify(ROOT + "/src/app.js")});
     console.log(JSON.stringify(listRoutes(app).map((r) => [r.method + " " + r.path, r.chain.filter((c) => c === "rateLimit").length])));
     process.exit(0);`;
-  const out = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, LOG_LEVEL: "silent" } });
+  const out = await new Promise((resolve) =>
+    execFile(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LOG_LEVEL: "silent" } }, (error, stdout, stderr) =>
+      resolve({ stdout: stdout ?? "", stderr: `${stderr ?? ""}${error ? ` ${error.message}` : ""}` })
+    )
+  );
   const limits = new Map(JSON.parse(out.stdout.trim().split("\n").pop() || "[]"));
   // probes and provider webhooks are registered before the limiter on purpose
   const PRE_LIMIT = new Set(["GET /api/v1/ready", "POST /api/v1/payments/webhook", "POST /api/v1/payments/paypal/webhook"]);
@@ -156,12 +162,16 @@ const fill = (path, value) =>
     .replace(/:[A-Za-z]+/g, value);
 
 const raw = async (method, path, { token, body, rawBody, contentType = "application/json", headers = {} } = {}) => {
-  const res = await fetch(origin + path, {
-    method,
-    redirect: "manual",
-    headers: { ...(body !== undefined || rawBody !== undefined ? { "Content-Type": contentType } : {}), ...(token && { Authorization: `Bearer ${token}` }), ...headers },
-    body: rawBody !== undefined ? rawBody : body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const send = () =>
+    fetch(origin + path, {
+      method,
+      redirect: "manual",
+      headers: { ...(body !== undefined || rawBody !== undefined ? { "Content-Type": contentType } : {}), ...(token && { Authorization: `Bearer ${token}` }), ...headers },
+      body: rawBody !== undefined ? rawBody : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  // One retry on a client-side socket error (a reused keep-alive connection
+  // closed by the server on a busy machine) – a status code is never retried
+  const res = await send().catch(send);
   const text = await res.text();
   let json = null;
   try {
