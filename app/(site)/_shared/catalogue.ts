@@ -94,11 +94,16 @@ export const CONTACT = {
   phoneHref: 'tel:+4915566074974',
 };
 
-// Company data (Impressum, invoices). Keep in sync with INVOICING in server/src/config/pricing.js.
+// Company data (Impressum, AGB, Datenschutz, Widerruf). Fiduxa is a sole
+// proprietorship (Einzelunternehmen): not entered in the commercial register,
+// no VAT ID / tax number yet – never add invented identifiers here.
+// Keep in sync with INVOICING in server/src/config/pricing.js.
 export const COMPANY = {
-  name: 'Fiduxa GmbH & Co. KG',
+  name: 'Fiduxa',
+  // TODO(owner): full legal first + last name
+  owner: 'Ujjval',
   street: 'Putlitzstraße 4',
   postcode: '10551',
   city: 'Berlin',
-  representative: 'Ujjval',
+  billingEmail: 'billing@fiduxa-cleaning.com',
 };

@@ -53,6 +53,7 @@ const T = {
     customer: "Rechnungsempfänger",
     issuer: "Rechnungssteller",
     taxId: "Steuernummer / USt-IdNr.",
+    owner: "Inhaber",
     email: "E-Mail",
     position: "Position",
     amount: "Betrag",
@@ -111,6 +112,7 @@ const T = {
     customer: "Bill to",
     issuer: "Issuer",
     taxId: "Tax number / VAT ID",
+    owner: "Owner",
     email: "Email",
     position: "Item",
     amount: "Amount",
@@ -169,6 +171,7 @@ const T = {
     customer: "Nabywca",
     issuer: "Wystawca",
     taxId: "Numer podatkowy / NIP UE",
+    owner: "Właściciel",
     email: "E-mail",
     position: "Pozycja",
     amount: "Kwota",
@@ -290,7 +293,29 @@ const PAGE = { left: 50, right: 545, width: 495 };
 const GREEN = "#174D3A";
 const GREY = "#65736B";
 
-const issuerLines = () => [INVOICING.companyName, ...(INVOICING.addressLines ?? [])].filter(Boolean);
+// Issuer identity. Fiduxa is a sole proprietorship (Einzelunternehmen): the
+// owner's name is printed with the business name ("Inhaber: …") unless the
+// configured company name already contains it. Without `t` (page header) the
+// short form is used.
+const ownerLine = (t) => {
+  const owner = String(INVOICING.owner ?? "").trim();
+  if (!t || !owner || String(INVOICING.companyName ?? "").includes(owner)) return "";
+  return `${t.owner}: ${owner}`;
+};
+const issuerLines = (t) => [INVOICING.companyName, ownerLine(t), ...(INVOICING.addressLines ?? [])].filter(Boolean);
+
+const footerLinesFor = (t) =>
+  [
+    issuerLines(t).join(" · "),
+    [INVOICING.taxId && `${t.taxId}: ${INVOICING.taxId}`, INVOICING.phone && `Tel. ${INVOICING.phone}`, INVOICING.email && `${t.email}: ${INVOICING.email}`]
+      .filter(Boolean)
+      .join(" · "),
+  ].filter(Boolean);
+
+/** Footer lines of invoice / § 35a statement PDFs: issuer identity, tax id, contact */
+export const invoiceFooterLines = (locale) => footerLinesFor(T[lang(locale)]);
+/** Issuer block of invoice / § 35a statement PDFs */
+export const invoiceIssuerLines = (locale) => issuerLines(T[lang(locale)]);
 
 const header = (doc, title, subtitle) => {
   doc.fillColor(GREEN).font("Helvetica-Bold").fontSize(20).text("Fiduxa", PAGE.left, 50);
@@ -326,7 +351,7 @@ const rule = (doc, y, color = "#D9E2DC") => {
 };
 
 const footer = (doc, t) => {
-  const lines = [issuerLines().join(" · "), [INVOICING.taxId && `${t.taxId}: ${INVOICING.taxId}`, INVOICING.phone && `Tel. ${INVOICING.phone}`, INVOICING.email && `${t.email}: ${INVOICING.email}`].filter(Boolean).join(" · "), INVOICING.managingDirector && `Geschäftsführer: ${INVOICING.managingDirector}`].filter(Boolean);
+  const lines = footerLinesFor(t);
   // Footer sits inside the bottom margin – lift the margin so pdfkit does not
   // push it onto a second page.
   const bottom = doc.page.margins.bottom;
@@ -364,7 +389,7 @@ export const renderInvoicePdf = async ({ booking, number, issuedAt, figures }) =
   const cd = booking.customerDetails ?? {};
   block(doc, PAGE.left, 120, t.customer, [cd.name, cd.address, `${cd.postcode ?? ""} Berlin`.trim(), cd.email]);
   block(doc, 330, 120, t.issuer, [
-    ...issuerLines(),
+    ...issuerLines(t),
     INVOICING.taxId ? `${t.taxId}: ${INVOICING.taxId}` : "",
     INVOICING.email ? `${t.email}: ${INVOICING.email}` : "",
   ], 215);
@@ -577,7 +602,7 @@ export const renderTaxStatementPdf = async ({ user, year, invoices, locale }) =>
   header(doc, t.statementTitle, t.statementFor(year));
 
   block(doc, PAGE.left, 120, t.customer, [user.name, user.email]);
-  block(doc, 330, 120, t.issuer, [...issuerLines(), INVOICING.taxId ? `${t.taxId}: ${INVOICING.taxId}` : ""], 215);
+  block(doc, 330, 120, t.issuer, [...issuerLines(t), INVOICING.taxId ? `${t.taxId}: ${INVOICING.taxId}` : ""], 215);
 
   let y = 200;
   doc.font("Helvetica").fontSize(10).fillColor("#24312B").text(t.statementIntro(user.name, year), PAGE.left, y, { width: PAGE.width });
