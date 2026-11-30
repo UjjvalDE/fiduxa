@@ -83,20 +83,35 @@ export const slotLabel = (start, end) => {
   return end ? `${start}–${end}` : start;
 };
 
+// UTC offset (whole hours) of the business time zone on a calendar day.
+// Performance: slotStartInstant runs hundreds of thousands of times per
+// availability calculation (every start time × cleaner × job). Creating an
+// Intl.DateTimeFormat per call made a cold /bookings/availability/days take
+// seconds of blocked event loop, so the formatter and the per-day offset are
+// cached (bounded; the key includes the zone, so a config change is safe).
+const hourFormatters = new Map();
+const dayOffsets = new Map();
+const zoneOffsetHours = (dayMs, timeZone) => {
+  const key = `${timeZone}|${dayMs}`;
+  const hit = dayOffsets.get(key);
+  if (hit !== undefined) return hit;
+  let formatter = hourFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" });
+    hourFormatters.set(timeZone, formatter);
+  }
+  const offset = Number(formatter.format(new Date(dayMs + 12 * 60 * 60 * 1000))) - 12;
+  if (dayOffsets.size >= 5000) dayOffsets.clear();
+  dayOffsets.set(key, offset);
+  return offset;
+};
+
 // Real instant when a slot starts in Berlin (handles CET/CEST automatically)
 export const slotStartInstant = (date, slot) => {
   const day = parseCalendarDate(date);
   const [hours, minutes] = slotStartTime(slot).split(":").map(Number);
 
-  const noonUtc = new Date(day.getTime() + 12 * 60 * 60 * 1000);
-  const berlinHourAtNoonUtc = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: OPERATIONS.timezone,
-      hour: "2-digit",
-      hourCycle: "h23",
-    }).format(noonUtc)
-  );
-  const offsetHours = berlinHourAtNoonUtc - 12;
+  const offsetHours = zoneOffsetHours(day.getTime(), OPERATIONS.timezone);
 
   return new Date(
     day.getTime() + (hours - offsetHours) * 60 * 60 * 1000 + (minutes || 0) * 60 * 1000

@@ -24,6 +24,13 @@ jobs:
       - run: npx tsc --noEmit -p .
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - run: npm run test:unit
+      # Same build the server runs during deploy – a broken build fails here,
+      # before anything is copied to production.
+      - run: npx next build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_OUTPUT_STANDALONE: "1"
 
   backend:
     name: Backend unit + e2e
