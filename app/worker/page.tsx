@@ -44,6 +44,7 @@ import { PageSkeleton, PortalCard, StatTile } from './_components/portal-ui';
 import { SetupChecklist } from './_components/setup';
 import { StatusBanner } from './_components/status-banner';
 import { canEditProfile, setupComplete, useWorkerOverview } from './_components/worker-context';
+import { openSetupSteps, setupNoticeHref } from './_components/setup-steps';
 
 // ---------------------------------------------------------------------------
 // Jobs tabs (open / today / upcoming / past)
@@ -248,11 +249,17 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
 
       {!setupComplete(data) && (
         <Link
-          href="/worker/einrichtung"
+          href={setupNoticeHref(data.checklist)}
           className="flex min-h-[52px] items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="flex-1">{t.setupIncomplete}</span>
+          <span className="flex-1">
+            {t.setupIncomplete(
+              openSetupSteps(data.checklist)
+                .map((s) => home.checklist[s.key])
+                .join(', ')
+            )}
+          </span>
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       )}

@@ -1,31 +1,40 @@
 'use client';
 
-import { CheckCircle2, Circle } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
 
 import { useMessages } from '@/lib/i18n/client';
 import type { PayoutMethod, WorkerOverview, WorkerProfile } from '@/lib/types';
 
 import messages from '../_messages';
+import { setupSteps } from './setup-steps';
 import { isProfileComplete, useWorkerOverview } from './worker-context';
 
 export function SetupChecklist({ overview }: { overview: WorkerOverview }) {
   const t = useMessages(messages).home;
   const { checklist } = overview;
-  const items = [
-    { label: t.checklist.email, done: checklist.emailVerified },
-    { label: t.checklist.profile, done: checklist.profileComplete },
-    { label: t.checklist.bank, done: checklist.bankDetailsComplete },
-  ];
+  const items = setupSteps(checklist).map((s) => ({ ...s, label: t.checklist[s.key] }));
   return (
     <ol className="space-y-2">
       {items.map((item) => (
-        <li key={item.label} className="flex items-center gap-3 text-base">
+        <li key={item.key} className="flex items-center gap-3 text-base">
           {item.done ? (
             <CheckCircle2 className="h-6 w-6 shrink-0 text-pine" aria-hidden="true" />
           ) : (
             <Circle className="h-6 w-6 shrink-0 text-sage" aria-hidden="true" />
           )}
-          <span className={item.done ? 'text-charcoal' : 'font-medium text-charcoal'}>{item.label}</span>
+          {/* Open documents step: lead straight to the upload page */}
+          {!item.done && item.key === 'documents' ? (
+            <Link
+              href={item.href}
+              className="flex min-h-[44px] flex-1 items-center gap-1 font-medium text-pine-dark underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {item.label}
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className={item.done ? 'text-charcoal' : 'font-medium text-charcoal'}>{item.label}</span>
+          )}
           <span className="sr-only">{item.done ? t.itemDone : t.itemOpen}</span>
         </li>
       ))}

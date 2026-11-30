@@ -561,7 +561,8 @@ export interface WorkerOverview {
     reviewNote: string;
     memberSince: string;
   };
-  checklist: { emailVerified: boolean; profileComplete: boolean; bankDetailsComplete: boolean };
+  /** documentsVerified: every required verification document checked by the office */
+  checklist: { emailVerified: boolean; profileComplete: boolean; bankDetailsComplete: boolean; documentsVerified: boolean };
   canAccessJobs: boolean;
   stats: WorkerStats | null;
   earnings: EarningsSummary | null;

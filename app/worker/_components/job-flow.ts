@@ -26,6 +26,16 @@ export function translateWorkerMessage(message: string, locale: Locale): string 
   if (conflict) return t.alreadyHaveJob(conflict[1]);
   const cutoff = message.match(/^Jobs can be handed back up to (\d+) hours before the start/);
   if (cutoff) return t.releaseCutoff(Number(cutoff[1]));
+  // Extra time (shift-time management)
+  const overlap = message.match(/^Extra time would overlap your next job (\S+) \(incl\. (\d+) min travel\)/);
+  if (overlap) return t.extraOverlap(overlap[1], Number(overlap[2]));
+  if (message === 'Extra time can only be requested while the job is in progress.') return t.extraOnlyRunning;
+  if (message === 'There is already an open extra-time request for this job.') return t.extraAlreadyOpen;
+  if (message === 'This request is waiting for the other party.') return t.extraWaiting;
+  if (message === 'This extra-time request has expired.') return t.extraExpired;
+  if (message === 'Request not found.') return t.extraNotFound;
+  const choose = message.match(/^Please choose ([\d, ]+) minutes\.$/);
+  if (choose) return t.extraChoose(choose[1]);
   return null;
 }
 
