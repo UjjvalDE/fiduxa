@@ -70,7 +70,9 @@ const DE: Dict = {
   'The payment provider is currently unavailable. Please try again later.':
     'Unser Zahlungsanbieter ist gerade nicht erreichbar. Bitte versuche es später erneut.',
   'Online payment is not configured yet. Please contact us to pay by invoice.':
-    'Online-Zahlung ist noch nicht verfügbar. Du erhältst eine Rechnung.',
+    'Online-Zahlung ist gerade nicht verfügbar. Bitte kontaktiere uns, damit wir dir eine Zahlung per Rechnung ermöglichen.',
+  'Online payment is temporarily unavailable. Please try again later.':
+    'Die Online-Zahlung ist gerade nicht verfügbar. Bitte versuche es später erneut – es wurde nichts gebucht und nichts abgebucht.',
   'Please enter a valid 5-digit postcode.': 'Bitte gib eine gültige 5-stellige Postleitzahl ein.',
   'This postcode is not yet in our service area.': 'Diese Postleitzahl liegt noch nicht in unserem Servicegebiet.',
   'We are available in your area.': 'Gute Nachricht: Wir sind in deinem Gebiet verfügbar.',
@@ -361,6 +363,8 @@ const PL: Dict = {
     'Operator płatności jest chwilowo niedostępny. Spróbuj później.',
   'Online payment is not configured yet. Please contact us to pay by invoice.':
     'Płatność online nie jest jeszcze dostępna. Otrzymasz fakturę.',
+  'Online payment is temporarily unavailable. Please try again later.':
+    'Płatność online jest chwilowo niedostępna. Spróbuj ponownie później – nic nie zostało zarezerwowane ani pobrane.',
   'Please enter a valid 5-digit postcode.': 'Podaj prawidłowy 5-cyfrowy kod pocztowy.',
   'This postcode is not yet in our service area.': 'Ten kod pocztowy nie jest jeszcze w naszym obszarze działania.',
   'We are available in your area.': 'Dobra wiadomość: działamy w Twojej okolicy.',
