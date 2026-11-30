@@ -140,6 +140,24 @@ check("…so it is not on the open board for anybody", !(await openRefs(benT)).i
 r = await call("POST", `/worker/jobs/${occ2._id}/accept`, null, benT);
 check("another cleaner cannot take it → 409", r.status === 409, r.body);
 
+// ---------- Cleaner view: plan on the job page + planned dates in the calendar ----------
+r = await call("GET", `/worker/jobs/${occ2._id}`, null, annaT);
+const rec = r.body.job?.recurring;
+check("job page shows the plan: weekly, Anna is the regular cleaner, later dates planned",
+  r.status === 200 && rec?.frequency === "weekly" && rec.status === "active" && rec.regular === true &&
+  rec.upcoming.some((u) => u.date === day(24) && u.kind === "planned" && u.slot === "09:00" && u.slotEnd === "11:00") &&
+  !rec.upcoming.some((u) => u.date === day(17)) && r.body.job.series === undefined,
+  r.body.job && { recurring: rec, series: r.body.job.series });
+check("…an occurrence created but not Anna's is shown without its booking id",
+  rec?.upcoming.filter((u) => u.kind !== "mine").every((u) => !u.bookingId) ?? false, rec?.upcoming);
+r = await call("GET", `/worker/calendar?from=${day(0)}&to=${day(40)}`, null, annaT);
+check("calendar: planned dates of Anna's plan (not the day that already has a booking)",
+  r.status === 200 && r.body.planned.some((p) => p.date === day(24) && p.regular && p.frequency === "weekly" && p.slot === "09:00") &&
+  !r.body.planned.some((p) => p.date === day(17)) && r.body.jobs.some((j) => j.date === day(17)),
+  r.body.planned);
+r = await call("GET", `/worker/calendar?from=${day(0)}&to=${day(40)}`, null, benT);
+check("…another cleaner's calendar does not show that plan", r.status === 200 && r.body.planned.length === 0, r.body.planned);
+
 // ---------- Customer API: list, skip, pause, resume, end ----------
 r = await call("GET", "/customer/series", null, custT);
 check("GET /customer/series lists the plan with next date, cleaner and upcoming occurrences",

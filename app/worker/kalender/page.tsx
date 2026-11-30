@@ -2,19 +2,20 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarOff, ChevronLeft, ChevronRight, Clock, MapPin } from 'lucide-react';
+import { CalendarOff, ChevronLeft, ChevronRight, Clock, MapPin, Repeat } from 'lucide-react';
 
 import { Button } from '@/componets/ui/button';
 import { Skeleton } from '@/componets/ui/skeleton';
 import { RequireRole } from '@/lib/auth';
 import { useFormat, useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
-import type { CalendarJob, Holiday, WeeklyWindow, WorkerCalendarResponse } from '@/lib/types';
+import type { CalendarJob, Holiday, PlannedShift, WeeklyWindow, WorkerCalendarResponse } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/app/admin/_components/states';
 import { useApi } from '@/app/admin/_components/use-api';
 
 import portalMessages from '../_portal-messages';
+import recurringMessages from '../_recurring-messages';
 import { JobStatusBadge } from '../_components/job-card';
 import cashMessages from '../_cash-messages';
 import { CashBadge, useJobTime } from '../_components/cash';
@@ -93,8 +94,12 @@ function CalendarView() {
   const f = useFormat();
   const jobTime = useJobTime();
   const cm = useMessages(cashMessages);
+  const r = useMessages(recurringMessages);
   const today = berlinToday();
-  const [cursor, setCursor] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) - 1 }));
+  const [cursor, setCursor] = useState(() => ({
+    year: Number(today.slice(0, 4)),
+    month: Number(today.slice(5, 7)) - 1,
+  }));
   const grid = useMonthGrid(cursor.year, cursor.month);
   const { data, error, loading, reload } = useApi<WorkerCalendarResponse>(`/worker/calendar?from=${grid.from}&to=${grid.to}`);
   // useApi keeps the previous month while loading – don't draw it into the new grid
@@ -110,10 +115,33 @@ function CalendarView() {
     return map;
   }, [current]);
 
+  // Later dates of recurring plans (no booking yet) – shown dashed
+  const plannedByDay = useMemo(() => {
+    const map = new Map<string, PlannedShift[]>();
+    (current?.planned ?? []).forEach((p) => {
+      const list = map.get(p.date) ?? [];
+      list.push(p);
+      map.set(p.date, list);
+    });
+    return map;
+  }, [current]);
+  const plannedLabel = (p: PlannedShift) => r.plannedTitle(r.rhythm[p.frequency] ?? p.frequency);
+
   const holidays = current?.holidays ?? [];
   const availability = current?.availability ?? [];
   const workdays = new Set(availability.map((w) => w.weekday));
   const monthJobs = (current?.jobs ?? []).filter((j) => j.date.startsWith(grid.prefix));
+  const monthPlanned = (current?.planned ?? []).filter((p) => p.date.startsWith(grid.prefix));
+  type AgendaItem = { kind: 'job'; job: CalendarJob } | { kind: 'planned'; planned: PlannedShift };
+  const agenda: AgendaItem[] = [
+    ...monthJobs.map((job) => ({ kind: 'job' as const, job })),
+    ...monthPlanned.map((planned) => ({ kind: 'planned' as const, planned })),
+  ].sort((x, y) => {
+    const a = x.kind === 'job' ? x.job : x.planned;
+    const b = y.kind === 'job' ? y.job : y.planned;
+    return a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot);
+  });
+  const agendaDate = (item: AgendaItem) => (item.kind === 'job' ? item.job.date : item.planned.date);
   const monthTitle = new Date(Date.UTC(cursor.year, cursor.month, 1)).toLocaleDateString(f.tag, {
     month: 'long',
     year: 'numeric',
@@ -142,7 +170,12 @@ function CalendarView() {
             {!today.startsWith(grid.prefix) ? (
               <button
                 type="button"
-                onClick={() => setCursor({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) - 1 })}
+                onClick={() =>
+                  setCursor({
+                    year: Number(today.slice(0, 4)),
+                    month: Number(today.slice(5, 7)) - 1,
+                  })
+                }
                 className="min-h-[32px] text-xs font-semibold text-pine underline-offset-2 hover:underline"
               >
                 {t.today}
@@ -178,6 +211,9 @@ function CalendarView() {
                 {grid.days.map((day) => {
                   const inMonth = day.startsWith(grid.prefix);
                   const jobs = jobsByDay.get(day) ?? [];
+                  const planned = plannedByDay.get(day) ?? [];
+                  const plannedShown = planned.slice(0, Math.max(0, 3 - jobs.length));
+                  const hidden = jobs.length + planned.length - Math.min(3, jobs.length) - plannedShown.length;
                   const holiday = isHoliday(day, holidays);
                   const isToday = day === today;
                   const dayNum = Number(day.slice(8, 10));
@@ -185,6 +221,7 @@ function CalendarView() {
                     f.dateLong(day),
                     holiday ? t.holiday : null,
                     jobs.length ? t.jobsOnDay(jobs.length) : null,
+                    ...planned.map(plannedLabel),
                   ]
                     .filter(Boolean)
                     .join(', ');
@@ -194,8 +231,9 @@ function CalendarView() {
                       className={cn(
                         'relative flex min-h-[56px] flex-col rounded-lg border p-1 sm:min-h-[96px]',
                         inMonth ? 'border-border bg-white' : 'border-transparent bg-cream/50 text-muted-grey',
-                        holiday && 'border-amber-200 bg-amber-50 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(245,158,11,0.12)_6px,rgba(245,158,11,0.12)_12px)]',
-                        isToday && 'ring-2 ring-pine'
+                        holiday &&
+                          'border-amber-200 bg-amber-50 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(245,158,11,0.12)_6px,rgba(245,158,11,0.12)_12px)]',
+                        isToday && 'ring-2 ring-pine',
                       )}
                     >
                       <span className="sr-only">{srLabel}</span>
@@ -203,7 +241,7 @@ function CalendarView() {
                         aria-hidden="true"
                         className={cn(
                           'text-xs font-semibold sm:text-sm',
-                          isToday ? 'text-pine' : inMonth ? 'text-charcoal' : 'text-muted-grey'
+                          isToday ? 'text-pine' : inMonth ? 'text-charcoal' : 'text-muted-grey',
                         )}
                       >
                         {dayNum}
@@ -214,7 +252,7 @@ function CalendarView() {
                         </span>
                       )}
                       {/* Phones: dots, the whole cell jumps to the agenda entry */}
-                      {jobs.length > 0 && (
+                      {jobs.length + planned.length > 0 && (
                         <a
                           href={`#day-${day}`}
                           className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
@@ -223,6 +261,9 @@ function CalendarView() {
                           <span className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-0.5" aria-hidden="true">
                             {jobs.slice(0, 3).map((j) => (
                               <span key={j._id} className={cn('h-1.5 w-1.5 rounded-full', DOT_CLASSES[j.status] ?? 'bg-gray-400')} />
+                            ))}
+                            {plannedShown.map((p) => (
+                              <span key={`${p.seriesId}-${p.slot}`} className="h-1.5 w-1.5 rounded-full border border-pine bg-white" />
                             ))}
                           </span>
                         </a>
@@ -236,7 +277,7 @@ function CalendarView() {
                               title={`${jobTime(j.slot, j.slotEnd, j.durationMinutes)} · ${c.services[j.serviceId] ?? j.serviceId}${j.cash ? ` · ${cm.badgeLong}` : ''}`}
                               className={cn(
                                 'block truncate rounded border px-1 py-0.5 text-[11px] font-medium leading-tight hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                JOB_STATUS_CLASSES[j.status] ?? 'border-gray-200 bg-gray-100 text-gray-700'
+                                JOB_STATUS_CLASSES[j.status] ?? 'border-gray-200 bg-gray-100 text-gray-700',
                               )}
                             >
                               <span className="block truncate">{jobTime(j.slot, j.slotEnd, j.durationMinutes)}</span>
@@ -251,10 +292,25 @@ function CalendarView() {
                             </Link>
                           </li>
                         ))}
-                        {jobs.length > 3 && (
+                        {plannedShown.map((p) => (
+                          <li key={`${p.seriesId}-${p.slot}`}>
+                            <a
+                              href={`#day-${day}`}
+                              title={`${plannedLabel(p)} · ${jobTime(p.slot, p.slotEnd, p.durationMinutes)} · ${c.services[p.serviceId] ?? p.serviceId}`}
+                              className="block truncate rounded border border-dashed border-pine/60 bg-white px-1 py-0.5 text-[11px] font-medium leading-tight text-pine hover:bg-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span className="block truncate">{jobTime(p.slot, p.slotEnd, p.durationMinutes)}</span>
+                              <span className="flex items-center gap-1">
+                                <Repeat className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{r.planned}</span>
+                              </span>
+                            </a>
+                          </li>
+                        ))}
+                        {hidden > 0 && (
                           <li>
                             <a href={`#day-${day}`} className="text-[11px] font-semibold text-pine hover:underline">
-                              +{jobs.length - 3}
+                              +{hidden}
                             </a>
                           </li>
                         )}
@@ -277,6 +333,11 @@ function CalendarView() {
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm border border-amber-200 bg-amber-100" /> {t.holiday}
               </span>
+              {(current?.planned?.length ?? 0) > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full border border-pine bg-white" /> {r.planned}
+                </span>
+              )}
               {workdays.size > 0 && (
                 <span className="flex items-center gap-1.5">
                   <span className="h-1 w-4 rounded-full bg-sage" /> {t.workday}
@@ -300,47 +361,84 @@ function CalendarView() {
               ))}
             </ul>
           )}
-          {monthJobs.length === 0 ? (
+          {agenda.length === 0 ? (
             <p className="text-sm text-muted-grey">{t.noJobs}</p>
           ) : (
             <ul className="space-y-2">
-              {monthJobs.map((j, i) => (
-                <li key={j._id} id={i === 0 || monthJobs[i - 1].date !== j.date ? `day-${j.date}` : undefined} className="scroll-mt-32">
-                  <Link
-                    href={`/worker/jobs/${j._id}`}
-                    className="flex items-center gap-3 rounded-xl border border-border p-3 transition hover:border-sage focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <div
-                      className={cn(
-                        'flex w-12 shrink-0 flex-col items-center rounded-lg py-1 text-center',
-                        j.date === today ? 'bg-pine text-white' : 'bg-cream text-pine-dark'
-                      )}
-                    >
-                      <span className="text-[11px] font-medium uppercase">{a.weekdaysShort[weekdayOf(j.date) - 1]}</span>
-                      <span className="text-lg font-bold leading-none">{Number(j.date.slice(8, 10))}</span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex min-w-0 items-center gap-2 font-semibold text-pine-dark">
-                        <span className="truncate">{c.services[j.serviceId] ?? j.serviceId}</span>
-                        {j.cash && <CashBadge className="shrink-0" />}
-                      </p>
-                      <p className="flex flex-wrap items-center gap-x-3 text-sm text-charcoal">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
-                          {jobTime(j.slot, j.slotEnd, j.durationMinutes)}
+              {monthPlanned.length > 0 && <li className="text-xs text-muted-grey">{r.plannedHint}</li>}
+              {agenda.map((item, i) => {
+                const anchor = i === 0 || agendaDate(agenda[i - 1]) !== agendaDate(item) ? `day-${agendaDate(item)}` : undefined;
+                if (item.kind === 'planned') {
+                  const p = item.planned;
+                  return (
+                    <li key={`${p.seriesId}-${p.date}-${p.slot}`} id={anchor} className="scroll-mt-32">
+                      <div className="flex items-center gap-3 rounded-xl border border-dashed border-sage p-3">
+                        <div className="flex w-12 shrink-0 flex-col items-center rounded-lg border border-dashed border-sage py-1 text-center text-pine-dark">
+                          <span className="text-[11px] font-medium uppercase">{a.weekdaysShort[weekdayOf(p.date) - 1]}</span>
+                          <span className="text-lg font-bold leading-none">{Number(p.date.slice(8, 10))}</span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-pine-dark">{c.services[p.serviceId] ?? p.serviceId}</p>
+                          <p className="flex flex-wrap items-center gap-x-3 text-sm text-charcoal">
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
+                              {jobTime(p.slot, p.slotEnd, p.durationMinutes)}
+                            </span>
+                            {p.postcode && (
+                              <span className="flex items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
+                                {p.postcode}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <span className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-sage px-2 py-0.5 text-xs font-semibold text-pine">
+                          <Repeat className="h-3 w-3" aria-hidden="true" />
+                          {plannedLabel(p)}
                         </span>
-                        {j.postcode && (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
-                            {j.postcode}
-                          </span>
+                      </div>
+                    </li>
+                  );
+                }
+                const j = item.job;
+                return (
+                  <li key={j._id} id={anchor} className="scroll-mt-32">
+                    <Link
+                      href={`/worker/jobs/${j._id}`}
+                      className="flex items-center gap-3 rounded-xl border border-border p-3 transition hover:border-sage focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div
+                        className={cn(
+                          'flex w-12 shrink-0 flex-col items-center rounded-lg py-1 text-center',
+                          j.date === today ? 'bg-pine text-white' : 'bg-cream text-pine-dark',
                         )}
-                      </p>
-                    </div>
-                    <JobStatusBadge status={j.status} />
-                  </Link>
-                </li>
-              ))}
+                      >
+                        <span className="text-[11px] font-medium uppercase">{a.weekdaysShort[weekdayOf(j.date) - 1]}</span>
+                        <span className="text-lg font-bold leading-none">{Number(j.date.slice(8, 10))}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex min-w-0 items-center gap-2 font-semibold text-pine-dark">
+                          <span className="truncate">{c.services[j.serviceId] ?? j.serviceId}</span>
+                          {j.cash && <CashBadge className="shrink-0" />}
+                        </p>
+                        <p className="flex flex-wrap items-center gap-x-3 text-sm text-charcoal">
+                          <span className="flex items-center gap-1">
+                            <Clock className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
+                            {jobTime(j.slot, j.slotEnd, j.durationMinutes)}
+                          </span>
+                          {j.postcode && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
+                              {j.postcode}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <JobStatusBadge status={j.status} />
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </PortalCard>
