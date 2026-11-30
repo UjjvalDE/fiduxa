@@ -77,7 +77,7 @@ const de = {
       allGood: 'Dein Profil ist komplett und deine Zahlen sind top. Danke für deine tolle Arbeit!',
     },
     hintAction: { photo: 'Foto hochladen', profile: 'Profil bearbeiten' },
-    setupIncomplete: 'Deine Einrichtung ist noch nicht vollständig (z. B. Bankverbindung).',
+    setupIncomplete: (open: string) => `Deine Einrichtung ist noch nicht vollständig. Noch offen: ${open}.`,
   },
   setup: {
     title: 'Einrichtung',
@@ -332,7 +332,7 @@ const en: PortalMessages = {
       allGood: 'Your profile is complete and your numbers are great. Thank you for your excellent work!',
     },
     hintAction: { photo: 'Upload photo', profile: 'Edit profile' },
-    setupIncomplete: 'Your setup is not complete yet (e.g. bank details).',
+    setupIncomplete: (open) => `Your setup is not complete yet. Still open: ${open}.`,
   },
   setup: {
     title: 'Setup',
@@ -583,7 +583,7 @@ const pl: PortalMessages = {
       allGood: 'Twój profil jest kompletny, a liczby świetne. Dziękujemy za Twoją pracę!',
     },
     hintAction: { photo: 'Dodaj zdjęcie', profile: 'Edytuj profil' },
-    setupIncomplete: 'Twoja konfiguracja nie jest jeszcze kompletna (np. dane bankowe).',
+    setupIncomplete: (open) => `Twoja konfiguracja nie jest jeszcze kompletna. Do zrobienia: ${open}.`,
   },
   setup: {
     title: 'Konfiguracja',

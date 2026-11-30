@@ -8,6 +8,8 @@ import { useAuth } from '@/lib/auth';
 import type { WorkerOverview } from '@/lib/types';
 import { type ApiState, useApi } from '@/app/admin/_components/use-api';
 
+import { isSetupComplete } from './setup-steps';
+
 const WorkerContext = createContext<ApiState<WorkerOverview> | null>(null);
 
 function Loader({ children }: { children: React.ReactNode }) {
@@ -35,4 +37,4 @@ export const isProfileComplete = (p: { address?: string; serviceAreas?: string[]
 export const canEditProfile = (o: WorkerOverview) =>
   o.checklist.emailVerified && (o.worker.workerStatus === 'pending_review' || o.worker.workerStatus === 'approved');
 
-export const setupComplete = (o: WorkerOverview) => Object.values(o.checklist).every(Boolean);
+export const setupComplete = (o: WorkerOverview) => isSetupComplete(o.checklist);

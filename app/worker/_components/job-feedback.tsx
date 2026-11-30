@@ -10,12 +10,13 @@ import { Button } from '@/componets/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/componets/ui/dialog';
 import { Label } from '@/componets/ui/lable';
 import { Textarea } from '@/componets/ui/tesxtarea';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useFormat, useMessages } from '@/lib/i18n/client';
 import type { FeedbackPendingItem, WorkerExtraTimeRequest } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import feedbackMessages from '../_feedback-messages';
+import { useWorkerErrorText } from './job-flow';
 
 // Owner rule: a cleaner asks for 15, 30, 45 or 60 more minutes
 const MINUTE_OPTIONS = [15, 30, 45, 60];
@@ -39,6 +40,7 @@ export function ExtraTimePanel({
   onChange: () => void;
 }) {
   const t = useMessages(feedbackMessages).extra;
+  const errorText = useWorkerErrorText();
   const f = useFormat();
   const id = useId();
   const [minutes, setMinutes] = useState(30);
@@ -69,7 +71,7 @@ export function ExtraTimePanel({
       setReason('');
       onChange();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(errorText(err));
     } finally {
       setPending(false);
     }
@@ -84,7 +86,7 @@ export function ExtraTimePanel({
       toast.success(decision === 'accept' ? t.acceptedToast : t.declinedToast);
       onChange();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(errorText(err));
     } finally {
       setBusyId(null);
     }
@@ -252,6 +254,7 @@ const EMPTY: Scores = { experience: null, customerRating: null, homeCondition: n
 /** Internal feedback pop-up for one completed job */
 export function WorkerFeedbackDialog({ item, onClose }: { item: FeedbackPendingItem | null; onClose: () => void }) {
   const t = useMessages(feedbackMessages).feedback;
+  const errorText = useWorkerErrorText();
   const [scores, setScores] = useState<Scores>(EMPTY);
   const [had, setHad] = useState<boolean | null>(null);
   const [diffTags, setDiffTags] = useState<string[]>([]);
@@ -302,7 +305,7 @@ export function WorkerFeedbackDialog({ item, onClose }: { item: FeedbackPendingI
       toast.success(t.thanks);
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(errorText(err));
     } finally {
       setPending(false);
     }

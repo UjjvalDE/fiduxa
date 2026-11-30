@@ -755,16 +755,24 @@ function CashCard({ cash }: { cash: NonNullable<WorkerJobWithSlot['cash']> }) {
 /** Pay − cash kept = net payout for one job */
 function PayBreakdown({ payout }: { payout: NonNullable<WorkerJobWithSlot['workerPayout']> }) {
   const t = useMessages(cashMessages).pay;
+  const e = useMessages(portalMessages).earnings;
   const f = useFormat();
   const cash = payout.cashHeldCents ?? 0;
   const net = payout.amountCents - cash;
+  // Commission pay (job price − commission) has no hourly rate: "3 h × €18" would not add up
+  const calc =
+    payout.basis === 'commission' && payout.grossCents != null && payout.commissionPct != null
+      ? e.calcCommission(
+          f.euro(payout.grossCents),
+          payout.commissionPct,
+          f.euro(payout.commissionCents ?? payout.grossCents - payout.amountCents)
+        )
+      : `${f.hours(payout.minutes)} × ${f.euro(payout.rateCents)}`;
   if (cash <= 0) {
     return (
       <div>
         <p className="text-2xl font-bold text-pine-dark">{f.euro(payout.amountCents)}</p>
-        <p className="text-sm text-muted-grey">
-          {f.hours(payout.minutes)} × {f.euro(payout.rateCents)}
-        </p>
+        <p className="text-sm text-muted-grey">{calc}</p>
       </div>
     );
   }
@@ -774,9 +782,7 @@ function PayBreakdown({ payout }: { payout: NonNullable<WorkerJobWithSlot['worke
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-charcoal">
             {t.gross}
-            <span className="block text-xs text-muted-grey">
-              {f.hours(payout.minutes)} × {f.euro(payout.rateCents)}
-            </span>
+            <span className="block text-xs text-muted-grey">{calc}</span>
           </dt>
           <dd className="font-semibold text-charcoal">{f.euro(payout.amountCents)}</dd>
         </div>

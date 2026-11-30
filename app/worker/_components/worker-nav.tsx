@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Award, BadgePercent, CalendarDays, ClipboardList, Clock, FileCheck, Home, UserRound, Wallet } from 'lucide-react';
@@ -11,6 +12,9 @@ import { cn } from '@/lib/utils';
 import portalMessages from '../_portal-messages';
 import accountMessages from '@/app/_account/messages';
 import { canEditProfile, setupComplete, useWorkerOverview } from './worker-context';
+
+/** Tabs that fit side by side in the phone bar without cutting labels */
+const MAX_FIXED_TABS = 5;
 
 type Item = { href: string; label: string; short?: string; icon: typeof Home; badge?: boolean };
 
@@ -87,18 +91,33 @@ export function WorkerNavBottom() {
   const items = useNavItems();
   const pathname = usePathname() ?? '';
   const t = useMessages(portalMessages).nav;
+  const listRef = useRef<HTMLUListElement>(null);
+  // Up to 9 sections: squeezed into 390 px every label was cut off ("Einri…", "Verdi…").
+  // With more than 5 the bar scrolls sideways (half-visible last tab hints at more).
+  const scrolls = (items?.length ?? 0) > MAX_FIXED_TABS;
+  useEffect(() => {
+    if (!scrolls) return;
+    const active = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [pathname, scrolls]);
   if (!items || items.length < 2) return null;
   return (
     <nav
       aria-label={t.label}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
     >
-      <ul className="flex">
+      <ul
+        ref={listRef}
+        className={cn(
+          'flex',
+          scrolls && 'snap-x overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+        )}
+      >
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
           return (
-            <li key={item.href} className="min-w-0 flex-1">
+            <li key={item.href} className={scrolls ? 'w-[4.5rem] shrink-0 snap-start' : 'min-w-0 flex-1'}>
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
