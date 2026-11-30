@@ -129,7 +129,7 @@ export const startTip = async ({ booking, customer, amountCents }) => {
  * Credit a paid tip payment to its Tip exactly once (atomic pending → paid).
  * Returns the Tip when it was credited now, null when it already was.
  */
-const creditTip = async (payment) => {
+export const creditTip = async (payment) => {
   const paidAt = payment.paidAt ?? new Date();
   const demo = isDemoPaymentMode(payment.mode);
   const tip = await Tip.findOneAndUpdate(

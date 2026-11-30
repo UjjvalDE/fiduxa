@@ -19,13 +19,14 @@
 // payments do not qualify (§ 35a Abs. 5 S. 3 EStG requires a bank transfer).
 import { isDemoPaymentMode } from "./paypal-mode.js";
 import PDFDocument from "pdfkit";
-import { keys, loadBytes, removeStoredKeys, storeBytes } from "./file-store.service.js";
+import { keys, loadBytes, storeBytes } from "./file-store.service.js";
 
 import Booking from "../models/booking.model.js";
 import Counter from "../models/counter.model.js";
 import { INVOICING, PRICING } from "../config/pricing.js";
 import { findService } from "../data/catalogue.js";
 import { httpError, slotLabel } from "../utils/helpers.js";
+import { withLock } from "../utils/lock.js";
 
 const LOCALE_TAGS = { de: "de-DE", en: "en-GB", pl: "pl-PL" };
 const lang = (locale) => (LOCALE_TAGS[locale] ? locale : "de");
@@ -481,41 +482,50 @@ const applyMeta = (booking, meta) => {
  */
 export const issueInvoiceForBooking = async (booking) => {
   if (booking.invoice?.number) return { invoice: metaOf(booking.invoice), pdf: null, created: false };
-  const stored = await Booking.findById(booking._id).select("invoice").lean();
-  if (stored?.invoice?.number) {
-    applyMeta(booking, metaOf(stored.invoice));
-    return { invoice: metaOf(stored.invoice), pdf: null, created: false };
-  }
+  // One issuer per booking at a time: a parallel second call used to draw (and
+  // burn) a second number – a gap in the FX series (GoBD, payment audit).
+  return withLock(`invoice:${booking._id}`, async () => {
+    const stored = await Booking.findById(booking._id).select("invoice").lean();
+    if (stored?.invoice?.number) {
+      applyMeta(booking, metaOf(stored.invoice));
+      return { invoice: metaOf(stored.invoice), pdf: null, created: false };
+    }
 
-  const issuedAt = new Date();
-  const number = await nextInvoiceNumber(issuedAt, { demo: isDemoBooking(booking) });
-  const figures = invoiceFigures(booking);
-  const pdf = await renderInvoicePdf({ booking, number, issuedAt, figures });
-  const file = await storeBytes(keys.invoice(number, issuedAt), pdf, "application/pdf", { inlineField: "pdf" });
-  const invoice = { number, issuedAt, locale: lang(booking.locale), ...figures, ...file };
+    const issuedAt = new Date();
+    const figures = invoiceFigures(booking);
+    const number = await nextInvoiceNumber(issuedAt, { demo: isDemoBooking(booking) });
+    const base = { number, issuedAt, locale: lang(booking.locale), ...figures };
+    // Claim the number on the booking right away: whatever happens while the
+    // PDF is drawn / stored, the number is never lost (the PDF is re-created
+    // on demand by loadInvoicePdf).
+    const result = await Booking.updateOne({ _id: booking._id, "invoice.number": { $exists: false } }, { $set: { invoice: base } });
+    if (result.matchedCount === 0) {
+      const winner = await Booking.findById(booking._id).select("invoice").lean();
+      applyMeta(booking, metaOf(winner?.invoice));
+      return { invoice: metaOf(winner?.invoice), pdf: null, created: false };
+    }
 
-  const result = await Booking.updateOne(
-    { _id: booking._id, "invoice.number": { $exists: false } },
-    { $set: { invoice } }
-  );
-  if (result.matchedCount === 0) {
-    // Lost a race – keep the number that was persisted first
-    await removeStoredKeys([file.storageKey], "invoice.race-lost");
-    const winner = await Booking.findById(booking._id).select("invoice").lean();
-    applyMeta(booking, metaOf(winner?.invoice));
-    return { invoice: metaOf(winner?.invoice), pdf: null, created: false };
-  }
-  const meta = metaOf(invoice);
-  applyMeta(booking, meta);
-  return { invoice: meta, pdf, storageKey: file.storageKey ?? null, created: true };
+    const meta = metaOf(base);
+    applyMeta(booking, meta);
+    let pdf = null;
+    let file = {};
+    try {
+      pdf = await renderInvoicePdf({ booking, number, issuedAt, figures });
+      file = await storeBytes(keys.invoice(number, issuedAt), pdf, "application/pdf", { inlineField: "pdf" });
+      await Booking.updateOne({ _id: booking._id, "invoice.number": number }, { $set: Object.fromEntries(Object.entries(file).map(([k, v]) => [`invoice.${k}`, v])) });
+    } catch (error) {
+      console.error(`Invoice PDF for ${number} could not be created now (re-created on demand):`, error.message);
+    }
+    return { invoice: meta, pdf, storageKey: file.storageKey ?? null, created: true };
+  });
 };
 
 /** Stored PDF of a booking's invoice (or null) */
 export const loadInvoicePdf = async (bookingId) => {
   const doc = await Booking.findById(bookingId).select("+invoice.pdf").lean();
   if (!doc?.invoice?.number) return null;
-  if (!doc.invoice.pdf && !doc.invoice.storageKey) return null;
-  const pdf = await loadBytes(doc.invoice, { inlineField: "pdf" });
+  // Number claimed but the PDF was never stored (crash / error while issuing) → re-render below
+  const pdf = doc.invoice.pdf || doc.invoice.storageKey ? await loadBytes(doc.invoice, { inlineField: "pdf" }) : null;
   if (pdf && pdf.length >= 2000) return { number: doc.invoice.number, pdf };
   // Missing in storage, or issued before the blank-PDF fix (empty page):
   // re-render with the SAME number, date and stored figures, and persist it.
