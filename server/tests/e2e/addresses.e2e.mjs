@@ -77,6 +77,7 @@ await BerlinAddress.insertMany([
   A("3", "Invalidenstraße", 90, "", "10557", "Moabit"), A("4", "Putlitzstraße", 4, "", "10551", "Moabit"),
   A("5", "Karl-Marx-Allee", 90, "", "10243", "Friedrichshain"), A("6", "Kurfürstendamm", 50, "", "10707", "Charlottenburg"),
   A("7", "Torstraße", 1, "", "10119", "Mitte"),
+  A("8", "Hauptstraße", 1, "A", "10317", "Rummelsburg"), A("9", "Am Zwiebusch", 50, "", "15537", "Schmöckwitz"),
 ]);
 resetStreetCache();
 const sug = async (q, pc = "") => (await call("GET", `/addresses/suggest?q=${encodeURIComponent(q)}${pc ? `&postcode=${pc}` : ""}`)).body;
@@ -109,9 +110,50 @@ check("existing address in another postcode → 422 with the right postcode", r.
 r = await bookAt("putlitzstr. 4", "10551", 2);
 let b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
 check("matching address → booked, verified, written the official way", r.status === 201 && b?.customerDetails?.addressVerified === true && b.customerDetails.address === "Putlitzstraße 4" && b.customerDetails.district === "Moabit", [r.status, r.body.message, b?.customerDetails]);
-r = await bookAt("Neubaustraße 7", "10115", 3);
+r = await bookAt("Invalidenstraße 77", "10115", 3);
 b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
-check("unknown address (e.g. new building) → booked but flagged unverified", r.status === 201 && b?.customerDetails?.addressVerified === false, [r.status, r.body.message, b?.customerDetails]);
+check("unknown house number on a street of that postcode (new building) → booked but flagged unverified", r.status === 201 && b?.customerDetails?.addressVerified === false && b.customerDetails.address === "Invalidenstraße 77", [r.status, r.body.message, b?.customerDetails]);
+
+// ---------- Service area: Berlin postcode + outside-Berlin address (address audit 2026-11-30) ----------
+const bookingsBefore = await Booking.countDocuments();
+r = await bookAt("Neubaustraße 7", "10115", 3);
+check("street that does not exist in Berlin, Berlin postcode → 422 ADDRESS_NOT_FOUND", r.status === 422 && r.body.code === "ADDRESS_NOT_FOUND" && r.body.postcodes?.length === 0, [r.status, r.body]);
+r = await bookAt("Brandenburger Straße 1", "10115", 3);
+check("Potsdam street with a Berlin postcode → 422 ADDRESS_NOT_FOUND", r.status === 422 && r.body.code === "ADDRESS_NOT_FOUND", [r.status, r.body]);
+r = await bookAt("Torstraße 999", "10115", 3);
+check("Berlin street from ANOTHER postcode (unknown number) → 422 with that street's postcodes", r.status === 422 && r.body.code === "ADDRESS_NOT_FOUND" && r.body.postcodes?.join() === "10119", [r.status, r.body]);
+r = await bookAt("Torstraße 1, 14467 Potsdam", "10119", 3);
+check("another postcode inside the address text → 422 ADDRESS_POSTCODE_CONFLICT", r.status === 422 && r.body.code === "ADDRESS_POSTCODE_CONFLICT" && r.body.mentioned === "14467", [r.status, r.body]);
+r = await bookAt("Torstraße", "10119", 3);
+check("no house number → 422 ADDRESS_NUMBER_MISSING", r.status === 422 && r.body.code === "ADDRESS_NUMBER_MISSING", [r.status, r.body]);
+r = await bookAt("Brandenburger Straße 1", "14467", 3);
+check("Potsdam postcode 14467 → 422 outside the service area", r.status === 422 && /outside our current service area/.test(JSON.stringify(r.body)), [r.status, r.body]);
+const fakeFlag = await call("POST", "/bookings", { ...bookingBase, address: "Neubaustraße 7", postcode: "10115", addressVerified: true, preferredDate: day(3), slotId: (await slotsOf(day(3)))[0].windowId, startTime: (await slotsOf(day(3)))[0].startTime }, carlT);
+check("client-sent addressVerified:true does not help → 422", fakeFlag.status === 422 && fakeFlag.body.code === "ADDRESS_NOT_FOUND", [fakeFlag.status, fakeFlag.body]);
+check("no booking was created by any refused address", (await Booking.countDocuments()) === bookingsBefore, await Booking.countDocuments());
+r = await call("POST", "/service-area/check", { postcode: "14467" });
+check("service-area check: Potsdam 14467 not serviceable", r.status === 200 && r.body.serviceable === false, r.body);
+r = await call("POST", "/service-area/check", { postcode: "12529" });
+check("service-area check: Schönefeld 12529 not serviceable", r.status === 200 && r.body.serviceable === false, r.body);
+r = await call("POST", "/service-area/check", { postcode: "10000" });
+check("service-area check: non-existent 10000 not serviceable", r.status === 200 && r.body.serviceable === false, r.body);
+r = await call("POST", "/service-area/check", { postcode: "15537" });
+check("service-area check: 15537 (Berlin-Schmöckwitz) serviceable", r.status === 200 && r.body.serviceable === true, r.body);
+
+r = await bookAt("Invalidenstrase 5", "10115", 4);
+b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
+check("misspelt street of that postcode → booked, flagged, kept as typed", r.status === 201 && b?.customerDetails?.addressVerified === false && b.customerDetails.address === "Invalidenstrase 5", [r.status, r.body.message, b?.customerDetails]);
+r = await bookAt("Hauptstraße 1", "10317", 5);
+b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
+check("'Hauptstraße 1' where only 1A is registered → booked unverified, NOT rewritten to 1A", r.status === 201 && b?.customerDetails?.addressVerified === false && b.customerDetails.address === "Hauptstraße 1", [r.status, r.body.message, b?.customerDetails]);
+r = await bookAt("Inva​lidenstraße ５, 10115 Berlin", "10115", 6);
+b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
+check("zero-width char, full-width digit, ', 10115 Berlin' → verified, official spelling", r.status === 201 && b?.customerDetails?.addressVerified === true && b.customerDetails.address === "Invalidenstraße 5", [r.status, r.body.message, b?.customerDetails]);
+r = await bookAt("Am Zwiebusch 51", "15537", 7);
+check("postcode shared with Brandenburg (15537): unknown number → refused", r.status === 422 && r.body.code === "ADDRESS_NOT_FOUND", [r.status, r.body]);
+r = await bookAt("Am Zwiebusch 50", "15537", 7);
+b = await Booking.findById(r.body.booking?.id ?? r.body.booking?._id).lean();
+check("postcode shared with Brandenburg (15537): exact register address → booked, verified", r.status === 201 && b?.customerDetails?.addressVerified === true, [r.status, r.body.message, b?.customerDetails]);
 
 const { failures, passes } = summary();
 console.log(`\n${passes} passed, ${failures} failed`);

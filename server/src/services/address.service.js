@@ -7,6 +7,7 @@ import BerlinAddress from "../models/berlin-address.model.js";
 /** "Karl-Marx-Allee" → "karlmarxallee", "Invalidenstr." → "invalidenstrasse" */
 export const streetKeyOf = (value) =>
   String(value || "")
+    .normalize("NFC") // "u" + combining diaeresis → "ü" before the umlaut mapping
     .toLowerCase()
     .replace(/ä/g, "ae")
     .replace(/ö/g, "oe")
@@ -15,7 +16,7 @@ export const streetKeyOf = (value) =>
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/\bstr\b\.?/g, "strasse")
-    .replace(/str\.(?=\s|$)/g, "strasse")
+    .replace(/str\.?(?=\s|$)/g, "strasse") // "Invalidenstr." and "Oranienstr" (no dot)
     .replace(/[^a-z0-9]/g, "");
 
 /** "Invalidenstr. 5a" → { street: "Invalidenstr.", number: 5, suffix: "A" } */
@@ -156,19 +157,147 @@ export const suggestAddresses = async (input, { postcode = null, limit = 8 } = {
   };
 };
 
+// ---------------------------------------------------------------------------
+// Booking address rule (service area) – used on booking creation.
+// The customer's postcode must contain the STREET: that keeps outside-Berlin
+// addresses out even when a Berlin postcode is entered, while new buildings
+// (house number not yet in the register) on a known street are still
+// accepted, flagged addressVerified:false for the office:
+//   1. another 5-digit postcode inside the address text      → refused
+//   2. no house number                                       → refused
+//   3. street + number (+ suffix) in this postcode           → verified
+//   4. that number exists only in ANOTHER postcode           → refused (mismatch)
+//   5. street in this postcode, number/suffix unknown        → accepted, unverified
+//   6. street misspelt but recognisable in THIS postcode     → accepted, unverified
+//   7. street not in this postcode at all                    → refused (+ its postcodes)
+// Postcodes outside 10xxx–14xxx (15537/15566/15569, shared with Brandenburg
+// towns) need an exact register address (step 3).
+// → { ok: true, verified, address?, district?, reason? } | { ok: false, code, message, … }
+// ---------------------------------------------------------------------------
+
+/** Unicode tricks out: full-width digits → ASCII, zero-width/bidi/control characters removed */
+const cleanAddressText = (value) =>
+  String(value ?? "")
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f-\u009f­​-‏‪-‮⁠-⁤﻿]/g, "")
+    .trim()
+    .replace(/\s+/g, " ");
+
+// postcode → Set(streetKey), rebuilt whenever the street list is reloaded
+let postcodeIndex = null;
+let postcodeIndexOf = null;
+const streetsByPostcode = async () => {
+  const all = await loadStreets();
+  if (postcodeIndexOf !== all) {
+    postcodeIndex = new Map();
+    for (const s of all) {
+      for (const pc of s.postcodes) {
+        if (!postcodeIndex.has(pc)) postcodeIndex.set(pc, new Set());
+        postcodeIndex.get(pc).add(s.key);
+      }
+    }
+    postcodeIndexOf = all;
+  }
+  return { all, byPc: postcodeIndex };
+};
+
 /**
- * Is this an existing Berlin address (exact street + house number)?
- * → { verified, postcodeMatches, address, postcode } – used on booking creation.
+ * Typo of that street? The allowed distance depends on the DISTINCTIVE part
+ * only – the shared ending ("…strasse", "…allee") does not count, so
+ * "Hohe Straße" is no typo of "Torstraße" while "Invalidenstrase" is one of
+ * "Invalidenstraße".
  */
-export const verifyAddress = async (input, postcode) => {
-  const parsed = parseAddressInput(input);
-  if (parsed.number == null) return { verified: false, reason: "no_number" };
-  const key = streetKeyOf(parsed.street);
-  const rows = await BerlinAddress.find({ streetKey: key, number: parsed.number, ...(parsed.suffix && { suffix: parsed.suffix }) }).limit(20).lean();
-  if (!rows.length) return { verified: false, reason: "not_found" };
-  const inPostcode = rows.find((r) => r.postcode === postcode);
-  const hit = inPostcode ?? rows[0];
-  return { verified: true, postcodeMatches: Boolean(inPostcode), address: labelOf(hit), postcode: hit.postcode, district: hit.district };
+const isSpellingOf = (typed, street) => {
+  let common = 0;
+  while (common < typed.length && common < street.length && typed[typed.length - 1 - common] === street[street.length - 1 - common]) common++;
+  const distinct = Math.max(typed.length, street.length) - common;
+  const maxDist = distinct <= 5 ? 1 : distinct <= 10 ? 2 : 3;
+  return distance(typed, street, maxDist) <= maxDist;
+};
+
+const refuse = (code, message, extra = {}) => ({ ok: false, verified: false, code, message, ...extra });
+
+export const checkBookingAddress = async (input, postcode) => {
+  const pc = String(postcode ?? "").trim();
+  let text = cleanAddressText(input);
+
+  // 1. "Breite Straße 5, 14467 Potsdam" with postcode 10178 → contradiction
+  const mentioned = (text.match(/(?<!\d)\d{5}(?!\d)/g) ?? []).find((p) => p !== pc);
+  if (mentioned) {
+    return refuse(
+      "ADDRESS_POSTCODE_CONFLICT",
+      `The address mentions postcode ${mentioned}, but the booking is for ${pc}. Please enter only street and house number and check the postcode.`,
+      { mentioned }
+    );
+  }
+  // "Invalidenstraße 5, 10115 Berlin" → "Invalidenstraße 5"
+  text = text
+    .replace(/[\s,]*(?<!\d)\d{5}(?!\d).*$/, "")
+    .replace(/[\s,]+berlin$/i, "")
+    .trim();
+
+  // 2. house number
+  if (!/\d/.test(text)) return refuse("ADDRESS_NUMBER_MISSING", "Please add the house number.");
+
+  const { all, byPc } = await streetsByPostcode();
+  const inPc = byPc.get(pc) ?? new Set();
+  const strict = !/^1[0-4]\d{3}$/.test(pc);
+
+  // Street + number from the whole text, else from the part before a comma ("Torstraße 1, Hinterhaus")
+  let parsed = parseAddressInput(text);
+  let extraText = false;
+  if (parsed.number == null) {
+    const parts = text.split(",");
+    for (let i = parts.length - 1; i >= 1 && parsed.number == null; i--) {
+      const p = parseAddressInput(parts.slice(0, i).join(","));
+      if (p.number != null) {
+        parsed = p;
+        extraText = true;
+      }
+    }
+  }
+  const key = parsed.number != null ? streetKeyOf(parsed.street) : "";
+
+  if (parsed.number != null) {
+    const rows = await BerlinAddress.find({ streetKey: key, number: parsed.number }).limit(60).lean();
+    const exact = rows.find((r) => r.postcode === pc && r.suffix === parsed.suffix);
+    // 3. exact register address – written the official way (kept as typed when extra text followed)
+    if (exact && !extraText) return { ok: true, verified: true, address: labelOf(exact), postcode: pc, district: exact.district };
+    if (exact) return { ok: true, verified: false, reason: "extra_text", postcode: pc, district: exact.district };
+    // 4. this number exists – but only in another postcode
+    const elsewhere = rows.find((r) => r.suffix === parsed.suffix) ?? (parsed.suffix ? null : rows[0]);
+    if (!strict && elsewhere && !rows.some((r) => r.postcode === pc)) {
+      return refuse("ADDRESS_POSTCODE_MISMATCH", `This address is in postcode ${elsewhere.postcode}, not ${pc}. Please check the postcode.`, {
+        postcode: elsewhere.postcode,
+        address: labelOf(elsewhere),
+      });
+    }
+    if (!strict) {
+      // 5. known street in this postcode – new building, or "1" where only "1A" is registered
+      if (inPc.has(key)) {
+        return { ok: true, verified: false, reason: rows.some((r) => r.postcode === pc) ? "suffix_not_found" : "number_not_found", postcode: pc };
+      }
+      // 6. spelling mistake – compared only with the streets of THIS postcode
+      if (key.length >= 4) {
+        for (const k of inPc) if (isSpellingOf(key, k)) return { ok: true, verified: false, reason: "street_spelling", postcode: pc };
+      }
+    }
+  } else if (!strict) {
+    // Number not at the end ("Straße des 17. Juni 135 Hinterhaus"): the text must START
+    // with a street of this postcode that is directly followed by a number
+    const full = streetKeyOf(text);
+    for (const k of inPc) if (full.startsWith(k) && /^\d/.test(full.slice(k.length))) return { ok: true, verified: false, reason: "unparsed", postcode: pc };
+  }
+
+  // 7. street not in this postcode (outside Berlin, other district, invented)
+  const postcodes = (all.find((s) => s.key === key)?.postcodes ?? []).slice(0, 8);
+  return refuse(
+    "ADDRESS_NOT_FOUND",
+    postcodes.length
+      ? `We could not find this street in postcode ${pc}. Please check street and postcode.`
+      : `We could not find this address in Berlin. Please check the spelling – we only clean at Berlin addresses.`,
+    { postcodes }
+  );
 };
 
 export const addressRegisterSize = () => BerlinAddress.estimatedDocumentCount();
