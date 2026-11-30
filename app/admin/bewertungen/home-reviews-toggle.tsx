@@ -14,6 +14,7 @@ const TEXT = {
     on: 'Echte Kundenbewertungen werden angezeigt',
     off: 'Beispielbewertungen werden angezeigt',
     hint: (n: number) => `Veröffentlichte echte Bewertungen: ${n}. Schalten Sie um, sobald genug echte Bewertungen vorliegen.`,
+    trustpilot: 'Eingeschaltet (echte Bewertungen) erscheint zusätzlich die Trustpilot-Bewertung unten auf jeder Seite, und Kunden werden nach der Reinigung zu Trustpilot eingeladen. Ausgeschaltet: kein Trustpilot.',
     saved: 'Gespeichert – die Startseite ist aktualisiert.',
     error: 'Speichern fehlgeschlagen.',
   },
@@ -22,6 +23,7 @@ const TEXT = {
     on: 'Real customer reviews are shown',
     off: 'Sample reviews are shown',
     hint: (n: number) => `Published real reviews: ${n}. Switch over once you have enough real reviews.`,
+    trustpilot: 'On (real reviews): the Trustpilot rating also appears at the bottom of every page, and customers are invited to Trustpilot after the cleaning. Off: no Trustpilot.',
     saved: 'Saved – the homepage is updated.',
     error: 'Saving failed.',
   },
@@ -30,6 +32,7 @@ const TEXT = {
     on: 'Wyświetlane są prawdziwe opinie klientów',
     off: 'Wyświetlane są przykładowe opinie',
     hint: (n: number) => `Opublikowane prawdziwe opinie: ${n}. Przełącz, gdy będzie ich wystarczająco dużo.`,
+    trustpilot: 'Włączone (prawdziwe opinie): na dole każdej strony pojawia się też ocena Trustpilot, a klienci po sprzątaniu dostają zaproszenie do Trustpilot. Wyłączone: bez Trustpilot.',
     saved: 'Zapisano – strona główna została zaktualizowana.',
     error: 'Zapis nie powiódł się.',
   },
@@ -62,6 +65,7 @@ export function HomeReviewsToggle() {
         <h2 className="m-0 text-base font-bold text-pine-dark">{t.title}</h2>
         <p className="m-0 mt-1 text-sm font-medium text-charcoal">{real ? t.on : t.off}</p>
         <p className="m-0 mt-1 text-xs text-muted-grey">{t.hint(data.realCount)}</p>
+        <p className="m-0 mt-1 text-xs text-muted-grey">{t.trustpilot}</p>
       </div>
       <Switch checked={real} onCheckedChange={change} disabled={saving} aria-label={t.title} />
     </section>
