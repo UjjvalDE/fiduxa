@@ -58,6 +58,8 @@ export interface DetailsProps {
   onRetryService: () => void;
   pricing: PublicPricing | null;
   // frequency
+  /** Frequencies this service may be booked with right now (service ∩ admin booking types); null = loading */
+  offeredFrequencies: Frequency[] | null;
   frequency: Frequency;
   onFrequencyChange: (f: Frequency) => void;
   // property
@@ -449,12 +451,23 @@ function ExtrasCard({ errors, extras, extrasLoading, extrasError, onRetryExtras,
 }
 
 /* d) Frequency with discount badges --------------------------------------- */
-function FrequencyCard({ errors, serviceId, service, serviceLoading, serviceError, onRetryService, pricing, frequency, onFrequencyChange }: DetailsProps) {
+function FrequencyCard({
+  errors,
+  serviceId,
+  service,
+  serviceLoading,
+  serviceError,
+  onRetryService,
+  pricing,
+  offeredFrequencies,
+  frequency,
+  onFrequencyChange,
+}: DetailsProps) {
   const t = useMessages(messages).details;
   const tf = useMessages(flowMessages).frequency;
   const tc = useMessages(common);
   const f = useFormat();
-  const allowed = service?.frequencies ?? null;
+  const allowed = offeredFrequencies;
   return (
     <SectionCard
       id="card-frequency"
@@ -463,7 +476,8 @@ function FrequencyCard({ errors, serviceId, service, serviceLoading, serviceErro
     >
       {!allowed && serviceLoading && <Loading label={t.loadingOptions} />}
       {!allowed && serviceError && <ErrorBox message={serviceError} onRetry={onRetryService} />}
-      {allowed && (
+      {allowed && allowed.length === 0 && <p className="m-0 text-sm text-pine-dark">{t.notOffered}</p>}
+      {allowed && allowed.length > 0 && (
         <fieldset className="m-0 min-w-0 border-0 p-0" aria-describedby={errors.frequency ? 'frequency-error' : undefined}>
           <legend className="sr-only">{t.frequencyLegend}</legend>
           <div className={cn('grid gap-3', allowed.length > 1 ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:max-w-xs')}>

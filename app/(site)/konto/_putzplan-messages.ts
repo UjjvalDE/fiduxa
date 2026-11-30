@@ -12,6 +12,8 @@ const de = {
   emptyTitle: 'Noch kein Putzplan',
   emptyText: 'Buch eine Reinigung wöchentlich, alle 2 oder alle 4 Wochen – dann entsteht daraus automatisch dein Putzplan.',
   bookCta: 'Regelmäßige Reinigung buchen',
+  emptyTextOff: 'Neue regelmäßige Reinigungen bieten wir derzeit nicht an. Eine einmalige Reinigung kannst du jederzeit buchen.',
+  bookOneTimeCta: 'Einmalige Reinigung buchen',
   status: {
     active: 'Aktiv',
     paused: 'Pausiert',
@@ -77,6 +79,8 @@ const en: typeof de = {
   emptyTitle: 'No cleaning plan yet',
   emptyText: 'Book a cleaning weekly, every 2 or every 4 weeks – it automatically becomes your cleaning plan.',
   bookCta: 'Book a regular cleaning',
+  emptyTextOff: 'We are not offering new regular cleanings at the moment. You can book a one-time cleaning at any time.',
+  bookOneTimeCta: 'Book a one-time cleaning',
   status: {
     active: 'Active',
     paused: 'Paused',
@@ -142,6 +146,8 @@ const pl: typeof de = {
   emptyTitle: 'Nie masz jeszcze planu sprzątania',
   emptyText: 'Zarezerwuj sprzątanie co tydzień, co 2 lub co 4 tygodnie – automatycznie powstanie z tego Twój plan.',
   bookCta: 'Zarezerwuj regularne sprzątanie',
+  emptyTextOff: 'Obecnie nie oferujemy nowych regularnych sprzątań. Sprzątanie jednorazowe możesz zarezerwować w każdej chwili.',
+  bookOneTimeCta: 'Zarezerwuj sprzątanie jednorazowe',
   status: {
     active: 'Aktywny',
     paused: 'Wstrzymany',

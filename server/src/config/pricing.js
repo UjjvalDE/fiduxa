@@ -76,6 +76,21 @@ export const OPERATIONS = {
   extraTimeBlockedByNextJob: process.env.EXTRA_TIME_BLOCKED_BY_NEXT_JOB !== "false",
   // Warn the admin if a confirmed job has no cleaner this many hours before start
   unassignedAlertHours: Number(process.env.UNASSIGNED_ALERT_HOURS) || 48,
+  // Which bookings customers may start (admin: Einstellungen → Buchungsarten):
+  // "both" (default), "one-time" (no new recurring plans) or "recurring"
+  // (weekly / biweekly / monthly only). Running plans are never affected.
+  bookingTypes: "both",
+};
+
+export const BOOKING_TYPES = ["both", "one-time", "recurring"];
+export const RECURRING_FREQUENCIES = ["weekly", "biweekly", "monthly"];
+
+/** Is this frequency offered for NEW bookings under the current booking-type setting? */
+export const frequencyOffered = (frequency) => {
+  const mode = OPERATIONS.bookingTypes;
+  if (mode === "one-time") return frequency === "one-time";
+  if (mode === "recurring") return RECURRING_FREQUENCIES.includes(frequency);
+  return true;
 };
 
 // Gift cards (Mehrzweck-Gutscheine): sold without VAT, VAT arises on redemption

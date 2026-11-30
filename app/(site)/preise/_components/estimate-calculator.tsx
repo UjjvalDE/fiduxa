@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight, Info, Loader2 } from 'lucide-react';
 
@@ -9,7 +9,7 @@ import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
 import type { Condition, Estimate, Frequency, ServiceId } from '@/lib/types';
 import { SERVICES, getExtrasContent } from '../../_shared/catalogue';
-import { usePricing } from '../../_shared/use-pricing';
+import { recurringOffered, usePricing } from '../../_shared/use-pricing';
 import messages from '../_messages';
 
 const HOUSEHOLD = SERVICES.filter((s) => !s.business);
@@ -39,6 +39,9 @@ export function EstimateCalculator() {
   const requestId = useRef(0);
 
   const service = HOUSEHOLD.find((s) => s.id === serviceId) ?? HOUSEHOLD[0];
+  // Recurring options only while the admin offers recurring cleanings (Buchungsarten)
+  const recurring = recurringOffered(pricing);
+  const frequencies = useMemo(() => (recurring ? service.frequencies : service.frequencies.filter((fq) => fq === 'one-time')), [service, recurring]);
   const serviceName = c.services[service.id];
   const areaNumber = Number(area.replace(',', '.'));
   const areaValid = area.trim() !== '' && Number.isFinite(areaNumber) && areaNumber >= MIN_AREA && areaNumber <= MAX_AREA;
@@ -51,13 +54,13 @@ export function EstimateCalculator() {
 
   // Keep the frequency valid for the selected service
   useEffect(() => {
-    if (!service.frequencies.includes(frequency)) setFrequency('one-time');
-  }, [service, frequency]);
+    if (!frequencies.includes(frequency)) setFrequency('one-time');
+  }, [frequencies, frequency]);
 
   const extrasKey = extras.join(',');
 
   useEffect(() => {
-    if (!areaValid || !service.frequencies.includes(frequency)) {
+    if (!areaValid || !frequencies.includes(frequency)) {
       requestId.current += 1; // discard any in-flight response
       setLoading(false);
       return;
@@ -85,7 +88,7 @@ export function EstimateCalculator() {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [serviceId, areaNumber, areaValid, condition, frequency, extrasKey, duration, service]);
+  }, [serviceId, areaNumber, areaValid, condition, frequency, extrasKey, duration, frequencies]);
 
   const toggleExtra = (id: string) =>
     setExtras((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.concat(id)));
@@ -168,16 +171,16 @@ export function EstimateCalculator() {
             className={selectClass}
             value={frequency}
             onChange={(e) => setFrequency(e.target.value as Frequency)}
-            disabled={service.frequencies.length <= 1}
-            aria-describedby={service.frequencies.length <= 1 ? 'calc-frequency-hint' : undefined}
+            disabled={frequencies.length <= 1}
+            aria-describedby={frequencies.length <= 1 ? 'calc-frequency-hint' : undefined}
           >
-            {service.frequencies.map((freq) => (
+            {frequencies.map((freq) => (
               <option key={freq} value={freq}>
                 {c.frequencies[freq]}
               </option>
             ))}
           </select>
-          {service.frequencies.length <= 1 && (
+          {frequencies.length <= 1 && (
             <p id="calc-frequency-hint" className="mb-0 mt-1.5 text-xs text-muted-grey">
               {t.onceOnly(serviceName)}
             </p>

@@ -13,7 +13,7 @@ import { ApiError, api } from '@/lib/api';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import type { Formatter } from '@/lib/i18n/format';
 import catalogue, { type ExtraId } from '@/lib/i18n/messages/catalogue';
-import type { CommissionTierKey, CommissionTierRequirements, PaymentMethodKey, PlatformSettings, PoliciesSettings } from '@/lib/types';
+import type { BookingTypes, CommissionTierKey, CommissionTierRequirements, PaymentMethodKey, PlatformSettings, PoliciesSettings } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import { centsToInput, parseEuroToCents } from '../_components/labels';
@@ -681,7 +681,16 @@ function ExtrasSection({ settings, onSaved }: { settings: PlatformSettings; onSa
 // Buchungsregeln
 // ---------------------------------------------------------------------------
 
-type BookingDraft = { startStepMinutes: string; maxBookingDaysAhead: string; cancellationCutoffHours: string; teamBufferMinutes: string };
+type BookingDraft = {
+  startStepMinutes: string;
+  maxBookingDaysAhead: string;
+  cancellationCutoffHours: string;
+  teamBufferMinutes: string;
+  bookingTypes: BookingTypes;
+};
+
+const BOOKING_TYPES: BookingTypes[] = ['both', 'one-time', 'recurring'];
+const asBookingTypes = (value: string): BookingTypes => (value === 'one-time' || value === 'recurring' ? value : 'both');
 
 function BookingSection({ settings, onSaved }: { settings: PlatformSettings; onSaved: (s: PlatformSettings) => void }) {
   const t = useMessages(settingsMessages);
@@ -692,9 +701,11 @@ function BookingSection({ settings, onSaved }: { settings: PlatformSettings; onS
     maxBookingDaysAhead: String(saved.maxBookingDaysAhead),
     cancellationCutoffHours: String(saved.cancellationCutoffHours),
     teamBufferMinutes: String(saved.teamBufferMinutes),
+    bookingTypes: saved.bookingTypes ?? 'both',
   });
   const { draft, setDraft, errors, setErrors, formError, setFormError, discard } = useDraft(saved, toDraft);
   const { save, saving } = useSaveSection('booking', onSaved, t.booking.title);
+  const typesId = useId();
 
   const build = useMemo(() => {
     const v = createValidator(t, f);
@@ -709,11 +720,14 @@ function BookingSection({ settings, onSaved }: { settings: PlatformSettings; onS
       maxBookingDaysAhead,
       cancellationCutoffHours,
       teamBufferMinutes,
+      // Not editable here – sent back unchanged (the section is replaced as a whole)
+      ...(saved.travelBufferMinutes !== undefined && { travelBufferMinutes: saved.travelBufferMinutes }),
+      bookingTypes: draft.bookingTypes,
     };
     return { errors: v.errors, value };
-  }, [draft, t, f]);
+  }, [draft, t, f, saved.travelBufferMinutes]);
 
-  const dirty = !build.value || JSON.stringify(build.value) !== JSON.stringify(saved);
+  const dirty = !build.value || JSON.stringify(build.value) !== JSON.stringify({ ...saved, bookingTypes: saved.bookingTypes ?? 'both' });
   const set = (key: keyof BookingDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setDraft((d) => ({ ...d, [key]: e.target.value }));
 
@@ -770,6 +784,30 @@ function BookingSection({ settings, onSaved }: { settings: PlatformSettings; onS
           {(p) => <Input {...p} inputMode="numeric" value={draft.teamBufferMinutes} onChange={set('teamBufferMinutes')} disabled={saving} />}
         </Field>
       </div>
+      {/* Buchungsarten – anchor #buchungsarten for the admin menu search */}
+      <fieldset id="buchungsarten" className="scroll-mt-24 space-y-2" aria-describedby={`${typesId}-hint`}>
+        <legend className="text-sm font-medium leading-none">{t.booking.typesLegend}</legend>
+        <p id={`${typesId}-hint`} className="text-xs text-muted-grey">
+          {t.booking.typesHint}
+        </p>
+        <RadioGroup
+          value={draft.bookingTypes}
+          onValueChange={(value) => setDraft((d) => ({ ...d, bookingTypes: asBookingTypes(value) }))}
+          className="gap-3 pt-1"
+        >
+          {BOOKING_TYPES.map((type) => (
+            <div key={type} className="flex items-start gap-3">
+              <RadioGroupItem value={type} id={`${typesId}-${type}`} className="mt-0.5" disabled={saving} />
+              <div className="space-y-0.5">
+                <Label htmlFor={`${typesId}-${type}`} className="cursor-pointer leading-snug">
+                  {t.booking.typeOptions[type].label}
+                </Label>
+                <p className="text-xs text-muted-grey">{t.booking.typeOptions[type].hint}</p>
+              </div>
+            </div>
+          ))}
+        </RadioGroup>
+      </fieldset>
     </SectionForm>
   );
 }

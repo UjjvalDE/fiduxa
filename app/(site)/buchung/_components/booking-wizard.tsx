@@ -22,6 +22,7 @@ import { useApi } from '@/app/admin/_components/use-api';
 import pricingMessages from '../../_shared/pricing-messages';
 import { normalizeGiftCode } from '../../_shared/promotions';
 import { usePaymentConfig } from '../../_shared/payment-methods';
+import { offeredFrequencies } from '../../_shared/use-pricing';
 import messages from '../_messages';
 import flowMessages from '../_flow-messages';
 import {
@@ -207,14 +208,20 @@ export function BookingWizard() {
   const extras = useExtras(draft.serviceId);
 
   const service = serviceDetail.service;
-  const frequencyAllowed = Boolean(service?.frequencies.includes(draft.frequency));
+  // Frequencies the service allows AND the admin offers (Buchungsarten: one-time
+  // only / recurring only / both). Waits for /pricing so no refused quote is sent.
+  const offered = useMemo(
+    () => (service && (pricing.pricing || pricing.error) ? offeredFrequencies(service.frequencies, pricing.pricing) : null),
+    [service, pricing.pricing, pricing.error]
+  );
+  const frequencyAllowed = Boolean(offered?.includes(draft.frequency));
 
-  // Only frequencies the service allows
+  // Pick a valid default when the current choice is not offered
   useEffect(() => {
-    if (service && service.frequencies.length > 0 && !service.frequencies.includes(draft.frequency)) {
-      setDraft((d) => ({ ...d, frequency: service.frequencies[0] }));
+    if (offered && offered.length > 0 && !offered.includes(draft.frequency)) {
+      setDraft((d) => ({ ...d, frequency: offered[0] }));
     }
-  }, [service, draft.frequency]);
+  }, [offered, draft.frequency]);
 
   // Drop extras that no longer exist in the catalogue
   useEffect(() => {
@@ -586,7 +593,8 @@ export function BookingWizard() {
 
   const validateDetails = (): Errors => {
     const next: Errors = {};
-    if (!service) next.frequency = serviceDetail.error ? v.optionsError : v.optionsLoading;
+    if (!service || !offered) next.frequency = serviceDetail.error ? v.optionsError : v.optionsLoading;
+    else if (offered.length === 0) next.frequency = t.details.notOffered;
     else if (!frequencyAllowed) next.frequency = v.frequency;
     if (!isAreaValid(draft.areaM2)) next.areaM2 = v.areaRange(AREA_MIN, AREA_MAX);
     if (!draft.date) next.preferredDate = v.dateRequired;
@@ -865,7 +873,7 @@ export function BookingWizard() {
         const raw = error.message;
         if (/date|Bookings are possible/i.test(raw)) fieldErrors.preferredDate = message;
         else if (/time slot|start time/i.test(raw)) fieldErrors.startTime = message;
-        else if (/can only be booked as/.test(raw)) fieldErrors.frequency = message;
+        else if (/can only be booked as|currently not offered/.test(raw)) fieldErrors.frequency = message;
         else if (/withdrawal period/i.test(raw)) fieldErrors.earlyStartConsent = message;
         else if (/extras/i.test(raw)) fieldErrors.extras = message;
         else if (/Duration/i.test(raw)) fieldErrors.durationMinutes = message;
@@ -1019,6 +1027,7 @@ export function BookingWizard() {
                 serviceError={serviceDetail.error}
                 onRetryService={serviceDetail.reload}
                 pricing={pricing.pricing}
+                offeredFrequencies={offered}
                 frequency={draft.frequency}
                 onFrequencyChange={(f: Frequency) => update('frequency', f, ['frequency'])}
                 areaM2={draft.areaM2}
