@@ -13,6 +13,8 @@ import { NavProgress } from '@/componets/site/nav-progress';
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
 export const metadata: Metadata = {
+  // Absolute URLs for og:image / canonical (social previews pointed to localhost)
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://fiduxa-cleaning.com'),
   title: {
     default: 'Fiduxa | Reinigung in Berlin',
     template: '%s | Fiduxa',
