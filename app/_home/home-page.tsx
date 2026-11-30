@@ -4,7 +4,7 @@
 // Images are self-hosted in /public/images (no
 // third-party requests from visitors' browsers).
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, Check, Clock3, Leaf, Mail, MapPin, Phone, ShieldCheck, Star } from 'lucide-react';
+import { ArrowRight, Baby, BadgeCheck, BookOpen, Check, Clock3, HandHeart, HeartPulse, Leaf, Mail, MapPin, Phone, ShieldCheck, Sparkles, Star, Users } from 'lucide-react';
 
 import { SiteHeader } from '@/componets/site/site-header';
 import { SiteFooter } from '@/componets/site/site-footer';
@@ -32,6 +32,15 @@ const HOME_EXTRAS = ['interior-windows', 'inside-oven', 'inside-fridge', 'balcon
 const after = (text: string) => (text && !/^[.,!?;:]/.test(text) ? ` ${text}` : text);
 
 const TRUST_ICONS = [ShieldCheck, Clock3, Leaf];
+
+const MOMENT_ICONS: Record<string, typeof Users> = {
+  family: Users,
+  baby: Baby,
+  busy: BookOpen,
+  recovery: HeartPulse,
+  parents: HandHeart,
+  overwhelmed: Sparkles,
+};
 
 export function HomePage({
   promotions,
@@ -126,6 +135,46 @@ export function HomePage({
         )}
 
         <OffersSection promos={cards} locale={locale} t={tp} />
+
+        {/* We sell time, not cleaning: life situations where Fiduxa takes the load off */}
+        <section id="zeit" className="section" style={{ background: 'var(--mint)' }}>
+          <div className="shell">
+            <div className="section-heading centered">
+              <div className="eyebrow">
+                <span className="eyebrow-dot" /> {t.moments.eyebrow}
+              </div>
+              <h2>
+                {t.moments.titleBefore} <em>{t.moments.titleEm}</em>
+              </h2>
+              <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-muted-grey">{t.moments.lead}</p>
+            </div>
+            <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+              {t.moments.items.map((item) => {
+                const Icon = MOMENT_ICONS[item.key] ?? Sparkles;
+                return (
+                  <li key={item.key} className="rounded-2xl border border-border bg-white p-6 shadow-[0_12px_25px_rgba(36,49,43,0.05)]">
+                    <span className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-cream text-pine">
+                      <Icon size={21} aria-hidden="true" />
+                    </span>
+                    <h3 className="m-0 text-lg text-pine-dark">{item.title}</h3>
+                    <p className="mb-0 mt-2 text-sm leading-relaxed text-muted-grey">{item.text}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-8 flex flex-col items-start gap-5 rounded-2xl bg-pine-dark p-7 text-white sm:flex-row sm:items-center sm:justify-between lg:p-9">
+              <div className="max-w-3xl">
+                <h3 className="m-0 flex items-center gap-2 text-xl text-white">
+                  <ShieldCheck size={20} aria-hidden="true" /> {t.moments.peaceTitle}
+                </h3>
+                <p className="mb-0 mt-2 text-sm leading-relaxed text-white/80">{t.moments.peaceText}</p>
+              </div>
+              <Link href="/buchung" className="button button-light shrink-0">
+                {t.moments.cta} <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </section>
 
         <section id="leistungen" className="section section-white">
           <div className="shell">
