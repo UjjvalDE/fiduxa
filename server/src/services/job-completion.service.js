@@ -3,7 +3,8 @@
 //   • cleaner "Done" after Start (completeMyJob)
 //   • cleaner late confirmation of a past job ("Job erledigt bestätigen")
 //   • admin correction (override with reason, audited)
-// Cleaner pay, cash, extra-time expiry, invoice, thank-you + feedback e-mail.
+// Cleaner pay, cash, extra-time expiry, invoice, end-of-shift e-mails
+// (customer + cleaner, each with a review link).
 //
 // Also the job-confirmation watch (evening reminder to the cleaner, admin
 // alert once the grace window is over) and the "did not happen" report.
@@ -16,10 +17,11 @@ import { alertCashDebtIfNeeded } from "./money-policies.service.js";
 import { flagDurationMismatch } from "./feedback.service.js";
 import { issueInvoiceForBooking } from "./invoice.service.js";
 import { expireOpenRequestsOnJobEnd } from "./extra-time.service.js";
+import User from "../models/user.model.js";
 import {
   sendAdminNotificationEmail,
-  sendBookingStatusEmail,
   sendFeedbackRequestEmail,
+  sendJobCompletedWorkerEmail,
   sendJobConfirmReminderEmail,
   trySend,
 } from "./email.service.js";
@@ -98,6 +100,47 @@ export const resolveActualTimes = (booking, { startTime, endTime } = {}, { now =
 };
 
 /**
+ * End-of-shift e-mails, sent exactly once per booking whatever completed it:
+ *  • customer: "your cleaning is finished" + link to rate the cleaner
+ *  • cleaner:  "job finished" + link to rate the customer (internal)
+ * Claimed atomically via completionMails.sentAt (legacy: feedback.emailedAt),
+ * so a double tap, a parallel admin correction or a retry never sends twice.
+ * Returns { sent, customer, worker } (mail outcomes, null = not sent).
+ */
+export const sendCompletionMails = async (booking) => {
+  const now = new Date();
+  const claimed = await Booking.updateOne(
+    {
+      _id: booking._id,
+      status: "completed",
+      "completionMails.sentAt": { $exists: false },
+      "feedback.emailedAt": { $exists: false },
+    },
+    { $set: { "completionMails.sentAt": now, "feedback.emailedAt": now } }
+  );
+  if (claimed.modifiedCount !== 1) return { sent: false, customer: null, worker: null };
+  booking.set("completionMails.sentAt", now);
+  booking.set("feedback.emailedAt", now);
+
+  const stamps = {};
+  const customer = await trySend("Shift completed (customer)", () => sendFeedbackRequestEmail({ booking }));
+  if (customer === "sent") stamps["completionMails.customerAt"] = new Date();
+
+  let worker = null;
+  const workerId = booking.assignedWorker?._id ?? booking.assignedWorker;
+  const cleaner = workerId ? await User.findById(workerId).select("name email preferredLanguage").lean() : null;
+  if (cleaner?.email) {
+    worker = await trySend("Shift completed (cleaner)", () => sendJobCompletedWorkerEmail({ worker: cleaner, booking }));
+    if (worker === "sent") stamps["completionMails.workerAt"] = new Date();
+  }
+  if (Object.keys(stamps).length) {
+    await Booking.updateOne({ _id: booking._id }, { $set: stamps });
+    for (const [k, v] of Object.entries(stamps)) booking.set(k, v);
+  }
+  return { sent: true, customer, worker };
+};
+
+/**
  * Complete a job: the shared pipeline. Mutates + saves the booking.
  *  source: "worker" | "late" | "admin"
  * Cash bookings that are still open need cashCollectedCents (422 CASH_AMOUNT_REQUIRED)
@@ -153,17 +196,9 @@ export const completeJob = async (
     }
   }
 
-  // Thank-you email with the invitation to rate the cleaner
-  await trySend("Booking status", () => sendBookingStatusEmail({ booking, status: "completed" }));
-  // One-time feedback request – never sent twice per booking (atomic flag)
-  const flagged = await Booking.updateOne(
-    { _id: booking._id, "feedback.emailedAt": { $exists: false } },
-    { $set: { "feedback.emailedAt": new Date() } }
-  );
-  if (flagged.modifiedCount === 1) {
-    booking.set("feedback.emailedAt", new Date());
-    await trySend("Feedback request", () => sendFeedbackRequestEmail({ booking }));
-  }
+  // End-of-shift e-mails: ONE to the customer (thank you + rate the cleaner),
+  // ONE to the cleaner (thank you + rate the customer) – exactly once.
+  await sendCompletionMails(booking);
 
   // The cleaner app opens the (internal) feedback pop-up right away
   return { booking, feedbackPending: source !== "admin" };

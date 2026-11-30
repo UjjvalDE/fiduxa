@@ -31,6 +31,8 @@ export type WorkerJobWithSlot = Omit<WorkerJob, 'workerPayout'> & {
   canReportEmergency?: boolean;
   /** No strike when reported more than this many hours ahead (null = never a strike) */
   emergencyNoStrikeHours?: number | null;
+  /** Completed job: the cleaner's own internal rating of the customer (null = not rated yet) */
+  customerRating?: { rating: number; comment?: string; createdAt?: string } | null;
 };
 
 export type JobConfirmationInfo = {

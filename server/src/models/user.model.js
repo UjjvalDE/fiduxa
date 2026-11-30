@@ -274,6 +274,14 @@ const userSchema = new mongoose.Schema(
 
     workerPayRateCents: { type: Number, min: 0, default: null },
 
+    // Customers: cache of the cleaners' (internal) ratings of this customer –
+    // refreshed by customer-rating.service.js. Never shown to the customer.
+    customerRating: {
+      type: new mongoose.Schema({ average: Number, count: Number, updatedAt: Date }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+
     // Rating-based commission (cache of the last computed tier + admin override).
     // The computed values are refreshed by commission.service.js; the override
     // wins over the tier and is only settable by an admin with a reason.
