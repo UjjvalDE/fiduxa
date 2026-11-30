@@ -238,8 +238,10 @@ function DurationCard({ errors, duration, pricing, onDurationChange, onDurationR
   useEffect(() => {
     const before = previousRecommendation.current;
     previousRecommendation.current = recommended;
-    if (before != null && recommended != null && before !== recommended && touched) setChangedNotice(true);
-    if (!touched || recommended === value) setChangedNotice(false);
+    // Only worth a hint when the chosen hours are now below the recommendation
+    const below = recommended != null && value != null && value < recommended;
+    if (before != null && recommended != null && before !== recommended && touched && below) setChangedNotice(true);
+    if (!touched || !below) setChangedNotice(false);
   }, [recommended, touched, value]);
 
   const set = (minutes: number) => onDurationChange(Math.min(max, Math.max(min, minutes)));

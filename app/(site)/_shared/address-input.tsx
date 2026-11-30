@@ -143,7 +143,12 @@ export function AddressInput({ value, onValueChange, postcode, onPostcodeAdopt, 
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off"
+        // Chrome ignores "off" on address fields and lays its own address popup over our
+        // suggestions; an unknown token switches that off (same for password managers)
+        autoComplete="fiduxa-berlin-address"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-form-type="other"
         value={value}
         onChange={(e) => {
           onValueChange(e.target.value);

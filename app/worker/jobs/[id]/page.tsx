@@ -22,6 +22,7 @@ import {
   Phone,
   Play,
   Plus,
+  Repeat,
   StickyNote,
   Undo2,
   Wallet,
@@ -51,6 +52,8 @@ import common from '@/lib/i18n/messages/common';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/app/admin/_components/states';
 import { useApi } from '@/app/admin/_components/use-api';
+import recurringMessages from '../../_recurring-messages';
+import type { WorkerRecurring } from '@/lib/types';
 
 import cashMessages from '../../_cash-messages';
 import messages from '../../_messages';
@@ -807,6 +810,71 @@ function PayBreakdown({ payout }: { payout: NonNullable<WorkerJobWithSlot['worke
   );
 }
 
+/** Recurring plan behind the job: rhythm and the next dates (also not yet created ones) */
+function RecurringCard({ recurring }: { recurring: WorkerRecurring }) {
+  const r = useMessages(recurringMessages);
+  const f = useFormat();
+  const jobTime = useJobTime();
+  const status =
+    recurring.status === 'paused'
+      ? r.paused(recurring.pausedUntil ? f.date(recurring.pausedUntil) : null)
+      : recurring.status === 'ended'
+        ? r.ended
+        : recurring.status === 'pending'
+          ? r.pending
+          : recurring.regular
+            ? r.regular
+            : r.notRegular;
+  const kindClass: Record<string, string> = {
+    mine: 'bg-mint text-pine-dark',
+    planned: 'border border-dashed border-sage text-pine',
+    open: 'bg-amber-50 text-amber-900',
+    other: 'bg-gray-100 text-gray-600',
+  };
+  return (
+    <Section title={r.title} icon={Repeat} id="job-recurring">
+      <p className="text-base font-semibold text-pine-dark">{r.rhythm[recurring.frequency] ?? recurring.frequency}</p>
+      <p className="mt-1 text-sm text-charcoal">{status}</p>
+      {recurring.status === 'active' && (
+        <>
+          <h3 className="mb-2 mt-4 text-sm font-semibold text-pine-dark">{r.upcoming}</h3>
+          {recurring.upcoming.length === 0 ? (
+            <p className="text-sm text-muted-grey">{r.none}</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {recurring.upcoming.map((u) => {
+                const row = (
+                  <>
+                    <span className="min-w-0">
+                      <span className="block text-charcoal">{f.dateLong(u.date)}</span>
+                      <span className="block text-sm text-muted-grey">{jobTime(u.slot, u.slotEnd)}</span>
+                    </span>
+                    <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', kindClass[u.kind])}>{r.kind[u.kind]}</span>
+                  </>
+                );
+                return (
+                  <li key={`${u.date}-${u.slot}`}>
+                    {u.bookingId ? (
+                      <Link
+                        href={`/worker/jobs/${u.bookingId}`}
+                        className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-3 text-base hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {row}
+                      </Link>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3 px-4 py-3 text-base">{row}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
 function JobDetail({ id }: { id: string }) {
   const { data, error, errorStatus, reload, setData } = useApi<{ job: WorkerJobWithSlot }>(`/worker/jobs/${id}`);
   const t = useMessages(messages).job;
@@ -1028,6 +1096,8 @@ function JobDetail({ id }: { id: string }) {
           </li>
         </ul>
       </div>
+
+      {job.recurring && <RecurringCard recurring={job.recurring} />}
 
       {job.pets && (
         <p className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">

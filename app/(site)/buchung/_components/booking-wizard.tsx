@@ -206,6 +206,7 @@ export function BookingWizard() {
   const pricing = usePricing();
   const serviceDetail = useServiceDetail(draft.serviceId);
   const extras = useExtras(draft.serviceId);
+  const extrasCatalogue = extras.extras;
 
   const service = serviceDetail.service;
   // Frequencies the service allows AND the admin offers (Buchungsarten: one-time
@@ -239,9 +240,18 @@ export function BookingWizard() {
       condition: draft.condition,
       frequency: draft.frequency,
       extras: draft.extras,
-      ...(draft.durationTouched && draft.durationMinutes != null ? { durationMinutes: draft.durationMinutes } : {}),
+      // The draft keeps the exact minutes (hours + extras); the server takes whole steps
+      ...(draft.durationTouched && draft.durationMinutes != null
+        ? {
+            durationMinutes: normaliseDuration(draft.durationMinutes, {
+              minimumMinutes: pricing.pricing?.minimumMinutes ?? 120,
+              maximumMinutes: pricing.pricing?.maximumMinutes ?? 600,
+              durationStepMinutes: pricing.pricing?.durationStepMinutes ?? 30,
+            }),
+          }
+        : {}),
     };
-  }, [draft.serviceId, draft.areaM2, draft.bathrooms, draft.condition, draft.frequency, draft.extras, draft.durationTouched, draft.durationMinutes, frequencyAllowed]);
+  }, [draft.serviceId, draft.areaM2, draft.bathrooms, draft.condition, draft.frequency, draft.extras, draft.durationTouched, draft.durationMinutes, frequencyAllowed, pricing.pricing]);
 
   // The extras catalogue is service-specific: after a service switch, drop
   // selections the new service does not offer (and re-derive the duration).
@@ -1087,6 +1097,13 @@ export function BookingWizard() {
                   setDraft((d) => {
                     if (checked === d.extras.includes(id)) return d;
                     const extras = checked ? d.extras.concat(id) : d.extras.filter((x) => x !== id);
+                    // Hours chosen by the customer stay; the extra's time is added on top
+                    // (3 h + 30 min + 10 min). Without a manual choice the recommendation
+                    // already includes the extras.
+                    if (d.durationTouched && d.durationMinutes != null) {
+                      const extraMinutes = extrasCatalogue?.find((e) => e.id === id)?.minutes ?? 0;
+                      return { ...d, extras, durationMinutes: Math.max(0, d.durationMinutes + (checked ? extraMinutes : -extraMinutes)) };
+                    }
                     return { ...d, extras, durationMinutes: null, durationTouched: false };
                   });
                   clearErrors(['extras', 'durationMinutes']);

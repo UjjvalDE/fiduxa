@@ -537,3 +537,140 @@ export const seriesView = async (series, { admin = false } = {}) => {
 };
 
 export const isSeriesId = (id) => mongoose.isValidObjectId(id);
+
+/* ---------- Cleaner view: the plan behind a job, planned dates for the calendar ---------- */
+
+const addMinutesToTime = (hhmm, minutes) => {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  const total = Math.min(24 * 60, h * 60 + m + Math.max(0, minutes || 0));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+};
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const PLANNED_HORIZON_DAYS = 122; // same horizon as bookings (4 months)
+
+/**
+ * Dates of an active plan that have no booking yet (occurrences are only
+ * created RECURRING.generateDaysAhead days ahead). Paused days are skipped.
+ */
+export const plannedDates = (series, { from = todayInBerlin(), to = null, skip = new Set(), limit = 60 } = {}) => {
+  if (!series || series.status !== "active" || !INTERVAL_DAYS[series.template?.frequency]) return [];
+  const step = INTERVAL_DAYS[series.template.frequency];
+  const until = to ?? addDays(todayInBerlin(), PLANNED_HORIZON_DAYS);
+  const out = [];
+  let d = new Date(series.nextDate);
+  while (d < from) d = addDays(d, step);
+  for (; d <= until && out.length < limit; d = addDays(d, step)) {
+    if (series.pausedUntil && d <= series.pausedUntil) continue;
+    if (!skip.has(isoDay(d))) out.push(new Date(d));
+  }
+  return out;
+};
+
+const seriesFor = (booking) =>
+  BookingSeries.findOne(booking.series ? { _id: booking.series } : { createdFrom: booking._id })
+    .select("template status nextDate pausedUntil preferredWorker agreements")
+    .lean();
+
+const isRegularOf = (series, workerId) =>
+  String(series.preferredWorker ?? "") === String(workerId) && (series.agreements ?? []).some((a) => String(a.worker) === String(workerId));
+
+/**
+ * Recurring info on a cleaner's job: rhythm, plan status and the next dates –
+ * occurrences already created (marked when they are this cleaner's) and the
+ * plan's later dates. Never exposes other cleaners or the customer's plan settings.
+ */
+export const workerSeriesView = async (booking, workerId) => {
+  if (!booking || !INTERVAL_DAYS[booking.frequency]) return null;
+  const series = await seriesFor(booking);
+  if (!series) return { frequency: booking.frequency, status: "pending", regular: false, upcoming: [] };
+  const t = series.template;
+  const today = todayInBerlin();
+  const occurrences = await Booking.find({
+    series: series._id,
+    _id: { $ne: booking._id },
+    status: { $in: FUTURE_STATUSES },
+    preferredDate: { $gte: today },
+  })
+    .select("preferredDate slot slotEnd status assignedWorker estimate.durationMinutes")
+    .sort({ preferredDate: 1 })
+    .limit(20)
+    .lean();
+  const skip = new Set([isoDay(booking.preferredDate), ...occurrences.map((o) => isoDay(o.preferredDate))]);
+  const planned = plannedDates(series, { from: today, skip, limit: 12 });
+  const endOf = (start, minutes) => addMinutesToTime(start, minutes);
+  const upcoming = [
+    ...occurrences.map((o) => {
+      const mine = String(o.assignedWorker ?? "") === String(workerId);
+      return {
+        date: isoDay(o.preferredDate),
+        slot: o.slot,
+        slotEnd: o.slotEnd ?? endOf(o.slot, o.estimate?.durationMinutes),
+        kind: mine ? "mine" : o.assignedWorker ? "other" : "open",
+        ...(mine && { bookingId: o._id }),
+      };
+    }),
+    ...planned.map((d) => ({ date: isoDay(d), slot: t.startTime, slotEnd: endOf(t.startTime, t.durationMinutes), kind: "planned" })),
+  ]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 12);
+  return {
+    frequency: t.frequency,
+    status: series.status,
+    pausedUntil: series.pausedUntil ? isoDay(series.pausedUntil) : null,
+    // Regular cleaner of the plan: later dates come to them directly
+    regular: isRegularOf(series, workerId),
+    upcoming,
+  };
+};
+
+/**
+ * Planned (not yet created) dates of the plans a cleaner works on, for the
+ * calendar between `from` and `to`. A plan counts as the cleaner's when they
+ * are its regular cleaner, agreed to it, or have one of its recent / upcoming
+ * jobs – unless the customer chose another cleaner as regular.
+ */
+export const workerPlannedShifts = async (workerId, { from, to }) => {
+  const recentFrom = addDays(todayInBerlin(), -60);
+  const mine = await Booking.find({
+    assignedWorker: workerId,
+    frequency: { $in: Object.keys(INTERVAL_DAYS) },
+    status: { $in: ["confirmed", "in_progress", "completed"] },
+    preferredDate: { $gte: recentFrom },
+  })
+    .select("_id series")
+    .lean();
+  const seriesIds = mine.filter((b) => b.series).map((b) => b.series);
+  const firstBookings = mine.filter((b) => !b.series).map((b) => b._id);
+  const plans = await BookingSeries.find({
+    status: "active",
+    $or: [{ _id: { $in: seriesIds } }, { createdFrom: { $in: firstBookings } }, { preferredWorker: workerId }, { "agreements.worker": workerId }],
+  })
+    .select("template status nextDate pausedUntil preferredWorker agreements")
+    .lean();
+  const relevant = plans.filter((s) => !s.preferredWorker || String(s.preferredWorker) === String(workerId));
+  if (!relevant.length) return [];
+  const existing = await Booking.find({ series: { $in: relevant.map((s) => s._id) }, preferredDate: { $gte: from, $lte: to } })
+    .select("series preferredDate")
+    .lean();
+  const taken = new Map();
+  for (const b of existing) {
+    const key = String(b.series);
+    if (!taken.has(key)) taken.set(key, new Set());
+    taken.get(key).add(isoDay(b.preferredDate));
+  }
+  return relevant
+    .flatMap((s) =>
+      plannedDates(s, { from, to, skip: taken.get(String(s._id)) ?? new Set() }).map((d) => ({
+        seriesId: s._id,
+        date: isoDay(d),
+        slot: s.template.startTime,
+        slotEnd: addMinutesToTime(s.template.startTime, s.template.durationMinutes),
+        durationMinutes: s.template.durationMinutes,
+        serviceId: s.template.serviceId,
+        postcode: s.template.customerDetails?.postcode,
+        frequency: s.template.frequency,
+        regular: isRegularOf(s, workerId),
+      }))
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot));
+};

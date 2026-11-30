@@ -18,6 +18,7 @@ import { requiredDocumentsVerified } from "./worker-document.controller.js"; // 
 import { isPaused } from "../services/reliability.service.js";
 import { eligibilityProblem } from "../services/work-eligibility.service.js";
 import { keys, removeStoredKeys, storeBytes } from "../services/file-store.service.js";
+import { workerPlannedShifts } from "../services/recurring-series.service.js";
 
 const LOCKED_STATUSES = ["invited", "rejected", "suspended"];
 
@@ -474,6 +475,8 @@ export const getCalendar = async (req, res, next) => {
         postcode: j.customerDetails?.postcode,
         cash: j.payment?.method === "cash",
       })),
+      // Later dates of the cleaner's recurring plans (no booking yet)
+      planned: await workerPlannedShifts(req.user._id, { from, to }),
       holidays: (req.user.holidays ?? []).filter((h) => h.to >= from && h.from <= to).map(holidayOut),
       availability: req.user.availability ?? [],
       overrides: (req.user.availabilityOverrides ?? []).filter((o) => o.date >= from && o.date <= to).map(overrideOut),

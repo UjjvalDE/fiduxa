@@ -457,6 +457,9 @@ export type WorkerJob = Pick<
   cash?: JobCash | null;
   /** Cleaner pay: final record after completion, preview before */
   pay?: JobPayPreview | null;
+  frequency?: Frequency;
+  /** Recurring plan (job detail only) */
+  recurring?: WorkerRecurring | null;
 };
 
 export interface Pagination {
@@ -652,10 +655,34 @@ export interface CalendarJob {
   cash?: boolean;
 }
 
+/** Later date of a recurring plan that has no booking yet (cleaner calendar) */
+export interface PlannedShift {
+  seriesId: string;
+  date: string;
+  slot: string;
+  slotEnd: string;
+  durationMinutes: number;
+  serviceId: ServiceId;
+  postcode?: string;
+  frequency: 'weekly' | 'biweekly' | 'monthly';
+  /** Regular cleaner of the plan: the date comes to them directly */
+  regular: boolean;
+}
+
+/** Recurring plan behind a cleaner's job */
+export interface WorkerRecurring {
+  frequency: 'weekly' | 'biweekly' | 'monthly';
+  status: 'active' | 'paused' | 'ended' | 'pending';
+  pausedUntil?: string | null;
+  regular: boolean;
+  upcoming: { date: string; slot: string; slotEnd: string; kind: 'mine' | 'other' | 'open' | 'planned'; bookingId?: string }[];
+}
+
 export interface WorkerCalendarResponse {
   from: string;
   to: string;
   jobs: CalendarJob[];
+  planned?: PlannedShift[];
   holidays: Holiday[];
   availability: WeeklyWindow[];
 }

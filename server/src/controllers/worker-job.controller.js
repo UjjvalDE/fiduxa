@@ -31,6 +31,7 @@ import { jobMismatch, MISMATCH_MESSAGES } from "../services/worker-profile.servi
 import { cleanerFundedDiscountCents, previewPayCents, workerPayContext } from "../services/payout.service.js";
 import { assertWorkerMayTakeCash } from "../services/money-policies.service.js";
 import { unreadCounts } from "../services/booking-message.service.js";
+import { workerSeriesView } from "../services/recurring-series.service.js";
 import {
   EXTRA_TIME,
   decideExtension,
@@ -85,6 +86,8 @@ const OPEN_JOB_FIELDS = [
 const WORKER_JOB_FIELDS = [
   "reference",
   "serviceId",
+  "frequency",
+  "series",
   "areaM2",
   "condition",
   "extras",
@@ -119,7 +122,7 @@ const WORKER_JOB_FIELDS = [
 
 // Workers see the price only when they have to collect it in cash
 const forWorker = (job, payCtx) => {
-  const { payment, pricing, priceAdjustments, assignment, timeLog, timing, ...rest } = job;
+  const { payment, pricing, priceAdjustments, assignment, timeLog, timing, series: _series, ...rest } = job;
   const confirmable = needsConfirmation(job) && !lateConfirmProblem(job);
   return {
     ...rest,
@@ -238,6 +241,8 @@ export const getMyJob = async (req, res, next) => {
     const out = forWorker(job, payCtx);
     // Completed: the cleaner's own (internal) rating of the customer, if any
     if (job.status === "completed") out.customerRating = (await findCustomerRating(job._id)) ?? null;
+    // Recurring plan: rhythm and the next dates (also the ones not created yet)
+    if (job.frequency && job.frequency !== "one-time") out.recurring = await workerSeriesView(job, req.user._id);
     // Opening the job marks the "new job" notice as read
     if (!job.assignment?.workerSeenAt) await Booking.updateOne({ _id: job._id, assignedWorker: req.user._id }, { $set: { "assignment.workerSeenAt": new Date() } });
     return res.json({ success: true, job: out });
