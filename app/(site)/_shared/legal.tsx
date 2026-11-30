@@ -1,4 +1,4 @@
-import { AlertTriangle, Languages } from 'lucide-react';
+import { Languages } from 'lucide-react';
 
 import { getLocale, getMessages } from '@/lib/i18n/server';
 import siteMessages from './messages';
@@ -9,7 +9,7 @@ export interface LegalSection {
 }
 
 /**
- * Layout for legal template pages with a prominent "review before launch" notice.
+ * Layout for the legal pages (Impressum, AGB, Datenschutz, Widerruf).
  * For English/Polish an extra note says that only the German version is legally binding.
  */
 export function LegalPage({ title, intro, sections, updated }: { title: string; intro?: React.ReactNode; sections: LegalSection[]; updated?: string }) {
@@ -24,21 +24,11 @@ export function LegalPage({ title, intro, sections, updated }: { title: string; 
             <span className="eyebrow-dot" /> {t.eyebrow}
           </div>
           <h1 className="!mb-0 !mt-5 max-w-3xl !text-4xl font-extrabold !leading-[1.05] tracking-tight text-pine-dark sm:!text-5xl">{title}</h1>
-          <div
-            role="note"
-            className="mt-8 flex max-w-3xl items-start gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950"
-          >
-            <AlertTriangle size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
-            <p className="m-0">
-              <strong className="block text-base">{t.placeholderTitle}</strong>
-              {t.placeholderText}
-            </p>
-          </div>
           {isTranslation && (
             <div
               role="note"
               lang={getLocale()}
-              className="mt-4 flex max-w-3xl items-start gap-3 rounded-xl border border-sage bg-mint p-4 text-sm leading-relaxed text-pine-dark"
+              className="mt-8 flex max-w-3xl items-start gap-3 rounded-xl border border-sage bg-mint p-4 text-sm leading-relaxed text-pine-dark"
             >
               <Languages size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-pine" aria-hidden="true" />
               <p className="m-0">
@@ -79,21 +69,11 @@ export function LegalPage({ title, intro, sections, updated }: { title: string; 
               ))}
             </div>
             <p className="mt-14 text-xs text-muted-grey">
-              {t.updated}: {updated ?? <P>{t.date}</P>}
+              {t.updated}: {updated ?? t.date}
             </p>
           </div>
         </div>
       </section>
     </>
-  );
-}
-
-/** Visually marked placeholder for company details that must be filled in. */
-export function P({ children }: { children: React.ReactNode }) {
-  const t = getMessages(siteMessages).legal;
-  return (
-    <mark className="rounded bg-amber-100 px-1 text-amber-950">
-      [{t.placeholder}: {children}]
-    </mark>
   );
 }

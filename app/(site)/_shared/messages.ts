@@ -73,15 +73,12 @@ const de = {
   },
   legal: {
     eyebrow: 'Rechtliches',
-    placeholderTitle: 'Platzhalter – vor Livegang rechtlich prüfen lassen',
-    placeholderText:
-      'Diese Seite ist eine unverbindliche Vorlage. Alle Angaben in eckigen Klammern müssen ergänzt und der gesamte Text von einer fachkundigen Stelle (z. B. Rechtsanwältin/Rechtsanwalt) geprüft werden.',
     bindingTitle: '',
     bindingText: '',
     toc: 'Inhalt',
     updated: 'Stand',
-    placeholder: 'Platzhalter',
-    date: 'Datum',
+    // Date of the current legal texts (Impressum, AGB, Datenschutz, Widerruf)
+    date: '30. November 2026',
   },
 };
 
@@ -148,15 +145,11 @@ const en: SiteMessages = {
   },
   legal: {
     eyebrow: 'Legal',
-    placeholderTitle: 'Placeholder – have this reviewed by a lawyer before launch',
-    placeholderText:
-      'This page is a non-binding template. All details in square brackets must be completed and the entire text must be reviewed by a qualified professional (e.g. a lawyer).',
     bindingTitle: 'Translation for your convenience',
     bindingText: 'This English version is provided for information only. The German version is the legally binding one.',
     toc: 'Contents',
     updated: 'Last updated',
-    placeholder: 'Placeholder',
-    date: 'date',
+    date: '30 November 2026',
   },
 };
 
@@ -221,15 +214,11 @@ const pl: SiteMessages = {
   },
   legal: {
     eyebrow: 'Informacje prawne',
-    placeholderTitle: 'Wersja robocza – przed uruchomieniem wymaga weryfikacji prawnej',
-    placeholderText:
-      'Ta strona jest niewiążącym szablonem. Wszystkie dane w nawiasach kwadratowych należy uzupełnić, a cały tekst musi zostać sprawdzony przez specjalistę (np. prawnika).',
     bindingTitle: 'Tłumaczenie informacyjne',
     bindingText: 'Ta polska wersja ma charakter wyłącznie informacyjny. Wiążąca prawnie jest wersja niemiecka.',
     toc: 'Spis treści',
     updated: 'Stan na',
-    placeholder: 'Do uzupełnienia',
-    date: 'data',
+    date: '30 listopada 2026',
   },
 };
 

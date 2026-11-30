@@ -186,11 +186,16 @@ Object.defineProperty(OPERATIONS, "recurring", { value: RECURRING, enumerable: f
 Object.defineProperty(RECURRING, "defaults", { value: RECURRING_DEFAULTS, enumerable: false });
 // [slot-B-config]
 // Invoice issuer data (admin-configurable in Einstellungen → Rechnungen).
-// Placeholders until the owner fills them in; the VAT/legal model is settled
-// with the tax adviser, so VAT display and the note are configurable too.
+// Fiduxa is a sole proprietorship (Einzelunternehmen) – no commercial register
+// entry, no VAT ID / tax number yet. Keep in sync with COMPANY in
+// app/(site)/_shared/catalogue.ts. The VAT/legal model is settled with the tax
+// adviser, so VAT display and the note are configurable too.
 export const INVOICING = {
-  companyName: process.env.INVOICE_COMPANY_NAME || "Fiduxa GmbH & Co. KG",
-  managingDirector: process.env.INVOICE_MANAGING_DIRECTOR || "Ujjval",
+  companyName: process.env.INVOICE_COMPANY_NAME || "Fiduxa",
+  // Owner of the sole proprietorship – printed as "Inhaber: …" on invoices
+  // (§ 14 Abs. 4 Nr. 1 UStG needs the full name of the entrepreneur).
+  // TODO(owner): full legal first + last name
+  owner: process.env.INVOICE_OWNER || process.env.INVOICE_MANAGING_DIRECTOR || "Ujjval",
   phone: process.env.INVOICE_PHONE || "+49 155 6607 4974",
   addressLines: (process.env.INVOICE_ADDRESS_LINES || "Putlitzstraße 4|10551 Berlin|Deutschland").split("|").map((l) => l.trim()).filter(Boolean),
   // USt-IdNr. or Steuernummer
