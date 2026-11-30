@@ -8,6 +8,7 @@ import { Input } from '@/componets/ui/input';
 import { Label } from '@/componets/ui/lable';
 import { qs } from '@/lib/api';
 import { useFormat, useMessages } from '@/lib/i18n/client';
+import common from '@/lib/i18n/messages/common';
 import type { AnalyticsResponse } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -146,6 +147,7 @@ function Analytics() {
 
 function AnalyticsBody({ data, pct }: { data: AnalyticsResponse; pct: (v: number | null | undefined) => string }) {
   const t = useMessages(analyticsMessages);
+  const c = useMessages(common);
   const f = useFormat();
   const r = data.revenue;
   const p = data.promotions;
@@ -172,7 +174,7 @@ function AnalyticsBody({ data, pct }: { data: AnalyticsResponse; pct: (v: number
               {statuses.map((s) => (
                 <Bar
                   key={s}
-                  label={t.status[s] ?? s}
+                  label={t.status[s] ?? (c.bookingStatus as Record<string, { label: string } | undefined>)[s]?.label ?? s}
                   value={f.number(data.bookings.byStatus[s])}
                   pct={(data.bookings.byStatus[s] / maxStatus) * 100}
                   className={STATUS_BAR[s] ?? 'bg-sage'}

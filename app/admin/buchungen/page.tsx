@@ -235,7 +235,7 @@ function BookingsList() {
                     <TableCell>
                       <Link
                         href={`/admin/buchungen/${b._id}`}
-                        className="rounded font-mono text-xs font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="whitespace-nowrap rounded font-mono text-xs font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {b.reference}

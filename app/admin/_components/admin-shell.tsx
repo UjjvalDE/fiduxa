@@ -90,7 +90,8 @@ const NAV_KEYWORDS: Record<string, string[]> = {
   '/admin/reinigungskraefte': ['cleaner', 'mitarbeiter', 'team', 'personal', 'sprzątając', 'pracownik'],
   '/admin/kunden': ['customer', 'client', 'klient', 'nutzer', 'user'],
   '/admin/zahlungen': ['paypal', 'payment', 'rückerstattung', 'refund', 'erstattung', 'płatno', 'zwrot'],
-  '/admin/auszahlungen': ['payout', 'lohn', 'überweisung', 'wypłat', 'bank'],
+  '/admin/auszahlungen': ['payout', 'lohn', 'überweisung', 'wypłat', 'bank', 'trinkgeld', 'tip', 'napiwek'],
+  '/admin/finanzen': ['umsatz', 'gewinn', 'revenue', 'profit', 'steuer', 'trinkgeld', 'tip', 'przychód', 'zysk', 'napiwek'],
   '/admin/beschwerden': ['complaint', 'reklamation', 'problem', 'skarg', 'reklamacj'],
   '/admin/bewertungen': ['review', 'sterne', 'rating', 'opini', 'ocen'],
   '/admin/dokumente': ['ausweis', 'arbeitserlaubnis', 'document', 'id', 'permit', 'dokument'],
@@ -112,6 +113,10 @@ const GROUPS: { key: GroupKey; items: string[] }[] = [
   { key: 'marketing', items: ['/admin/aktionen', '/admin/gutscheine'] },
   { key: 'system', items: ['/admin/einstellungen', '/admin/administratoren', '/admin/protokoll', '/admin/emails'] },
 ];
+
+/** Keyword hit: the keyword contains the query, or the query contains a keyword of
+ *  4+ letters (so "paypal" does not hit the short keyword "pay"). */
+const keywordHit = (k: string, q: string) => k.includes(q) || (k.length >= 4 && q.includes(k));
 
 // Search keywords (all languages) that jump straight to a section of Einstellungen.
 const SETTINGS_KEYWORDS: { section: string; keywords: string[] }[] = [
@@ -185,13 +190,13 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
     t.nav[item.key].toLowerCase().includes(q) ||
     t.shell.groups[groupKey].toLowerCase().includes(q) ||
     item.href.includes(q) ||
-    (q.length >= 2 && (NAV_KEYWORDS[item.href] ?? []).some((k) => k.includes(q) || q.includes(k)));
+    (q.length >= 2 && (NAV_KEYWORDS[item.href] ?? []).some((k) => keywordHit(k, q)));
   const visible = groups.map((g) => ({ ...g, items: g.items.filter((i) => matches(i, g.key)) })).filter((g) => g.items.length > 0);
   const settingsHits =
     q.length < 2
       ? []
       : SETTINGS_KEYWORDS.filter(
-          (s) => s.keywords.some((k) => k.includes(q) || q.includes(k)) || (t.shell.settingsSections[s.section] ?? '').toLowerCase().includes(q)
+          (s) => s.keywords.some((k) => keywordHit(k, q)) || (t.shell.settingsSections[s.section] ?? '').toLowerCase().includes(q)
         );
   const firstHref = visible[0]?.items[0]?.href ?? (settingsHits[0] && `/admin/einstellungen#${settingsHits[0].section}`);
 

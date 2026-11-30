@@ -19,14 +19,32 @@ import messages from './_messages';
 const KEYS = ['entityId', 'action', 'page'] as const;
 
 function entityHref(log: AuditLog): string | null {
-  if (log.entityType === 'Booking') return `/admin/buchungen/${log.entityId}`;
-  if (log.entityType === 'BusinessRequest') return `/admin/anfragen/${log.entityId}`;
-  if (log.entityType === 'Payment') return '/admin/zahlungen';
-  if (log.entityType === 'User') {
-    if (log.action.startsWith('worker.')) return `/admin/reinigungskraefte/${log.entityId}`;
-    if (log.action.startsWith('customer.')) return `/admin/kunden/${log.entityId}`;
+  const id = log.entityId;
+  switch (log.entityType) {
+    case 'Booking':
+      return `/admin/buchungen/${id}`;
+    case 'BusinessRequest':
+      return `/admin/anfragen/${id}`;
+    case 'Payment':
+      return '/admin/zahlungen';
+    case 'Promotion':
+      return log.action === 'promotion.deleted' ? null : `/admin/aktionen/${id}`;
+    case 'GiftCard':
+      return `/admin/gutscheine/${id}`;
+    case 'Complaint':
+      return `/admin/beschwerden/${id}`;
+    case 'WorkerApplication':
+      return `/admin/bewerbungen/${id}`;
+    case 'BookingSeries':
+      return '/admin/putzplaene';
+    case 'User':
+    case 'user':
+      if (log.action.startsWith('worker.') || log.action.startsWith('complaint.worker_')) return `/admin/reinigungskraefte/${id}`;
+      if (log.action.startsWith('customer.') && log.action !== 'customer.deleted') return `/admin/kunden/${id}`;
+      return null;
+    default:
+      return null;
   }
-  return null;
 }
 
 function compactJson(value: unknown): string {
@@ -98,7 +116,9 @@ function AuditList() {
           <Label htmlFor={ids.action}>{t.action}</Label>
           <NativeSelect id={ids.action} value={values.action} onChange={(e) => setParams({ action: e.target.value })}>
             <option value="">{t.allActions}</option>
-            {Object.entries(t.actions).map(([key, label]) => (
+            {Object.entries(t.actions)
+              .sort(([, a], [, b]) => a.localeCompare(b))
+              .map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
               </option>
@@ -168,8 +188,14 @@ function AuditList() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-charcoal">{t.actions[log.action] ?? log.action}</span>
-                        <span className="block font-mono text-[11px] text-muted-grey">{log.action}</span>
+                        {t.actions[log.action] ? (
+                          <>
+                            <span className="text-charcoal">{t.actions[log.action]}</span>
+                            <span className="block font-mono text-[11px] text-muted-grey">{log.action}</span>
+                          </>
+                        ) : (
+                          <span className="font-mono text-xs text-charcoal">{log.action}</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-charcoal">{t.entities[log.entityType] ?? log.entityType}</span>

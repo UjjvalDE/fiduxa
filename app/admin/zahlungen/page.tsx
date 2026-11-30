@@ -18,6 +18,7 @@ import { EmptyState, ErrorState, ListSkeleton, PageHeader, PaginationBar } from 
 import { useApi, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
 import tipMessages from '../_tip-messages';
+import modeMessages from './_mode-messages';
 import { PaymentModeCard } from './payment-mode-card';
 
 const KEYS = ['status', 'page', 'bookingId'] as const;
@@ -64,6 +65,7 @@ function PaymentsList() {
   const cash = useMessages(cashMessages);
   const tm = useMessages(moneyMessages).refund;
   const tt = useMessages(tipMessages);
+  const tmode = useMessages(modeMessages);
   const f = useFormat();
   const { values: params, setParams } = useQueryParams(KEYS);
   const status = params.status ?? '';
@@ -196,6 +198,16 @@ function PaymentsList() {
                       >
                         {providerName(payment.provider, cash.provider)}
                       </span>
+                      {/* Payments remember their PayPal mode: sandbox = demo / test money */}
+                      {(payment as { mode?: string | null }).mode === 'sandbox' && (
+                        <span
+                          className="ml-1.5 inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900"
+                          title={tmode.testPaymentHint}
+                        >
+                          {tmode.testPayment}
+                          <span className="sr-only"> – {tmode.testPaymentHint}</span>
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span

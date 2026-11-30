@@ -453,8 +453,21 @@ export const updateBookingNotes = async (req, res, next) => {
     const booking = await loadBooking(req, res);
     if (!booking) return;
 
+    const previousNotes = booking.adminNotes ?? "";
     booking.adminNotes = adminNotes;
     await booking.save();
+
+    // Internal notes are team changes too → traceable in Admin → Protokoll
+    if (previousNotes !== adminNotes) {
+      await recordAudit({
+        actor: req.user._id,
+        action: "booking.notes.updated",
+        entityType: "Booking",
+        entityId: booking._id,
+        before: { adminNotes: previousNotes },
+        after: { adminNotes },
+      });
+    }
 
     return res.json({
       success: true,
