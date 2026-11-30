@@ -495,7 +495,7 @@ export const getEarnings = async (req, res, next) => {
         .limit(200)
         .lean(),
       Payout.find({ worker: req.user._id })
-        .select("reference amountCents bookings paidAt bankAccountLast4 note status provider failureReason")
+        .select("reference amountCents bookings tips tipsCents paidAt bankAccountLast4 note status provider failureReason")
         .sort({ paidAt: -1 })
         .limit(50)
         .lean(),
@@ -551,6 +551,10 @@ export const getEarnings = async (req, res, next) => {
         status: p.status ?? "paid", // records from before the status field
         jobCount: p.bookings.length,
         bookings: undefined,
+        // Tips paid out with this payout (part of amountCents, shown separately)
+        tipsCents: p.tipsCents ?? 0,
+        tipCount: p.tips?.length ?? 0,
+        tips: undefined,
       })),
     });
   } catch (error) {

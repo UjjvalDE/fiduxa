@@ -294,6 +294,13 @@ const DE: Dict = {
   'Please give the number of days (1–365).': 'Bitte die Anzahl der Tage angeben (1–365).',
   'Please add a note.': 'Bitte eine Notiz angeben.',
   'Please give a reason for the rejection.': 'Bitte einen Grund für die Ablehnung angeben.',
+  // tips
+  'A tip can only be given after the cleaning has been completed.': 'Trinkgeld kannst du geben, sobald die Reinigung abgeschlossen ist.',
+  'A tip can no longer be given for this booking.': 'Für diese Buchung kann kein Trinkgeld mehr gegeben werden.',
+  'You have already given a tip for this booking. Thank you!': 'Du hast für diese Buchung schon Trinkgeld gegeben. Danke!',
+  'This tip payment is no longer valid. You have not been charged.': 'Diese Trinkgeld-Zahlung ist nicht mehr gültig. Es wurde nichts abgebucht.',
+  'A tip can only be refunded in full.': 'Trinkgeld kann nur vollständig erstattet werden.',
+  'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Dieses Trinkgeld ist Teil einer laufenden Auszahlung. Bitte versuche es nach Abschluss der Auszahlung erneut.',
   // [slot-F-de]
 };
 
@@ -572,12 +579,27 @@ const PL: Dict = {
   'Please give the number of days (1–365).': 'Podaj liczbę dni (1–365).',
   'Please add a note.': 'Dodaj notatkę.',
   'Please give a reason for the rejection.': 'Podaj powód odrzucenia.',
+  // tips
+  'A tip can only be given after the cleaning has been completed.': 'Napiwek możesz dać po zakończeniu sprzątania.',
+  'A tip can no longer be given for this booking.': 'Dla tej rezerwacji nie można już dać napiwku.',
+  'You have already given a tip for this booking. Thank you!': 'Napiwek za tę rezerwację został już przekazany. Dziękujemy!',
+  'This tip payment is no longer valid. You have not been charged.': 'Ta płatność napiwku jest już nieważna. Nic nie zostało pobrane.',
+  'A tip can only be refunded in full.': 'Napiwek można zwrócić tylko w całości.',
+  'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Ten napiwek jest częścią trwającej wypłaty. Spróbuj ponownie po jej zakończeniu.',
   // [slot-F-pl]
 };
 
 type PatternRule = [RegExp, Record<Locale, (m: RegExpMatchArray) => string>];
 
 const PATTERNS: PatternRule[] = [
+  [
+    /^Please choose a tip between ([\d.]+) € and ([\d.]+) €\.$/,
+    {
+      de: (m) => `Bitte wähle ein Trinkgeld zwischen ${m[1].replace('.', ',')} € und ${m[2].replace('.', ',')} €.`,
+      en: (m) => `Please choose a tip between ${m[1]} € and ${m[2]} €.`,
+      pl: (m) => `Wybierz napiwek od ${m[1].replace('.', ',')} € do ${m[2].replace('.', ',')} €.`,
+    },
+  ],
   [
     /^Bookings can be changed online up to (\d+) hours before the appointment\. Please contact us\.$/,
     {

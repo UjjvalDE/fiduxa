@@ -183,7 +183,7 @@ export const addInternalNote = async (id, adminId, body) => {
 
 /** Refundable amount of the booking's main payment (0 when none) */
 export const bookingRefundable = async (bookingId) => {
-  const payment = await Payment.findOne({ booking: bookingId, purpose: { $ne: "adjustment" }, status: { $in: ["paid", "partially_refunded"] } }).sort({ paidAt: -1 });
+  const payment = await Payment.findOne({ booking: bookingId, purpose: { $nin: ["adjustment", "tip"] }, status: { $in: ["paid", "partially_refunded"] } }).sort({ paidAt: -1 });
   return { payment, remainingCents: payment ? refundableCents(payment) : 0 };
 };
 

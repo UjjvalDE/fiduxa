@@ -26,6 +26,7 @@ import { reclaimSlot, releaseSlot } from "../services/availability.service.js";
 import { reacquireBookingDiscounts } from "../services/booking-discounts.service.js";
 import { activatePaidGiftCard } from "../services/gift-card-purchase.service.js";
 import { applyPaidAdjustment, captureAdjustmentPayPal } from "../services/money-policies.service.js";
+import { assertTipRefundable, markTipRefunded } from "../services/tip.service.js";
 
 // Late payment for an expired hold: slot, promotion and gift card amounts
 // must ALL be available again – otherwise the payment is refunded.
@@ -519,7 +520,7 @@ export const handlePayPalWebhook = async (req, res) => {
     const payment = orderId && (await Payment.findOne({ provider: "paypal", checkoutSessionId: orderId }));
     if (!payment) return res.json({ received: true, ignored: "unknown_order" });
     if (payment.status === "paid") return res.json({ received: true, duplicate: true });
-    // Gift card purchases are captured by their own return page (gift-card.controller)
+    // Gift card purchases and tips are captured by their own return pages
     if (payment.purpose !== "booking") return res.json({ received: true, ignored: "not_a_booking" });
 
     const booking = await Booking.findById(payment.booking);
@@ -553,6 +554,9 @@ export const capturePayPalPayment = async (req, res, next) => {
 
     const payment = await Payment.findOne({ booking: booking._id, provider: "paypal", checkoutSessionId: orderId });
     if (!payment) return res.status(404).json({ success: false, message: "Payment not found." });
+
+    // Tips have their own capture endpoint (customer/bookings/:id/tip/capture)
+    if (payment.purpose === "tip") return res.status(404).json({ success: false, message: "Payment not found." });
 
     // Price-adjustment pay link (no slot hold involved)
     if (payment.purpose === "adjustment") {
@@ -639,6 +643,8 @@ export const refundPayment = async (req, res, next) => {
       return res.status(409).json({ success: false, message: "Only paid payments can be refunded." });
     }
     const remaining = refundableCents(payment);
+    // Tip: refunded in full only, never while it is part of a payout in progress
+    if (payment.purpose === "tip") await assertTipRefundable(payment, amountCents);
     if (amountCents !== undefined && amountCents > remaining) {
       return res.status(422).json({
         success: false,
@@ -651,7 +657,10 @@ export const refundPayment = async (req, res, next) => {
     const refund = { id: await refundPaymentRecord(payment, { amountCents, reason, by: req.user._id }) };
     const refundedNow = amountCents ?? remaining;
 
-    if (payment.purpose !== "adjustment") {
+    if (payment.purpose === "tip") {
+      // The booking itself is untouched; the tip leaves the cleaner's pending payout
+      await markTipRefunded(payment);
+    } else if (payment.purpose !== "adjustment") {
       await Booking.updateOne(
         { _id: payment.booking },
         { $set: { "payment.status": bookingRefundStatus(payment), "payment.refundedAt": payment.refundedAt } }
@@ -665,10 +674,13 @@ export const refundPayment = async (req, res, next) => {
 
     // Refund of a completed job: hold the cleaner's unpaid earnings until the
     // office has decided how to handle the dispute (admin releases or keeps it).
-    await Booking.updateOne(
-      { _id: payment.booking, "workerPayout.status": "pending" },
-      { $set: { "workerPayout.status": "on_hold" } }
-    );
+    // A tip refund only concerns the tip.
+    if (payment.purpose !== "tip") {
+      await Booking.updateOne(
+        { _id: payment.booking, "workerPayout.status": "pending" },
+        { $set: { "workerPayout.status": "on_hold" } }
+      );
+    }
 
     await recordAudit({
       actor: req.user._id,

@@ -41,6 +41,8 @@ import {
 import { useOverviewUpdaters } from '../_components/setup';
 import { canEditProfile, useWorkerOverview } from '../_components/worker-context';
 import leistungMessages from '../leistung/_messages';
+import tipMessages from './_tip-messages';
+import { TipsSection } from './_components/tips-section';
 import { TierBadge } from '../leistung/_components/tier-badge';
 
 /** Compact link to the performance page with the current commission tier */
@@ -99,6 +101,7 @@ const HISTORY_CLASSES: Record<WorkerPayoutRecord['status'], string> = {
 
 function Earnings() {
   const { earnings: t } = useMessages(portalMessages);
+  const tt = useMessages(tipMessages);
   const cm = useMessages(cashMessages);
   const jobTime = useJobTime();
   const c = useMessages(common);
@@ -119,6 +122,9 @@ function Earnings() {
   const netValue = (cents: number) =>
     cents < 0 ? <span className="text-red-700">{cm.pay.owed(f.euro(-cents))}</span> : f.euro(cents);
   const netHint = hasCash ? cm.earnings.netLabel : undefined;
+  // Open amounts contain the tips (paid out together) – say so
+  const tipsOpen = summary.tipsOpenCents ?? 0;
+  const openHint = tipsOpen > 0 ? [netHint, tt.inclTips(f.euro(tipsOpen))].filter(Boolean).join(' · ') : netHint;
 
   return (
     <div className="space-y-5">
@@ -142,14 +148,14 @@ function Earnings() {
           tone={summary.pendingCents < 0 ? 'warn' : 'default'}
           label={t.pending}
           value={netValue(summary.pendingCents)}
-          hint={netHint}
+          hint={openHint}
         />
         <StatTile
           icon={Send}
           tone={summary.dueCents < 0 ? 'warn' : 'default'}
           label={t.due}
           value={netValue(summary.dueCents)}
-          hint={netHint}
+          hint={openHint}
         />
         {summary.onHoldCents !== 0 && (
           <StatTile icon={PauseCircle} tone="warn" label={t.onHold} value={netValue(summary.onHoldCents)} hint={netHint} />
@@ -182,6 +188,8 @@ function Earnings() {
           {cm.earnings.netNote}
         </p>
       )}
+
+      <TipsSection />
 
       <PortalCard title={t.howTitle}>
         <p className="text-sm text-charcoal">{t.how(summary.payoutDayOfMonth)}</p>
@@ -273,6 +281,7 @@ function Earnings() {
                     </p>
                     <p className="text-sm text-muted-grey">
                       {date(p.paidAt)} · {t.jobsCount(p.jobCount)}
+                      {(p.tipsCents ?? 0) > 0 && ` · ${tt.payoutTips(f.euro(p.tipsCents ?? 0))}`}
                       {p.bankAccountLast4 && ` · ${t.ibanEnding(p.bankAccountLast4)}`}
                     </p>
                     {status === 'failed' && (

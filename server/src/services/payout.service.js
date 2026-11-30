@@ -4,6 +4,7 @@
 // of the following month.
 import Booking from "../models/booking.model.js";
 import Payout from "../models/payout.model.js";
+import Tip from "../models/tip.model.js";
 import User from "../models/user.model.js";
 import { httpError, slotStartInstant } from "../utils/helpers.js";
 import { OPERATIONS, POLICIES, WORKER_PAY } from "../config/pricing.js";
@@ -154,6 +155,10 @@ const finalizePayout = async (payout, refs = {}) => {
     { "workerPayout.payout": payout._id, "workerPayout.status": "processing" },
     { $set: { "workerPayout.status": "paid", "workerPayout.paidAt": payout.paidAt } }
   );
+  await Tip.updateMany(
+    { "payout.payout": payout._id, "payout.status": "processing" },
+    { $set: { "payout.status": "paid", "payout.paidAt": payout.paidAt } }
+  );
   const worker = await User.findById(payout.worker).select("name email preferredLanguage");
   if (worker) await trySend("Payout", () => sendPayoutEmail({ worker, payout }));
   return payout;
@@ -167,6 +172,10 @@ const failPayout = async (payout, reason) => {
   await Booking.updateMany(
     { "workerPayout.payout": payout._id, "workerPayout.status": "processing" },
     { $set: { "workerPayout.status": "pending", "workerPayout.payout": null } }
+  );
+  await Tip.updateMany(
+    { "payout.payout": payout._id, "payout.status": "processing" },
+    { $set: { "payout.status": "pending", "payout.payout": null } }
   );
   return payout;
 };
@@ -198,9 +207,17 @@ export const settleWorker = async ({ workerId, bookingIds, includeNotYetDue = fa
     if (bookingIds?.length) filter._id = { $in: bookingIds };
 
     const bookings = await Booking.find(filter).select("workerPayout");
-    if (bookings.length === 0) return null;
 
-    const amountCents = bookings.reduce((sum, b) => sum + netPayout(b.workerPayout), 0);
+    // Tips (100 % cleaner money, real money only) go out with the same payout.
+    // Specific jobs selected → only the tips of those jobs.
+    const tipFilter = { worker: workerId, status: "paid", demo: { $ne: true }, "payout.status": "pending" };
+    if (!includeNotYetDue) tipFilter["payout.dueAt"] = { $lte: new Date() };
+    if (bookingIds?.length) tipFilter.booking = { $in: bookingIds };
+    const tips = await Tip.find(tipFilter).select("amountCents");
+    if (bookings.length === 0 && tips.length === 0) return null;
+
+    const tipsCents = tips.reduce((sum, t) => sum + t.amountCents, 0);
+    const amountCents = bookings.reduce((sum, b) => sum + netPayout(b.workerPayout), 0) + tipsCents;
     const provider = method ?? (worker.payoutMethod?.type === "paypal" ? "paypal" : "bank");
 
     if (provider === "paypal") {
@@ -220,6 +237,8 @@ export const settleWorker = async ({ workerId, bookingIds, includeNotYetDue = fa
       provider,
       amountCents,
       bookings: bookings.map((b) => b._id),
+      tips: tips.map((t) => t._id),
+      tipsCents,
       bankAccountLast4: worker.bankAccountLast4 ?? "",
       paypalEmail: provider === "paypal" ? worker.payoutMethod.paypalEmail : "",
       initiatedAt: new Date(),
@@ -232,7 +251,11 @@ export const settleWorker = async ({ workerId, bookingIds, includeNotYetDue = fa
       { _id: { $in: payout.bookings }, "workerPayout.status": "pending" },
       { $set: { "workerPayout.status": "processing", "workerPayout.payout": payout._id } }
     );
-    if (claim.modifiedCount !== bookings.length) {
+    const tipClaim = await Tip.updateMany(
+      { _id: { $in: payout.tips }, status: "paid", "payout.status": "pending" },
+      { $set: { "payout.status": "processing", "payout.payout": payout._id } }
+    );
+    if (claim.modifiedCount !== bookings.length || tipClaim.modifiedCount !== tips.length) {
       await failPayout(payout, "Earnings changed while settling. Please try again.");
       throw httpError(409, "The earnings changed while settling. Please try again.");
     }
@@ -302,19 +325,31 @@ export const refreshPayout = async (payoutId, { forceFail = false } = {}) => {
 export const earningsSummary = async (workerId) => {
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const rows = await Booking.find({ assignedWorker: workerId, "workerPayout.status": { $exists: true } })
-    .select("workerPayout")
-    .lean();
+  const [rows, tips] = await Promise.all([
+    Booking.find({ assignedWorker: workerId, "workerPayout.status": { $exists: true } })
+      .select("workerPayout")
+      .lean(),
+    // Tips count towards the payout amounts (100 % cleaner money, real money only)
+    Tip.find({ worker: workerId, status: "paid", demo: { $ne: true }, "payout.status": { $in: ["pending", "processing", "paid"] } })
+      .select("amountCents payout paidAt")
+      .lean(),
+  ]);
+  const tipSum = (pred) => tips.filter((t) => pred(t.payout)).reduce((s, t) => s + t.amountCents, 0);
 
   // All sums are net (pay minus cash the cleaner kept from customers)
-  const sum = (pred) => rows.filter((r) => pred(r.workerPayout)).reduce((s, r) => s + netPayout(r.workerPayout), 0);
+  const sum = (pred) =>
+    rows.filter((r) => pred(r.workerPayout)).reduce((s, r) => s + netPayout(r.workerPayout), 0) + tipSum(pred);
   const processingCents = sum((p) => p.status === "processing");
   const gross = (pred) => rows.filter((r) => pred(r.workerPayout)).reduce((s, r) => s + (r.workerPayout.amountCents || 0), 0);
-  const waiting = rows.filter((r) => r.workerPayout.status === "pending").map((r) => new Date(r.workerPayout.dueAt));
+  const waiting = [...rows.map((r) => r.workerPayout), ...tips.map((t) => t.payout)]
+    .filter((p) => p.status === "pending")
+    .map((p) => new Date(p.dueAt));
 
   return {
-    // Earned this month (gross pay, before cash deductions)
+    // Earned this month (gross pay, before cash deductions) – cleaning only, no tips
     thisMonthCents: gross((p) => new Date(p.earnedAt) >= monthStart),
+    // Tips contained in the open amounts (pending + due + processing), listed separately
+    tipsOpenCents: tipSum((p) => ["pending", "processing"].includes(p.status)),
     cashHeldCents: rows.reduce((s, r) => s + (r.workerPayout.cashHeldCents || 0), 0),
     pendingCents: sum((p) => p.status === "pending" && new Date(p.dueAt) > now),
     dueCents: sum((p) => p.status === "pending" && new Date(p.dueAt) <= now),

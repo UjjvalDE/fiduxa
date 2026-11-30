@@ -30,6 +30,7 @@ import User from "../models/user.model.js";
 import { getWorkerStats, publicWorkerCard, PUBLIC_WORKER_FIELDS } from "../services/worker-profile.service.js";
 import { unreadCounts } from "../services/booking-message.service.js";
 import { reviewWindowOpen } from "../controllers/review.controller.js";
+import { tipStateForBooking } from "../services/tip.service.js";
 import { saveScheduleChange } from "../services/job-dispatch.service.js";
 import { decideExtraTime, isCleanerRequest } from "../services/extra-time.service.js";
 import { computeAlternatives, customerKeepWaiting, customerPickAlternative } from "../services/auto-assign.service.js";
@@ -79,10 +80,11 @@ export const getMyBooking = async (req, res, next) => {
     }
 
     const workerId = booking.assignedWorker?._id;
-    const [worker, review, unread] = await Promise.all([
+    const [worker, review, unread, tipState] = await Promise.all([
       workerId ? User.findById(workerId).select(PUBLIC_WORKER_FIELDS).lean() : null,
       Review.findOne({ booking: booking._id }).select("rating punctuality quality friendliness comment createdAt").lean(),
       unreadCounts([booking._id], req.user._id),
+      tipStateForBooking(booking),
     ]);
     const cleaner = worker ? publicWorkerCard(worker, await getWorkerStats(worker._id)) : null;
 
@@ -92,6 +94,10 @@ export const getMyBooking = async (req, res, next) => {
       cleaner,
       review,
       canReview: !review && reviewWindowOpen(booking),
+      // Optional tip for the cleaner (PayPal) – one per booking
+      tip: tipState.tip,
+      canTip: tipState.canTip,
+      tipOptions: tipState.tipOptions,
       unreadMessages: unread[String(booking._id)] ?? 0,
     });
   } catch (error) {

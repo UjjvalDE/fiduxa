@@ -533,6 +533,8 @@ export interface EarningsSummary {
   payoutDayOfMonth: number;
   rateCents?: number;
   defaultRateCents?: number;
+  /** Tips contained in the open amounts (pending + due + processing) */
+  tipsOpenCents?: number;
 }
 
 export interface WorkerOverview {
@@ -612,6 +614,9 @@ export interface WorkerPayoutRecord {
   failureReason?: string;
   amountCents: number;
   jobCount: number;
+  /** Tips paid out with this payout (part of amountCents) */
+  tipsCents?: number;
+  tipCount?: number;
   paidAt: string;
   bankAccountLast4: string;
   note: string;
@@ -754,6 +759,17 @@ export interface OpenPayoutGroup {
     /** amountCents − cashHeldCents (can be negative) */
     netCents?: number;
   }[];
+  /** Tips (100 % cleaner money) – included in due/pending/processing, listed separately */
+  tipsCents?: number;
+  tips?: {
+    _id: string;
+    reference: string;
+    bookingId: string | null;
+    amountCents: number;
+    paidAt: string;
+    dueAt: string | null;
+    status: PayoutStatus;
+  }[];
 }
 
 export interface OpenPayoutsResponse {
@@ -766,6 +782,7 @@ export interface OpenPayoutsResponse {
     processingCents: number;
     grossCents: number;
     commissionCents: number;
+    tipsCents?: number;
   };
   now?: string;
   groups: OpenPayoutGroup[];
@@ -1329,6 +1346,8 @@ export interface FinanceOverview {
   byMethod: { key: string; grossCents: number; bookings: number; feeCents: number }[];
   pipeline: { cents: number; bookings: number };
   refunds: { cents: number; count: number };
+  /** Tips received in the period – passed through to the cleaners, not revenue */
+  tips?: { cents: number; count: number };
   assumptions: FinanceAssumptions & { vatRate: number };
 }
 
@@ -1535,7 +1554,7 @@ export type BookingWithMoney = Booking & {
 /** Payment record fields added by partial refunds / adjustment pay links */
 export type AdminPaymentWithRefunds = Omit<AdminPayment, 'status'> & {
   status: AdminPayment['status'] | 'partially_refunded';
-  purpose?: 'booking' | 'gift_card' | 'adjustment';
+  purpose?: 'booking' | 'gift_card' | 'adjustment' | 'tip';
   refundedCents?: number;
   refunds?: PaymentRefundEntry[];
 };
@@ -1741,4 +1760,47 @@ export interface CleanerCodeInfo {
   cleaner: { id: string; name: string };
   discountType: 'percent';
   discountValue: number;
+}
+
+// [tips] Customer tip for the cleaner after a completed job (PayPal, 100 % to the cleaner)
+export interface TipOptions {
+  enabled: boolean;
+  presetAmountsCents: number[];
+  minCents: number;
+  maxCents: number;
+}
+export interface CustomerTip {
+  id: string;
+  status: 'pending_payment' | 'paid' | 'refunded';
+  amountCents: number;
+  paidAt: string | null;
+}
+/** GET /worker/tips */
+export interface WorkerTipMonth {
+  /** YYYY-MM (Berlin) */
+  month: string;
+  cents: number;
+  count: number;
+  /** distinct customers who tipped */
+  customers: number;
+}
+export interface WorkerTipStats {
+  thisMonth: WorkerTipMonth;
+  /** last 12 months, oldest first */
+  months: WorkerTipMonth[];
+  last12MonthsCents: number;
+  allTimeCents: number;
+  openCents: number;
+  paidOutCents: number;
+  recent: {
+    _id: string;
+    amountCents: number;
+    paidAt: string;
+    reference: string;
+    serviceId: ServiceId | '';
+    date: string | null;
+    dueAt: string | null;
+    payoutPaidAt: string | null;
+    status: PayoutStatus;
+  }[];
 }

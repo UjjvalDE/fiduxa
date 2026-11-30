@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { ErrorState, ListSkeleton, NativeSelect, PageHeader } from '../_components/states';
 import { useApi, useErrorText, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
+import tipMessages from '../_tip-messages';
 
 // One color per entity across the whole page (validated: light surface,
 // adjacent order of the split bar + the trend pair both pass all gates).
@@ -143,6 +144,7 @@ function FinanceDashboard() {
 // ---------------------------------------------------------------------------
 function HeroRow({ data, period, periodLabel }: { data: FinanceOverview; period: FinancePeriod; periodLabel: string }) {
   const t = useMessages(messages);
+  const tt = useMessages(tipMessages);
   const f = useFormat();
   const s = data.breakdown;
   const share = s.grossCents > 0 ? `${((s.commissionCents / s.grossCents) * 100).toLocaleString(f.locale, { maximumFractionDigits: 1 })} %` : '–';
@@ -163,6 +165,10 @@ function HeroRow({ data, period, periodLabel }: { data: FinanceOverview; period:
         <Tile compact icon={RotateCcw} label={t.refundsTitle} value={f.euro(data.refunds.cents)} hint={t.refundsHint(data.refunds.count)} />
       </div>
       {period === 'today' && s.bookings === 0 && <span className="sr-only">{t.splitEmpty}</span>}
+      {/* Tips are passed through to the cleaners – never revenue or commission */}
+      {(data.tips?.cents ?? 0) > 0 && (
+        <p className="m-0 text-xs text-muted-grey sm:col-span-2 xl:col-span-4">{tt.financeTips(f.euro(data.tips?.cents ?? 0), data.tips?.count ?? 0)}</p>
+      )}
     </div>
   );
 }

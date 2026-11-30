@@ -17,6 +17,7 @@ import { RefundDialog, refundableCents } from '../_components/refund-dialog';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, PaginationBar } from '../_components/states';
 import { useApi, useQueryParams } from '../_components/use-api';
 import messages from './_messages';
+import tipMessages from '../_tip-messages';
 import { PaymentModeCard } from './payment-mode-card';
 
 const KEYS = ['status', 'page', 'bookingId'] as const;
@@ -62,6 +63,7 @@ function PaymentsList() {
   const t = useMessages(messages);
   const cash = useMessages(cashMessages);
   const tm = useMessages(moneyMessages).refund;
+  const tt = useMessages(tipMessages);
   const f = useFormat();
   const { values: params, setParams } = useQueryParams(KEYS);
   const status = params.status ?? '';
@@ -170,8 +172,13 @@ function PaymentsList() {
                         '–'
                       )}
                       {payment.booking && (
-                        <div className="mt-1">
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
                           <StatusBadge kind="booking" status={payment.booking.status} />
+                          {payment.purpose === 'tip' && (
+                            <span className="inline-flex items-center rounded-full border border-sage bg-mint px-2.5 py-0.5 text-xs font-semibold text-pine-dark">
+                              {tt.badge}
+                            </span>
+                          )}
                         </div>
                       )}
                     </td>
