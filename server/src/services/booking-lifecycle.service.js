@@ -11,7 +11,8 @@ import {
   sendBookingStatusEmail,
   trySend,
 } from "./email.service.js";
-import { formatGermanDate, slotLabel } from "../utils/helpers.js";
+import Booking from "../models/booking.model.js";
+import { formatGermanDate, httpError, slotLabel } from "../utils/helpers.js";
 import { assignAfterConfirmation } from "./auto-assign.service.js";
 import { finalizeBookingDiscounts, releaseBookingDiscounts } from "./booking-discounts.service.js";
 import { ensureSeriesForBooking } from "./recurring-series.service.js";
@@ -82,7 +83,20 @@ export const confirmBooking = async (booking, { actorId, note, paid }) => {
  */
 const giftCardOnly = (booking) => booking.payment?.method === "gift_card";
 
+/** 409 code: the booking changed (cancelled, started, completed …) since it was loaded */
+export const BOOKING_CHANGED_CODE = "BOOKING_CHANGED";
+
 export const cancelBooking = async (booking, { actorId, reason = "", note, autoRefund, fee = null }) => {
+  // Claim the cancellation atomically first: two parallel cancels (double tap,
+  // customer + office, plan end + skip) never refund / release / mail twice,
+  // and a cleaner's start or completion in the same moment either wins (the
+  // cancel is refused) or is refused itself (status no longer "confirmed").
+  const claimed = await Booking.updateOne({ _id: booking._id, status: booking.status }, { $set: { status: "cancelled", holdExpiresAt: null } });
+  if (claimed.modifiedCount !== 1) {
+    throw Object.assign(httpError(409, "This booking was changed in the meantime (already cancelled, started or completed). Please reload."), {
+      code: BOOKING_CHANGED_CODE,
+    });
+  }
   await releaseSlot(booking);
   await expireOpenCheckouts(booking._id);
 

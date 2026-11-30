@@ -464,7 +464,16 @@ export const expireStaleHolds = async () => {
     holdExpiresAt: { $ne: null, $lte: new Date() },
   }).limit(200);
 
+  let expired = 0;
   for (const booking of stale) {
+    // Atomic claim: a parallel run, a payment confirmed meanwhile or a
+    // cancellation in the same moment → this booking is left alone
+    const claimed = await Booking.updateOne(
+      { _id: booking._id, status: "payment_pending", holdExpiresAt: { $ne: null, $lte: new Date() } },
+      { $set: { status: "expired", holdExpiresAt: null } }
+    );
+    if (claimed.modifiedCount !== 1) continue;
+    expired += 1;
     await releaseSlot(booking);
     await releaseBookingDiscounts(booking, { note: `Booking ${booking.reference} expired (not paid)` });
     booking.setStatus("expired", undefined, "Payment not completed in time");
@@ -472,5 +481,5 @@ export const expireStaleHolds = async () => {
     await booking.save();
   }
 
-  return stale.length;
+  return expired;
 };

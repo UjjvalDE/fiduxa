@@ -424,15 +424,32 @@ export const expireOpenRequestsOnJobEnd = async (booking) => {
 
 /** Scheduler sweep: expire requests whose deadline passed. Returns the count. */
 export const expireStaleExtraTimeRequests = async (now = new Date()) => {
-  const bookings = await Booking.find({
+  const due = await Booking.find({
     priceAdjustments: { $elemMatch: { origin: { $in: ["cleaner", "customer"] }, status: "proposed", expiresAt: { $lte: now } } },
-  }).limit(200);
+  })
+    .select("_id")
+    .limit(200)
+    .lean();
   let count = 0;
-  for (const booking of bookings) {
-    const expired = [];
-    for (const a of booking.priceAdjustments) if (expireIfDue(booking, a, now)) expired.push(a);
+  for (const { _id } of due) {
+    // Same lock as answering / requesting: an answer in the last second and
+    // the sweep never both change the request (no "expired" with held time)
+    let booking;
+    let expired = [];
+    try {
+      ({ booking, expired } = await withExtensionLock(_id, async () => {
+        const fresh = await Booking.findById(_id);
+        const list = [];
+        if (!fresh) return { booking: null, expired: list };
+        for (const a of fresh.priceAdjustments) if (expireIfDue(fresh, a, now)) list.push(a);
+        if (list.length) await fresh.save();
+        return { booking: fresh, expired: list };
+      }));
+    } catch (error) {
+      console.error(`Extra-time expiry failed for booking ${_id}:`, error.message); // next run retries
+      continue;
+    }
     if (!expired.length) continue;
-    await booking.save();
     for (const a of expired) {
       count++;
       await notifyExpired(booking, a);
