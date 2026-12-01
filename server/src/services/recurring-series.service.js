@@ -42,7 +42,7 @@ export const nextDateAfter = (series, after = todayInBerlin()) => {
 const paymentMethodOf = (booking) => {
   const m = booking.payment?.method;
   if (m === "cash") return "cash";
-  if (m === "stripe" || m === "paypal") return "online";
+  if (m === "stripe" || m === "paypal" || m === "mollie") return "online";
   // invoice, gift_card (one-off cover) and legacy records → invoice (confirmed, billed)
   return "invoice";
 };

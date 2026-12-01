@@ -111,7 +111,7 @@ const bookingSchema = z.object({
   notes: z.string().trim().max(1000).optional().default(""),
   locale: z.enum(SUPPORTED_LOCALES).optional().default("de"),
   pets: z.boolean().optional().default(false),
-  paymentMethod: z.enum(["stripe", "paypal", "cash"]).optional(),
+  paymentMethod: z.enum(["mollie", "stripe", "paypal", "cash"]).optional(),
   ...discountInputs,
   // Amount the customer saw – booking is refused (409) if the price changed meanwhile
   expectedPayableCents: z.number().int().min(0).optional(),

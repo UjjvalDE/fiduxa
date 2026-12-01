@@ -36,7 +36,7 @@ const giftCardSchema = new mongoose.Schema(
 
     // Purchase payment
     payment: {
-      method: { type: String, enum: ["stripe", "paypal", "admin"], default: null },
+      method: { type: String, enum: ["stripe", "paypal", "mollie", "admin"], default: null },
       paidAt: Date,
       checkoutSessionId: { type: String, default: null },
       payable: { type: Boolean, default: true },

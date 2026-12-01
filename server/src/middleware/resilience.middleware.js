@@ -98,6 +98,7 @@ const MAINTENANCE_OPEN = [
   /^\/api\/v1\/auth(\/|$)/,
   /^\/api\/v1\/payments\/webhook$/,
   /^\/api\/v1\/payments\/paypal\/webhook$/,
+  /^\/api\/v1\/payments\/mollie\/webhook$/,
   /^\/api\/v1\/(ready|status)$/,
 ];
 

@@ -25,7 +25,7 @@ export const editCutoffPassed = (booking) => {
 
 /** True when the booking was paid through an online provider (refund-only money path). */
 export const paidOnline = (booking) =>
-  booking.payment?.status === "paid" && ["stripe", "paypal"].includes(booking.payment?.method);
+  booking.payment?.status === "paid" && ["stripe", "paypal", "mollie"].includes(booking.payment?.method);
 
 const asString = (v) => {
   if (v == null) return "";

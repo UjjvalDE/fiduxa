@@ -369,7 +369,7 @@ const bookingSchema = new mongoose.Schema(
       mode: { type: String, enum: ["live", "sandbox", null], default: null },
       // "stripe" = online checkout, "invoice" = Stripe not configured / manual
       // gift_card = fully covered by gift cards (nothing left to pay)
-      method: { type: String, enum: ["stripe", "paypal", "cash", "invoice", "gift_card"], default: "stripe" },
+      method: { type: String, enum: ["stripe", "paypal", "mollie", "cash", "invoice", "gift_card"], default: "stripe" },
       // Cash at the end of the job: what the cleaner collected
       cashCollectedCents: { type: Number, min: 0 },
       cashCollectedAt: Date,

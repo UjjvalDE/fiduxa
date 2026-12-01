@@ -56,7 +56,7 @@ const purchaseSchema = z.object({
   locale: z.enum(["de", "en", "pl"]).optional().default("de"),
   // YYYY-MM-DD, today = send right after payment (max 1 year ahead)
   deliveryDate: z.string().trim().optional(),
-  method: z.enum(["stripe", "paypal"]).optional(),
+  method: z.enum(["mollie", "stripe", "paypal"]).optional(),
 });
 
 const toCustomerCard = (card) => ({
@@ -99,7 +99,7 @@ export const purchaseGiftCard = async (req, res, next) => {
     try {
       ({ url: checkoutUrl } = await startGiftCardPayment(card, req.user, data.method));
     } catch (error) {
-      if (error?.paypal || error?.type?.startsWith?.("Stripe")) {
+      if (error?.paypal || error?.mollie || error?.type?.startsWith?.("Stripe")) {
         console.error("Gift card payment start failed:", error.message);
         return res.status(502).json({
           success: false,
@@ -151,7 +151,7 @@ export const getMyGiftCard = async (req, res, next) => {
 // POST /api/v1/gift-cards/:id/pay { method } – retry payment of a pending card
 export const retryGiftCardPayment = async (req, res, next) => {
   try {
-    const { method } = z.object({ method: z.enum(["stripe", "paypal"]).optional() }).parse(req.body ?? {});
+    const { method } = z.object({ method: z.enum(["mollie", "stripe", "paypal"]).optional() }).parse(req.body ?? {});
     const card = await loadOwnCard(req, res);
     if (!card) return;
     if (card.status !== "pending_payment") {
@@ -160,7 +160,7 @@ export const retryGiftCardPayment = async (req, res, next) => {
     const { url } = await startGiftCardPayment(card, req.user, method);
     return res.json({ success: true, checkoutUrl: url });
   } catch (error) {
-    if (error?.paypal || error?.type?.startsWith?.("Stripe")) {
+    if (error?.paypal || error?.mollie || error?.type?.startsWith?.("Stripe")) {
       return res.status(502).json({ success: false, message: "The payment provider is currently unavailable. Please try again later." });
     }
     next(error);

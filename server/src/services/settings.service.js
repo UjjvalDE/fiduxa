@@ -6,7 +6,8 @@ import { FINANCE, GIFT_CARDS, INVOICING, OPERATIONS, PAYMENT_OPTIONS, PRICING, W
 import { RELIABILITY, RELIABILITY_DEFAULTS, SECURITY, SECURITY_DEFAULTS, VERIFICATION, VERIFICATION_DEFAULTS } from "../config/pricing.js"; // [E]
 import { EXTRAS } from "../data/catalogue.js";
 import { isPayPalConfigured, isPayPalLive } from "./paypal.service.js";
-import { setPayPalModeOverride } from "./paypal-mode.js";
+import { isMollieConfigured } from "./mollie.service.js";
+import { legacyPayPalTests, setPayPalModeOverride } from "./paypal-mode.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -48,6 +49,7 @@ export const applySettings = (doc) => {
   const fin = s.finance ?? {};
   Object.assign(FINANCE, clone(DEFAULTS.finance), defined({ incomeTaxRatePct: fin.incomeTaxRatePct, vatBasis: fin.vatBasis, monthlyFixedCostsCents: fin.monthlyFixedCostsCents }), {
     fees: {
+      mollie: { ...DEFAULTS.finance.fees.mollie, ...defined(fin.fees?.mollie) },
       paypal: { ...DEFAULTS.finance.fees.paypal, ...defined(fin.fees?.paypal) },
       stripe: { ...DEFAULTS.finance.fees.stripe, ...defined(fin.fees?.stripe) },
     },
@@ -69,6 +71,10 @@ export const applySettings = (doc) => {
       const known = Object.keys(policies.defaults[section]);
       const stored = Object.fromEntries(Object.entries(defined(s.policies?.[section])).filter(([k]) => known.includes(k)));
       Object.assign(policies[section], clone(policies.defaults[section]), stored);
+      // PayPal was replaced by Mollie (12/2026): a stored "paypal" choice means the online method
+      if (section === "paymentMethods" && Array.isArray(policies.paymentMethods.enabled) && !legacyPayPalTests()) {
+        policies.paymentMethods.enabled = [...new Set(policies.paymentMethods.enabled.map((m) => (m === "paypal" ? "mollie" : m)))];
+      }
       if (section === "assignment") policies.assignment.weights = { ...clone(policies.defaults.assignment.weights), ...defined(s.policies?.assignment?.weights) };
     }
   }
@@ -136,8 +142,10 @@ export const settingsView = () => ({
   },
   payments: {
     cashEnabled: PAYMENT_OPTIONS.cashEnabled,
+    mollieEnabled: PAYMENT_OPTIONS.mollieEnabled,
     paypalEnabled: PAYMENT_OPTIONS.paypalEnabled,
     stripeEnabled: PAYMENT_OPTIONS.stripeEnabled,
+    mollieConfigured: isMollieConfigured(),
     paypalConfigured: isPayPalConfigured(),
     paypalMode: isPayPalLive() ? "live" : "sandbox",
     stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),

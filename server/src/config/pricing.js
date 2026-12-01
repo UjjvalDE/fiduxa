@@ -2,6 +2,7 @@
 // All money values are integer cents. Placeholder values – confirm with
 // your accountant / business plan before launch (blueprint §9).
 import { BERLIN_POSTCODE_REGEX } from "../data/berlin-postcodes.js";
+import { legacyPayPalTests } from "../services/paypal-mode.js";
 
 export const PRICING = {
   currency: "EUR",
@@ -132,7 +133,8 @@ export const TIPS = {
 // Payment options that do not depend on API keys
 export const PAYMENT_OPTIONS = {
   cashEnabled: true, // pay the cleaner in cash at the end of the job
-  paypalEnabled: true, // only effective with PayPal keys (see paypal.service.js)
+  mollieEnabled: true, // only effective with a Mollie key for the current mode (mollie.service.js)
+  paypalEnabled: true, // legacy – PayPal is no longer offered (policy below)
   stripeEnabled: true, // only effective with STRIPE_SECRET_KEY
 };
 
@@ -169,6 +171,8 @@ export const FINANCE = {
   vatBasis: "full",
   monthlyFixedCostsCents: 0,
   fees: {
+    // Estimate for EU cards – check your Mollie contract and adjust in Einstellungen → Finanzen
+    mollie: { pct: 1.8, fixedCents: 25 },
     paypal: { pct: 2.49, fixedCents: 35 },
     stripe: { pct: 1.5, fixedCents: 25 },
   },
@@ -233,7 +237,7 @@ export const POLICIES = {
     // partial payout was dropped – it does not fit a monthly cycle.)
     payoutDayOfMonth: 5,
   },
-  // Owner decision (PayPal only for now): which customer payment methods can be
+  // Owner decision (Mollie only, 12/2026 – PayPal removed): which customer payment methods can be
   // CHOSEN for new payments (bookings, edits, gift cards, pay links, manual
   // bookings). "stripe" (card) and "cash" stay implemented and can be switched
   // back on in Einstellungen → Richtlinien. Existing bookings that were paid
@@ -241,7 +245,7 @@ export const POLICIES = {
   // Office "invoice" bookings (admin manual / no provider configured) are not
   // governed by this list.
   paymentMethods: {
-    enabled: ["paypal"], // subset of PAYMENT_METHOD_KEYS
+    enabled: legacyPayPalTests() ? ["paypal"] : ["mollie"], // subset of PAYMENT_METHOD_KEYS (paypal: older test suites only)
   },
   // Cleaner assignment (round 3, services/auto-assign.service.js):
   //   mode "auto"  – after payment the best suitable cleaner gets the job
@@ -284,7 +288,7 @@ export const POLICIES = {
     confirmLatestBeforeStartHours: 2,
   },
 };
-export const PAYMENT_METHOD_KEYS = ["paypal", "stripe", "cash"];
+export const PAYMENT_METHOD_KEYS = ["mollie", "paypal", "stripe", "cash"];
 // Defaults captured once (settings.service.js merges admin overrides over them).
 // settings.service.js reaches the policies through OPERATIONS (shared-slot rule:
 // no new imports there); both links are non-enumerable so spreads/JSON never copy them.

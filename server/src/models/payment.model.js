@@ -26,7 +26,7 @@ const paymentSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    provider: { type: String, enum: ["stripe", "paypal", "cash"], default: "stripe" },
+    provider: { type: String, enum: ["stripe", "paypal", "mollie", "cash"], default: "stripe" },
     // PayPal system the order was created in: "live" (real money) | "sandbox" (demo money)
     mode: { type: String, enum: ["live", "sandbox", null], default: null },
     // Stripe: Checkout Session id · PayPal: order id

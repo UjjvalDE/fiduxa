@@ -127,9 +127,10 @@ const maskEmail = (email) => {
   return local && domain ? `${local[0]}•••@${domain}` : "";
 };
 
-/** How a cleaner gets paid: { type: "bank"|"paypal", target } for display */
+/** How a cleaner gets paid: { type: "bank", target } for display (owner decision 12/2026:
+ *  bank transfer only – PayPal payouts were removed together with PayPal) */
 export const payoutTarget = (worker) => {
-  const type = worker?.payoutMethod?.type === "paypal" && worker.payoutMethod.paypalEmail ? "paypal" : "bank";
+  const type = "bank";
   return {
     type,
     target: type === "paypal" ? maskEmail(worker.payoutMethod.paypalEmail) : worker?.bankAccountLast4 ? `•••• ${worker.bankAccountLast4}` : "",
@@ -218,7 +219,11 @@ export const settleWorker = async ({ workerId, bookingIds, includeNotYetDue = fa
 
     const tipsCents = tips.reduce((sum, t) => sum + t.amountCents, 0);
     const amountCents = bookings.reduce((sum, b) => sum + netPayout(b.workerPayout), 0) + tipsCents;
-    const provider = method ?? (worker.payoutMethod?.type === "paypal" ? "paypal" : "bank");
+    // Bank transfer only (PayPal payouts removed 12/2026; old PayPal payouts stay readable)
+    if (method === "paypal") {
+      throw Object.assign(httpError(409, "PayPal payouts are no longer available. Please pay by bank transfer."), { code: "PAYPAL_PAYOUTS_REMOVED" });
+    }
+    const provider = "bank";
 
     if (provider === "paypal") {
       if (!isPayPalConfigured()) throw httpError(503, "PayPal is not configured.");

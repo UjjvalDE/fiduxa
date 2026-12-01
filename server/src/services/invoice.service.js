@@ -77,7 +77,7 @@ const T = {
     paid: "Bezahlt",
     paidVia: (m) => `Bezahlt per ${m}`,
     open: "Offener Betrag",
-    methods: { stripe: "Online-Zahlung (Karte)", paypal: "PayPal", cash: "Barzahlung", invoice: "Überweisung", gift_card: "Gutschein" },
+    methods: { stripe: "Online-Zahlung (Karte)", mollie: "Online-Zahlung (Mollie)", paypal: "PayPal", cash: "Barzahlung", invoice: "Überweisung", gift_card: "Gutschein" },
     taxTitle: "Hinweis zu § 35a EStG (haushaltsnahe Dienstleistungen)",
     taxLabour: (amount) => `§ 35a EStG: Arbeitskosten ${amount}`,
     taxLabourNote:
@@ -136,7 +136,7 @@ const T = {
     paid: "Paid",
     paidVia: (m) => `Paid via ${m}`,
     open: "Open amount",
-    methods: { stripe: "Online payment (card)", paypal: "PayPal", cash: "Cash", invoice: "Bank transfer", gift_card: "Gift card" },
+    methods: { stripe: "Online payment (card)", mollie: "Online payment (Mollie)", paypal: "PayPal", cash: "Cash", invoice: "Bank transfer", gift_card: "Gift card" },
     taxTitle: "Note on § 35a EStG (German household-related services tax credit)",
     taxLabour: (amount) => `§ 35a EStG: labour costs ${amount}`,
     taxLabourNote:
@@ -195,7 +195,7 @@ const T = {
     paid: "Zapłacono",
     paidVia: (m) => `Zapłacono: ${m}`,
     open: "Do zapłaty",
-    methods: { stripe: "Płatność online (karta)", paypal: "PayPal", cash: "Gotówka", invoice: "Przelew", gift_card: "Karta podarunkowa" },
+    methods: { stripe: "Płatność online (karta)", mollie: "Płatność online (Mollie)", paypal: "PayPal", cash: "Gotówka", invoice: "Przelew", gift_card: "Karta podarunkowa" },
     taxTitle: "Informacja dot. § 35a EStG (niemiecka ulga na usługi domowe)",
     taxLabour: (amount) => `§ 35a EStG: koszty pracy ${amount}`,
     taxLabourNote:

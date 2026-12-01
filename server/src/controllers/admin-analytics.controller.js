@@ -39,7 +39,7 @@ export const getAnalytics = async (req, res, next) => {
         { $group: { _id: "$status", count: { $sum: 1 } } },
       ]),
       GiftCard.aggregate([
-        { $match: { "payment.paidAt": range, "payment.method": { $in: ["stripe", "paypal"] } } },
+        { $match: { "payment.paidAt": range, "payment.method": { $in: ["stripe", "paypal", "mollie"] } } },
         { $group: { _id: null, count: { $sum: 1 }, soldCents: { $sum: "$initialCents" } } },
       ]),
       GiftCard.aggregate([

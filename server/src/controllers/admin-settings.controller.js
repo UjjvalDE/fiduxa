@@ -1,7 +1,9 @@
 import Review from "../models/review.model.js";
 import Payment from "../models/payment.model.js";
 import { clearTrustpilotCache } from "../services/trustpilot.service.js";
-import { demoModeActive, envPayPalMode, keysConfigured, paypalMode, setPayPalModeOverride } from "../services/paypal-mode.js";
+import { mollieWebhookUrl } from "../services/mollie.service.js";
+import { getSiteUrl } from "../utils/site-url.js";
+import { demoModeActive, envPayPalMode, keysConfigured, legacyPayPalTests, paypalMode, setPayPalModeOverride } from "../services/paypal-mode.js";
 import Settings from "../models/settings.model.js";
 import { clearHomeTrustCache, defaultHomeReviewsMode } from "./worker-application.controller.js";
 import mongoose from "mongoose";
@@ -75,7 +77,7 @@ const settingsSchema = z
       })
       .optional(),
     payments: z
-      .object({ cashEnabled: z.boolean(), paypalEnabled: z.boolean(), stripeEnabled: z.boolean() })
+      .object({ cashEnabled: z.boolean(), mollieEnabled: z.boolean().optional(), paypalEnabled: z.boolean().optional(), stripeEnabled: z.boolean() })
       .optional(),
     finance: z
       .object({
@@ -83,6 +85,7 @@ const settingsSchema = z
         vatBasis: z.enum(["full", "commission"]),
         monthlyFixedCostsCents: z.number().int().min(0).max(100000000),
         fees: z.object({
+          mollie: z.object({ pct: z.number().min(0).max(10), fixedCents: z.number().int().min(0).max(500) }).optional(),
           paypal: z.object({ pct: z.number().min(0).max(10), fixedCents: z.number().int().min(0).max(500) }),
           stripe: z.object({ pct: z.number().min(0).max(10), fixedCents: z.number().int().min(0).max(500) }),
         }),
@@ -127,11 +130,12 @@ const settingsSchema = z
         payouts: z.object({
           payoutDayOfMonth: z.number().int().min(1).max(28),
         }),
-        // Selectable customer payment methods (owner decision: PayPal only for now)
+        // Selectable customer payment methods (owner decision: Mollie only; "paypal" from
+        // older admin clients is read as "mollie", PayPal is no longer offered)
         paymentMethods: z
           .object({
-            enabled: z.array(z.enum(["paypal", "stripe", "cash"])).min(1, "At least one payment method must stay enabled.").max(3)
-              .transform((list) => [...new Set(list)]),
+            enabled: z.array(z.enum(["mollie", "paypal", "stripe", "cash"])).min(1, "At least one payment method must stay enabled.").max(4)
+              .transform((list) => [...new Set(list.map((m) => (m === "paypal" && !legacyPayPalTests() ? "mollie" : m)))]),
           })
           .optional(),
         // Automatic assignment (round 3): mode, matching weights, emergency rule
@@ -317,18 +321,19 @@ export const setHomeReviewsMode = async (req, res, next) => {
   }
 };
 
-// Payment mode: PayPal "live" (real money) or "sandbox" (demo money for testing).
+// Payment mode: Mollie "live" (real money, MOLLIE_LIVE_KEY) or "sandbox" (Mollie test mode, MOLLIE_DEMO_KEY).
 // GET → { mode, envMode, keys: { live, sandbox }, openOrders }
 export const getPaymentMode = async (req, res, next) => {
   try {
-    const openOrders = await Payment.countDocuments({ provider: "paypal", status: "created", expiresAt: { $gt: new Date() } });
+    const openOrders = await Payment.countDocuments({ provider: { $in: ["mollie", "paypal"] }, status: "created", expiresAt: { $gt: new Date() } });
     res.json({
       success: true,
       mode: paypalMode(),
       envMode: envPayPalMode(),
       keys: { live: keysConfigured("live"), sandbox: keysConfigured("sandbox") },
       openOrders,
-      sandboxWebhook: Boolean(process.env.PAYPAL_WEBHOOK_ID_SANDBOX),
+      // Mollie: the webhook URL is sent with every payment (needs a public https site)
+      sandboxWebhook: Boolean(mollieWebhookUrl(getSiteUrl())),
       demoActive: demoModeActive(),
     });
   } catch (error) {
@@ -342,7 +347,7 @@ export const setPaymentMode = async (req, res, next) => {
     const mode = req.body?.mode;
     if (!["live", "sandbox"].includes(mode)) return res.status(400).json({ success: false, message: "mode must be live or sandbox" });
     if (!keysConfigured(mode)) {
-      return res.status(409).json({ success: false, code: "PAYPAL_KEYS_MISSING", message: `PayPal ${mode} keys are not configured on the server.` });
+      return res.status(409).json({ success: false, code: "PAYPAL_KEYS_MISSING", message: `The Mollie ${mode === "live" ? "live" : "test"} key is not configured on the server.` }); // code name kept for older admin clients
     }
     const before = paypalMode();
     const doc = await Settings.findOneAndUpdate({ key: "platform" }, { $set: { paypalMode: mode } }, { upsert: true, returnDocument: "after" });

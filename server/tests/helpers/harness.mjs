@@ -26,12 +26,17 @@ export const prepareEnv = (dbName) => {
     "ADMIN_NOTIFICATION_EMAIL", "PAYPALAPIKEY", "PAYPALSECRET_KEY", "PAYPAL_API_BASE", "HOURLY_RATE_CENTS",
     // never let tests touch the LIVE PayPal account
     "PAYPAL_MODE", "PAYPAL_CLIENT_ID", "PAYPAL_SECRET_KEY",
+    // never the real Mollie account (the Mollie suite uses a local mock)
+    "MOLLIE_DEMO_KEY", "MOLLIE_LIVE_KEY", "MOLLIE_API_BASE", "MOLLIE_WEBHOOK_URL", "PAYMENT_MODE",
     // social login: suites configure local mocks explicitly
     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY",
     // object storage: never the real R2 bucket (suites opt into STORAGE_DRIVER=memory)
     "S3_ENDPOINT", "ACCESS_KEY_ID_S3", "ACCESS_SECRET_KEY_S3", "R2_BUCKET_NAME", "STORAGE_DRIVER",
     "OAUTH_CALLBACK_BASE_URL", "GOOGLE_AUTH_URL", "GOOGLE_TOKEN_URL", "GOOGLE_JWKS_URL", "APPLE_AUTH_URL", "APPLE_TOKEN_URL", "APPLE_JWKS_URL",
   ]) delete process.env[k];
+  // Older suites pay through the PayPal mock (legacy path, test only – see
+  // paypal-mode.js legacyPayPalTests). Mollie suites delete this after prepareEnv.
+  process.env.LEGACY_PAYPAL_TESTS = "1";
 };
 
 /**
@@ -235,4 +240,102 @@ export const confirmOffer = async (bookingId) => {
   const workerId = booking?.assignment?.offer?.worker;
   if (!workerId) return null;
   return acceptOffer(bookingId, await User.findById(workerId));
+};
+
+/**
+ * Minimal Mollie Payments API v2 mock (no real money). Payments start "open";
+ * the test decides what the customer did: mock.setStatus(id, "paid" | "failed"
+ * | "canceled" | "expired" | "pending"). mock.byPaymentId(ourPaymentId) finds a
+ * payment by the Payment id in its redirect URL. Records the key kind used.
+ */
+export const startMollieMock = async () => {
+  const payments = new Map();
+  const idempotency = new Map();
+  const mock = { payments, created: 0, refunds: [], keys: [], gets: 0 };
+  let seq = 0;
+  const server = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = raw ? JSON.parse(raw) : {};
+    const send = (status, json) => {
+      res.writeHead(status, { "Content-Type": "application/hal+json" });
+      res.end(JSON.stringify(json));
+    };
+    const key = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
+    if (!/^(test|live)_/.test(key)) return send(401, { status: 401, title: "Unauthorized Request", detail: "Missing authentication" });
+    const kind = key.startsWith("live_") ? "live" : "test";
+    mock.keys.push(kind);
+    const view = (p) => ({
+      resource: "payment",
+      id: p.id,
+      mode: p.mode,
+      status: p.status,
+      amount: p.amount,
+      ...(p.refunded > 0 && { amountRefunded: { currency: "EUR", value: (p.refunded / 100).toFixed(2) } }),
+      description: p.description,
+      metadata: p.metadata,
+      redirectUrl: p.redirectUrl,
+      webhookUrl: p.webhookUrl,
+      expiresAt: p.expiresAt,
+      method: p.status === "paid" ? "creditcard" : null,
+      _links: { checkout: { href: `https://www.mollie.com/checkout/select-method/${p.id}` } },
+    });
+    if (req.method === "POST" && req.url === "/v2/payments") {
+      const ik = req.headers["idempotency-key"];
+      if (ik && idempotency.has(ik)) return send(201, view(payments.get(idempotency.get(ik))));
+      if (!body.amount?.value || body.amount.currency !== "EUR" || !body.redirectUrl) return send(422, { status: 422, title: "Unprocessable Entity", detail: "Missing amount or redirectUrl", field: "amount" });
+      const id = `tr_mock${String(++seq).padStart(5, "0")}`;
+      const p = {
+        id,
+        mode: kind,
+        status: "open",
+        amount: body.amount,
+        cents: Math.round(Number(body.amount.value) * 100),
+        refunded: 0,
+        description: body.description,
+        metadata: body.metadata,
+        redirectUrl: body.redirectUrl,
+        webhookUrl: body.webhookUrl ?? null,
+        locale: body.locale,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      };
+      payments.set(id, p);
+      if (ik) idempotency.set(ik, id);
+      mock.created++;
+      return send(201, view(p));
+    }
+    const refund = req.url.match(/^\/v2\/payments\/([^/]+)\/refunds$/);
+    if (req.method === "POST" && refund) {
+      const p = payments.get(refund[1]);
+      if (!p) return send(404, { status: 404, title: "Not Found" });
+      const cents = Math.round(Number(body.amount?.value) * 100);
+      if (p.status !== "paid" || cents < 1 || cents > p.cents - p.refunded) return send(422, { status: 422, title: "Unprocessable Entity", detail: "Refund not possible" });
+      const ik = req.headers["idempotency-key"];
+      const same = ik && mock.refunds.find((r) => r.key === ik);
+      if (same) return send(201, { resource: "refund", id: same.id, status: "pending" });
+      p.refunded += cents;
+      const r = { id: `re_mock${mock.refunds.length + 1}`, payment: p.id, cents, key: ik, mode: kind };
+      mock.refunds.push(r);
+      return send(201, { resource: "refund", id: r.id, status: "pending", amount: body.amount });
+    }
+    const get = req.url.match(/^\/v2\/payments\/([^/?]+)$/);
+    if (req.method === "GET" && get) {
+      mock.gets++;
+      const p = payments.get(get[1]);
+      if (!p || p.mode !== kind) return send(404, { status: 404, title: "Not Found", detail: "No payment exists with this token." });
+      return send(200, view(p));
+    }
+    return send(404, { status: 404, title: "Not Found", url: req.url });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  mock.url = `http://127.0.0.1:${server.address().port}`;
+  mock.setStatus = (id, status, { cents } = {}) => {
+    const p = payments.get(id);
+    if (!p) throw new Error(`unknown mollie payment ${id}`);
+    p.status = status;
+    if (cents != null) p.amount = { currency: "EUR", value: (cents / 100).toFixed(2) };
+  };
+  mock.byPaymentId = (paymentId) => [...payments.values()].find((p) => p.redirectUrl.endsWith(`payment=${paymentId}`));
+  mock.close = () => new Promise((resolve) => server.close(resolve));
+  return mock;
 };

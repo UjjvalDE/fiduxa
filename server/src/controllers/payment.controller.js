@@ -26,6 +26,8 @@ import {
   isPayPalWebhookConfigured,
   verifyPayPalWebhookSignature,
 } from "../services/paypal.service.js";
+import { getMolliePayment } from "../services/mollie.service.js";
+import Tip from "../models/tip.model.js";
 import { withLock } from "../utils/lock.js";
 import { logger } from "../utils/logger.js";
 
@@ -110,7 +112,7 @@ export const simulatePayPalApproval = async (req, res, next) => {
 };
 
 const providerError = (error, res) => {
-  if (error?.type?.startsWith?.("Stripe") || error?.paypal) {
+  if (error?.type?.startsWith?.("Stripe") || error?.paypal || error?.mollie) {
     console.error("Payment provider error:", error.message);
     res.status(502).json({
       success: false,
@@ -151,7 +153,7 @@ export const createCheckoutSession = async (req, res, next) => {
       .object({
         bookingId: z.string().refine((id) => mongoose.isValidObjectId(id), "Invalid booking ID."),
         earlyStartConsent: z.boolean().optional(),
-        method: z.enum(["stripe", "paypal"]).optional(),
+        method: z.enum(["mollie", "stripe", "paypal"]).optional(),
       })
       .parse(req.body);
     // Payment-method policy (POLICIES.paymentMethods – currently PayPal only)
@@ -729,6 +731,211 @@ export const capturePayPalPayment = async (req, res, next) => {
   }
 };
 
+// ---------- Mollie ----------
+
+const MOLLIE_FAILED = ["failed", "canceled", "expired"];
+const modeOf = (payment) => (payment.mode === "live" ? "live" : "sandbox");
+
+/** Path the customer sees after a settled Mollie payment */
+const mollieNextPath = (payment) => {
+  const booking = payment.booking ? String(payment.booking) : null;
+  switch (payment.purpose) {
+    case "gift_card":
+      return `/gutscheine/bezahlt?card=${payment.giftCard}&provider=mollie`;
+    case "tip":
+      return `/konto/buchungen/${booking}/trinkgeld?provider=mollie`;
+    case "adjustment":
+      return `/konto/buchungen/${booking}?adjustment=paid`;
+    default:
+      return `/zahlung/erfolg?booking=${booking}`;
+  }
+};
+
+/**
+ * Credit a paid tip; when the tip was already paid by ANOTHER payment (two
+ * tabs) give this money back at once. Returns true for such a duplicate.
+ */
+const creditOrRefundTip = async (payment) => {
+  const credited = await creditTip(payment);
+  if (credited) return false;
+  const tip = await Tip.findById(payment.tip).select("payment status").lean();
+  if (!tip || String(tip.payment) === String(payment._id)) return false;
+  try {
+    await refundPaymentRecord(payment, { reason: "Duplicate tip payment" });
+  } catch (error) {
+    logger.error({ err: error, paymentId: String(payment._id) }, "Refund of a duplicate tip payment failed");
+    await trySend("Admin notification", () =>
+      sendAdminNotificationEmail({ subject: "Doppeltes Trinkgeld – Erstattung offen", lines: [`Mollie: ${payment.checkoutSessionId}`, "Bitte manuell erstatten."] })
+    );
+  }
+  return true;
+};
+
+const settleMollieLocked = async (paymentId) => {
+  const payment = await Payment.findById(paymentId);
+  if (!payment || payment.provider !== "mollie") return { outcome: "ignored", payment };
+  if (["paid", "partially_refunded", "refunded"].includes(payment.status)) return { outcome: "already_paid", payment };
+
+  const state = await getMolliePayment(payment.checkoutSessionId, modeOf(payment));
+
+  if (state.status === "paid") {
+    if (state.amountCents !== payment.amountCents || state.currency !== "EUR") {
+      payment.status = "failed";
+      payment.paymentIntentId = state.id;
+      payment.failureReason = `Amount mismatch: got ${state.amountCents} ${state.currency}`;
+      await payment.save();
+      await trySend("Admin notification", () =>
+        sendAdminNotificationEmail({ subject: "Mollie-Zahlung mit abweichendem Betrag", lines: [`Mollie: ${payment.checkoutSessionId}`, payment.failureReason] })
+      );
+      return { outcome: "mismatch", payment };
+    }
+    payment.status = "paid";
+    payment.paidAt = new Date();
+    payment.paymentIntentId = state.id; // refunds go to this Mollie payment
+    payment.failureReason = undefined;
+    await payment.save();
+    if (await refundIfDuplicate(payment)) return { outcome: "duplicate_refunded", payment };
+    if (payment.purpose === "tip") return { outcome: (await creditOrRefundTip(payment)) ? "duplicate_refunded" : "paid", payment };
+    const booking = await applyPaidPayment(payment);
+    return { outcome: "paid", payment, booking };
+  }
+
+  if (["pending", "authorized"].includes(state.status)) {
+    if (payment.status !== "processing") {
+      payment.status = "processing";
+      await payment.save();
+      if (payment.purpose === "booking") {
+        const booking = await Booking.findById(payment.booking);
+        if (booking && booking.payment?.status !== "paid") {
+          booking.set("payment.status", "pending");
+          await booking.save();
+        }
+      }
+      await trySend("Admin notification", () =>
+        sendAdminNotificationEmail({
+          subject: "Mollie-Zahlung in Bearbeitung",
+          lines: [`Mollie: ${payment.checkoutSessionId}`, `Zweck: ${payment.purpose}`, `Status bei Mollie: ${state.status}`, "Wird automatisch bestätigt, sobald Mollie die Zahlung meldet."],
+        })
+      );
+    }
+    return { outcome: "pending", payment };
+  }
+
+  if (MOLLIE_FAILED.includes(state.status)) {
+    if (["created", "processing", "expired"].includes(payment.status)) {
+      payment.status = "failed";
+      payment.failureReason = `Mollie status ${state.status}`;
+      await payment.save();
+      if (payment.purpose === "booking") {
+        const booking = await Booking.findOne({ _id: payment.booking, "payment.checkoutSessionId": payment.checkoutSessionId });
+        if (booking && booking.payment?.status !== "paid") {
+          booking.set("payment.status", "failed");
+          // A fresh window to try again; the hold expires otherwise
+          if (booking.status === "payment_pending") booking.holdExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+          await booking.save();
+        }
+      }
+    }
+    return { outcome: state.status, payment };
+  }
+
+  return { outcome: "open", payment };
+};
+
+/**
+ * Settle a Mollie payment from Mollie's own state (webhook + return page –
+ * never from request data). Idempotent: a paid payment is never applied twice.
+ * Lock per BOOKING for booking payments (two tabs → the second paid one is refunded).
+ * Returns { outcome: "paid"|"already_paid"|"pending"|"open"|"failed"|"canceled"|"expired"|"mismatch"|"duplicate_refunded"|"ignored", payment }.
+ */
+export const settleMolliePayment = async (paymentId) => {
+  const head = await Payment.findById(paymentId).select("purpose booking checkoutSessionId").lean();
+  if (!head) return { outcome: "ignored", payment: null };
+  const key = head.purpose === "booking" && head.booking ? `mollie-booking:${head.booking}` : `mollie:${head.checkoutSessionId}`;
+  return withLock(key, () => settleMollieLocked(paymentId));
+};
+
+/**
+ * Safety net for lost webhooks (job "mollieReconcile", every 5 min): re-read
+ * Mollie payments that are still open (3 min – 2 h old) or in processing
+ * (≤ 7 days). Returns { checked, paid, failed }.
+ */
+export const reconcileMolliePayments = async () => {
+  const now = Date.now();
+  const due = await Payment.find({
+    provider: "mollie",
+    $or: [
+      { status: "created", createdAt: { $lte: new Date(now - 3 * 60 * 1000), $gte: new Date(now - 2 * 3600 * 1000) } },
+      { status: "processing", createdAt: { $gte: new Date(now - 7 * 24 * 3600 * 1000) } },
+    ],
+  })
+    .select("_id")
+    .limit(50)
+    .lean();
+  const result = { checked: 0, paid: 0, failed: 0 };
+  for (const { _id } of due) {
+    try {
+      const { outcome } = await settleMolliePayment(_id);
+      result.checked += 1;
+      if (outcome === "paid") result.paid += 1;
+      if (MOLLIE_FAILED.includes(outcome)) result.failed += 1;
+    } catch (error) {
+      logger.warn({ err: error, paymentId: String(_id) }, "Mollie reconcile failed for a payment");
+    }
+  }
+  return result;
+};
+
+// POST /api/v1/payments/mollie/webhook  (form body id=tr_…, no auth)
+// Mollie only tells us WHICH payment changed; the state is read from Mollie.
+// Unknown ids get 200 (nothing to retry); errors 500 so Mollie retries.
+export const handleMollieWebhook = async (req, res) => {
+  const id = String(req.body?.id ?? "");
+  if (!/^tr_[A-Za-z0-9]{4,64}$/.test(id)) return res.status(400).send("bad id");
+  try {
+    const payment = await Payment.findOne({ provider: "mollie", checkoutSessionId: id }).select("_id").lean();
+    if (!payment) return res.status(200).send("ok");
+    const { outcome } = await settleMolliePayment(payment._id);
+    logger.info({ mollieId: id, outcome }, "Mollie webhook");
+    return res.status(200).send("ok");
+  } catch (error) {
+    logger.error({ err: error, mollieId: id }, "Mollie webhook failed");
+    return res.status(500).send("error");
+  }
+};
+
+const CUSTOMER_STATUS = { paid: "paid", already_paid: "paid", duplicate_refunded: "paid", pending: "pending", open: "open", failed: "failed", canceled: "canceled", expired: "expired", mismatch: "failed" };
+
+// POST /api/v1/payments/mollie/return  { paymentId }  (customer back from Mollie)
+// → { status, purpose, bookingId?, giftCardId?, next }
+export const mollieReturn = async (req, res, next) => {
+  try {
+    const { paymentId } = z.object({ paymentId: z.string().refine((id) => mongoose.isValidObjectId(id), "Invalid payment ID.") }).parse(req.body);
+    const own = await Payment.findOne({ _id: paymentId, provider: "mollie", customer: req.user._id }).select("_id").lean();
+    if (!own) return res.status(404).json({ success: false, message: "Payment not found." });
+
+    const { outcome, payment } = await settleMolliePayment(own._id);
+    const base = {
+      purpose: payment.purpose,
+      ...(payment.booking && { bookingId: String(payment.booking) }),
+      ...(payment.giftCard && { giftCardId: String(payment.giftCard) }),
+    };
+    const status = CUSTOMER_STATUS[outcome] ?? (payment.status === "paid" ? "paid" : "open");
+
+    // Booking paid after its reservation was lost: applyPaidPayment refunded it
+    if (status === "paid" && payment.purpose === "booking") {
+      const booking = await Booking.findById(payment.booking).select("status").lean();
+      if (booking && ["expired", "cancelled"].includes(booking.status)) {
+        return res.status(409).json({ success: false, code: "RESERVATION_EXPIRED", message: "Your reservation has expired. The payment is being refunded.", ...base });
+      }
+    }
+    return res.json({ success: true, status, ...base, next: mollieNextPath(payment) });
+  } catch (error) {
+    if (providerError(error, res)) return;
+    next(error);
+  }
+};
+
 // ---------- Admin ----------
 
 // GET /api/v1/admin/payments?status=&bookingId=&page=&limit=
@@ -877,7 +1084,7 @@ export const refundPayment = async (req, res, next) => {
       status: payment.status,
     });
   } catch (error) {
-    if (error?.type?.startsWith?.("Stripe") || error?.paypal) {
+    if (error?.type?.startsWith?.("Stripe") || error?.paypal || error?.mollie) {
       console.error("Refund error:", error.message);
       return res.status(502).json({ success: false, message: `Refund failed: ${error.message}` });
     }

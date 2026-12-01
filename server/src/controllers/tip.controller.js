@@ -11,7 +11,7 @@ const providerFailure = (error, res) => {
     res.status(402).json({ success: false, message: "PayPal did not complete the payment. Please try again or choose another payment method." });
     return true;
   }
-  if (error?.paypal) {
+  if (error?.paypal || error?.mollie) {
     console.error("Tip payment provider error:", error.message);
     res.status(502).json({ success: false, message: "The payment provider is currently unavailable. Please try again later." });
     return true;
@@ -31,7 +31,7 @@ const findOwnBooking = async (req, res) => {
 };
 
 // POST /api/v1/customer/bookings/:id/tip  { amountCents }
-// Starts the PayPal payment of a tip for the cleaner. Returns { checkoutUrl }.
+// Starts the online payment (Mollie) of a tip for the cleaner. Returns { checkoutUrl }.
 export const startMyTip = async (req, res, next) => {
   try {
     const { amountCents } = z.object({ amountCents: z.number().int() }).parse(req.body ?? {});
@@ -46,7 +46,7 @@ export const startMyTip = async (req, res, next) => {
 };
 
 // POST /api/v1/customer/bookings/:id/tip/capture  { orderId }
-// Return page after PayPal approval. Idempotent: a tip is credited once.
+// Legacy: return page after PayPal approval (old PayPal tips only). Idempotent: a tip is credited once.
 export const captureMyTip = async (req, res, next) => {
   try {
     const { orderId } = z.object({ orderId: z.string().trim().min(5).max(64).regex(/^[A-Z0-9-]+$/i) }).parse(req.body ?? {});

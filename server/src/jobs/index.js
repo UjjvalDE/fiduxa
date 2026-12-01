@@ -17,6 +17,7 @@ import { processDocumentExpiries } from "../services/work-eligibility.service.js
 import { purgeSettledPayoutDetails } from "../services/account-privacy.service.js";
 import { expireAssignmentOffers, retryUnassignedBookings } from "../services/auto-assign.service.js";
 import { processPendingDeletes } from "../services/file-store.service.js";
+import { reconcileMolliePayments } from "../controllers/payment.controller.js";
 import { logger } from "../utils/logger.js";
 
 const MINUTE = 60_000;
@@ -97,6 +98,12 @@ export const JOBS = [
     name: "noShowWatch",
     everyMs: 5 * MINUTE,
     run: () => runAll({ noShows: detectNoShows, jobConfirmations: () => processJobConfirmations() }),
+  },
+  {
+    // Mollie safety net: open / processing payments re-read in case a webhook was lost
+    name: "mollieReconcile",
+    everyMs: 5 * MINUTE,
+    run: () => reconcileMolliePayments(),
   },
   {
     // Cleaner ID / work permit: reminders 30 + 7 days before expiry, admin alert on expiry

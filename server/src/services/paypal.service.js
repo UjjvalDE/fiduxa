@@ -7,7 +7,7 @@ import Payment from "../models/payment.model.js";
 import { findService } from "../data/catalogue.js";
 import { OPERATIONS } from "../config/pricing.js";
 import { httpError, slotLabel } from "../utils/helpers.js";
-import { keysConfigured, paypalMode } from "./paypal-mode.js";
+import { paypalKeysConfigured as keysConfigured, paypalMode } from "./paypal-mode.js";
 
 const LOCALES = { de: "de-DE", en: "en-GB", pl: "pl-PL" };
 export const ORDER_LIFETIME_MINUTES = 30;

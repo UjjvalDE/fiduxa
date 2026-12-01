@@ -59,6 +59,7 @@ const settingsSchema = new mongoose.Schema(
 
     payments: {
       cashEnabled: { type: Boolean },
+      mollieEnabled: { type: Boolean },
       paypalEnabled: { type: Boolean },
       stripeEnabled: { type: Boolean },
     },
@@ -91,6 +92,7 @@ const settingsSchema = new mongoose.Schema(
       vatBasis: { type: String, enum: ["full", "commission"] },
       monthlyFixedCostsCents: { type: Number, min: 0, max: 100000000 },
       fees: {
+        mollie: { pct: { type: Number, min: 0, max: 10 }, fixedCents: { type: Number, min: 0, max: 500 } },
         paypal: { pct: { type: Number, min: 0, max: 10 }, fixedCents: { type: Number, min: 0, max: 500 } },
         stripe: { pct: { type: Number, min: 0, max: 10 }, fixedCents: { type: Number, min: 0, max: 500 } },
       },
@@ -130,7 +132,7 @@ const settingsSchema = new mongoose.Schema(
       },
       // Selectable customer payment methods (POLICIES.paymentMethods)
       paymentMethods: {
-        enabled: { type: [String], enum: ["paypal", "stripe", "cash"], default: undefined },
+        enabled: { type: [String], enum: ["mollie", "paypal", "stripe", "cash"], default: undefined },
       },
       // Automatic cleaner assignment (round 3)
       assignment: {

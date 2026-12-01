@@ -147,6 +147,10 @@ export const saveWorkerPayoutMethod = async (req, res, next) => {
     if (!worker || worker.role !== "worker") {
       return res.status(403).json({ success: false, message: "Worker account required." });
     }
+    // Bank transfer only (PayPal payouts removed 12/2026)
+    if (data.type === "paypal") {
+      return res.status(409).json({ success: false, code: "PAYPAL_PAYOUTS_REMOVED", message: "PayPal payouts are no longer available. You are paid by bank transfer." });
+    }
     if (data.type === "bank" && !worker.bankAccountLast4) {
       return res.status(409).json({ success: false, message: "Please save your bank details first." });
     }

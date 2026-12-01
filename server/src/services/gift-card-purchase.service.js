@@ -1,4 +1,4 @@
-// Buying a gift card: create (pending) → pay (PayPal / Stripe) → activate → email.
+// Buying a gift card: create (pending) → pay (Mollie; legacy PayPal / Stripe) → activate → email.
 import { isDemoPaymentMode } from "./paypal-mode.js";
 import GiftCard from "../models/gift-card.model.js";
 import Payment from "../models/payment.model.js";
@@ -9,7 +9,7 @@ import { httpError } from "../utils/helpers.js";
 import GiftCardTransaction from "../models/gift-card-transaction.model.js";
 import { activateGiftCard, expiryFor, generateGiftCardCode } from "./gift-card.service.js";
 import { recordAudit } from "./audit.service.js";
-import { assertMethodEnabled, availableMethods, createStripeSession } from "./payment.service.js";
+import { assertMethodEnabled, availableMethods, createStripeSession, startMolliePayment } from "./payment.service.js";
 import { createPayPalOrder, ORDER_LIFETIME_MINUTES } from "./paypal.service.js";
 import {
   sendAdminNotificationEmail,
@@ -28,7 +28,7 @@ export const allowedAmount = (cents) =>
 export const createGiftCardPurchase = async (user, data) => {
   if (!GIFT_CARDS.enabled) throw httpError(503, "Gift cards are not available at the moment.");
   if (!allowedAmount(data.amountCents)) throw httpError(422, "Please choose a valid gift card amount.");
-  assertMethodEnabled(data.method); // payment-method policy (currently PayPal only)
+  assertMethodEnabled(data.method); // payment-method policy (currently Mollie only)
   if (availableMethods().length === 0) {
     throw httpError(503, "Online payment is not configured yet. Please contact us to pay by invoice.");
   }
@@ -63,6 +63,24 @@ export const startGiftCardPayment = async (card, user, method) => {
   let url;
   let expiresAt;
   let mode = null;
+
+  if (chosen === "mollie") {
+    const started = await startMolliePayment({
+      fields: { purpose: "gift_card", giftCard: card._id, customer: user._id },
+      amountCents: card.initialCents,
+      description: `${label} für ${card.recipientName}`,
+      locale: card.locale,
+      metadata: { giftCardId: String(card._id) },
+      cancelPath: "/gutscheine?abgebrochen=1",
+      idempotencyKey: `gc-${card._id}-${Math.floor(Date.now() / 60000)}`,
+    });
+    card.set("payment.method", "mollie");
+    card.set("demo", isDemoPaymentMode(started.mode));
+    card.set("payment.checkoutSessionId", (await Payment.findById(started.paymentId).select("checkoutSessionId").lean())?.checkoutSessionId);
+    card.pendingExpiresAt = new Date(Date.now() + PENDING_MINUTES * 60 * 1000);
+    await card.save();
+    return { url: started.url, method: "mollie" };
+  }
 
   if (chosen === "paypal") {
     ({ orderId: sessionId, url, mode } = await createPayPalOrder({

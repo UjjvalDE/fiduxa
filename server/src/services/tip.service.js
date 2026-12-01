@@ -1,5 +1,6 @@
 // Tips for the cleaner after a completed job.
-//   customer: start (Tip + PayPal order) → approve at PayPal → capture (return page)
+//   customer: start (Tip + Mollie payment) → pay at Mollie → webhook / return page settle it
+//   (legacy PayPal: approve at PayPal → capture on the return page)
 //   cleaner:  100 % of the tip, paid with the next regular monthly payout
 //             (payout.service settleWorker claims pending tips with the jobs)
 // Tips are not Fiduxa revenue: they never touch booking pricing or workerPayout.
@@ -12,7 +13,7 @@ import { OPERATIONS, TIPS } from "../config/pricing.js";
 import { DAY_MS, httpError } from "../utils/helpers.js";
 import { withLock } from "../utils/lock.js";
 import { getSiteUrl } from "../utils/site-url.js";
-import { availableMethods } from "./payment.service.js";
+import { availableMethods, startMolliePayment } from "./payment.service.js";
 import { capturePayPalOrder, createPayPalOrder, ORDER_LIFETIME_MINUTES } from "./paypal.service.js";
 import { isDemoPaymentMode } from "./paypal-mode.js";
 import { displayPayoutStatus, payoutDueAt } from "./payout.service.js";
@@ -23,7 +24,7 @@ import { sendTipReceivedEmail } from "./tip-email.service.js";
 export const allowedTipAmount = (cents) => Number.isInteger(cents) && cents >= TIPS.minCents && cents <= TIPS.maxCents;
 
 export const tipConfig = () => ({
-  enabled: TIPS.enabled && availableMethods().includes("paypal"),
+  enabled: TIPS.enabled && availableMethods().some((m) => m === "mollie" || m === "paypal"),
   presetAmountsCents: TIPS.presetAmountsCents,
   minCents: TIPS.minCents,
   maxCents: TIPS.maxCents,
@@ -67,7 +68,9 @@ export const startTip = async ({ booking, customer, amountCents }) => {
   if (!tipWindowOpen(booking)) {
     throw Object.assign(httpError(409, "A tip can no longer be given for this booking."), { code: "TIP_WINDOW_CLOSED" });
   }
-  if (!availableMethods().includes("paypal")) {
+  const methods = availableMethods();
+  const method = methods.includes("mollie") ? "mollie" : methods.includes("paypal") ? "paypal" : null;
+  if (!method) {
     throw httpError(503, "Online payment is not configured yet. Please try again later.");
   }
 
@@ -89,6 +92,20 @@ export const startTip = async ({ booking, customer, amountCents }) => {
     const site = getSiteUrl();
     const locale = booking.locale || "de";
     const label = { de: "Trinkgeld", en: "Tip", pl: "Napiwek" }[locale] ?? "Trinkgeld";
+    if (method === "mollie") {
+      const started = await startMolliePayment({
+        fields: { purpose: "tip", tip: tip._id, booking: booking._id, customer: customer._id },
+        amountCents,
+        description: `Fiduxa ${label} – ${booking.reference}`,
+        locale,
+        metadata: { tipId: String(tip._id), bookingId: String(booking._id), reference: booking.reference },
+        cancelPath: `/konto/buchungen/${booking._id}?trinkgeld=abgebrochen#trinkgeld`,
+        idempotencyKey: `tip-${tip._id}-${amountCents}-${Math.floor(Date.now() / 60000)}`,
+      });
+      tip.payment = started.paymentId;
+      await tip.save();
+      return { url: started.url, tip };
+    }
     const { orderId, url, mode } = await createPayPalOrder({
       referenceId: String(tip._id),
       invoiceId: `${booking.reference}-TIP-${Date.now().toString(36)}`,

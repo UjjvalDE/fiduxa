@@ -25,7 +25,7 @@ const euro = (cents) => `${(cents / 100).toFixed(2)} €`;
 
 /** Online-paid amount of a booking (0 for cash / invoice / gift-card-only) */
 export const paidOnlineCents = (booking) =>
-  ["paid", "partially_refunded"].includes(booking.payment?.status) && ["stripe", "paypal"].includes(booking.payment?.method)
+  ["paid", "partially_refunded"].includes(booking.payment?.status) && ["stripe", "paypal", "mollie"].includes(booking.payment?.method)
     ? booking.payment.amountCents ?? 0
     : 0;
 

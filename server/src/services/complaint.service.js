@@ -216,7 +216,7 @@ export const applyAction = async (id, adminId, { type, amountCents, days, note =
     try {
       action.refundId = await refundPaymentRecord(payment, { amountCents, reason: `Beschwerde ${complaint.bookingRef}${note ? ` – ${note}` : ""}`, by: adminId });
     } catch (error) {
-      if (error?.type?.startsWith?.("Stripe") || error?.paypal) throw httpError(502, `Refund failed: ${error.message}`);
+      if (error?.type?.startsWith?.("Stripe") || error?.paypal || error?.mollie) throw httpError(502, `Refund failed: ${error.message}`);
       throw error;
     }
     action.amountCents = amountCents;

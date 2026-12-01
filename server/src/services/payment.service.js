@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Stripe from "stripe";
 
 import Payment from "../models/payment.model.js";
@@ -11,6 +12,8 @@ import {
   isPayPalConfigured,
   refundPayPalCapture,
 } from "./paypal.service.js";
+import { createMolliePayment, isMollieConfigured, mollieWebhookUrl, refundMolliePayment } from "./mollie.service.js";
+import { paypalMode } from "./paypal-mode.js";
 
 let stripeClient = null;
 
@@ -21,13 +24,13 @@ const STRIPE_LOCALES = { de: "de", en: "en", pl: "pl" };
 export const isPaymentConfigured = () => Boolean(process.env.STRIPE_SECRET_KEY);
 
 /** Online methods the customer can choose ("stripe" = card etc. via Stripe Checkout) */
-/** Payment-method policy (POLICIES.paymentMethods.enabled – owner decision: PayPal only) */
+/** Payment-method policy (POLICIES.paymentMethods.enabled – owner decision: Mollie only) */
 export const methodAllowedByPolicy = (method) => (POLICIES.paymentMethods?.enabled ?? []).includes(method);
 /** Cash can be chosen for NEW bookings (settings switch AND policy) */
 export const cashAllowed = () => PAYMENT_OPTIONS.cashEnabled && methodAllowedByPolicy("cash");
 /** 422 PAYMENT_METHOD_DISABLED when a customer-selectable method is switched off */
 export const assertMethodEnabled = (method) => {
-  if (!method || !["paypal", "stripe", "cash"].includes(method)) return;
+  if (!method || !["mollie", "paypal", "stripe", "cash"].includes(method)) return;
   const enabled = method === "cash" ? cashAllowed() : methodAllowedByPolicy(method) && PAYMENT_OPTIONS[`${method}Enabled`] !== false;
   if (!enabled) {
     throw Object.assign(httpError(422, "This payment method is currently not available."), { code: "PAYMENT_METHOD_DISABLED" });
@@ -35,6 +38,7 @@ export const assertMethodEnabled = (method) => {
 };
 
 export const availableMethods = () => [
+  ...(isMollieConfigured() && PAYMENT_OPTIONS.mollieEnabled !== false && methodAllowedByPolicy("mollie") ? ["mollie"] : []),
   ...(isPaymentConfigured() && PAYMENT_OPTIONS.stripeEnabled && methodAllowedByPolicy("stripe") ? ["stripe"] : []),
   ...(isPayPalConfigured() && PAYMENT_OPTIONS.paypalEnabled && methodAllowedByPolicy("paypal") ? ["paypal"] : []),
 ];
@@ -110,10 +114,109 @@ export const createCheckoutForBooking = async (booking, customerId, { method } =
     throw httpError(409, "There is no payable amount for this booking. Please contact us.");
   }
 
+  if (chosen === "mollie") return createMollieCheckoutForBooking(booking, customerId, amountCents);
   if (chosen === "paypal") {
     return createPayPalOrderForBooking(booking, customerId, { amountCents, siteUrl: getSiteUrl() });
   }
   return createStripeCheckout(booking, customerId, amountCents);
+};
+
+/**
+ * Start a Mollie payment and record it as a Payment (status "created").
+ * The customer comes back to /zahlung/mollie?payment=<our Payment id>; the
+ * webhook and that page settle it (payment.controller.js → settleMolliePayment).
+ * `fields` are stored on the Payment (purpose, booking, giftCard, adjustment, tip …).
+ * Returns { url, paymentId, mode, expiresAt }.
+ */
+export const startMolliePayment = async ({ fields, amountCents, description, locale = "de", metadata = {}, cancelPath, idempotencyKey }) => {
+  const siteUrl = getSiteUrl();
+  const paymentId = new mongoose.Types.ObjectId();
+  const mode = paypalMode();
+  // A still-open payment for the same thing is reused (double clicks, reloads); otherwise
+  // idempotency per ATTEMPT – a retry after a cancelled / failed / expired one needs a new payment
+  const refs = Object.fromEntries(["purpose", "booking", "giftCard", "tip", "adjustment"].filter((k) => fields[k] != null).map((k) => [k, fields[k]]));
+  const open = await Payment.findOne({ ...refs, provider: "mollie", status: "created", mode, amountCents, expiresAt: { $gt: new Date(Date.now() + 2 * 60 * 1000) } })
+    .sort({ createdAt: -1 })
+    .lean();
+  if (open?.checkoutUrl) return { url: open.checkoutUrl, paymentId: String(open._id), mode: open.mode, expiresAt: open.expiresAt, reused: true };
+  const attempt = await Payment.countDocuments({ ...refs, provider: "mollie" });
+  const mollie = await createMolliePayment({
+    amountCents,
+    description,
+    locale,
+    redirectUrl: `${siteUrl}/zahlung/mollie?payment=${paymentId}`,
+    ...(cancelPath && { cancelUrl: `${siteUrl}${cancelPath}` }),
+    webhookUrl: mollieWebhookUrl(siteUrl),
+    metadata: { ...metadata, paymentId: String(paymentId), purpose: fields.purpose },
+    idempotencyKey: idempotencyKey && `${idempotencyKey}-a${attempt}`,
+    mode,
+  });
+  // Same idempotency key within the minute → Mollie returns the first payment
+  // (whose redirect already carries the first Payment id): reuse that record
+  const existing = await Payment.findOne({ checkoutSessionId: mollie.id }).select("_id checkoutUrl mode expiresAt status").lean();
+  // (an attempt marked "expired" by a newer start of the same minute is open again – it IS the new attempt)
+  if (existing?.status === "expired") await Payment.updateOne({ _id: existing._id, status: "expired" }, { $set: { status: "created" } });
+  if (existing) return { url: existing.checkoutUrl, paymentId: String(existing._id), mode: existing.mode, expiresAt: existing.expiresAt };
+  await Payment.create({
+    _id: paymentId,
+    ...fields,
+    provider: "mollie",
+    checkoutSessionId: mollie.id,
+    amountCents,
+    currency: "EUR",
+    status: "created",
+    checkoutUrl: mollie.url,
+    mode,
+    expiresAt: mollie.expiresAt,
+  });
+  return { url: mollie.url, paymentId: String(paymentId), mode, expiresAt: mollie.expiresAt };
+};
+
+const serviceTitle = (booking) => {
+  const service = findService(booking.serviceId);
+  return (booking.locale === "de" || !booking.locale ? service?.name : service?.nameEn) ?? "Cleaning";
+};
+
+const createMollieCheckoutForBooking = async (booking, customerId, amountCents) => {
+  // Reuse a still-open payment (double clicks / reloads) – never across modes
+  const open = await Payment.findOne({
+    booking: booking._id,
+    purpose: "booking",
+    provider: "mollie",
+    status: "created",
+    mode: paypalMode(),
+    amountCents,
+    expiresAt: { $gt: new Date(Date.now() + 2 * 60 * 1000) },
+  }).sort({ createdAt: -1 });
+  let url = open?.checkoutUrl;
+  let sessionId = open?.checkoutSessionId;
+  let mode = open?.mode;
+  if (!url) {
+    const appointment = `${new Date(booking.preferredDate).toLocaleDateString("de-DE", { timeZone: "UTC" })}, ${slotLabel(booking.slot, booking.slotEnd)}`;
+    const started = await startMolliePayment({
+      fields: { purpose: "booking", booking: booking._id, customer: customerId },
+      amountCents,
+      description: `${serviceTitle(booking)} – ${booking.reference} – ${appointment}`,
+      locale: booking.locale || "de",
+      metadata: { bookingId: String(booking._id), reference: booking.reference },
+      cancelPath: `/zahlung/${booking._id}?abgebrochen=1`,
+      idempotencyKey: `booking-${booking._id}-${amountCents}-${Math.floor(Date.now() / 60000)}`,
+    });
+    url = started.url;
+    mode = started.mode;
+    sessionId = (await Payment.findById(started.paymentId).select("checkoutSessionId").lean())?.checkoutSessionId;
+  }
+
+  booking.set("payment.method", "mollie");
+  booking.set("payment.mode", mode);
+  booking.set("payment.amountCents", amountCents);
+  booking.set("payment.checkoutSessionId", sessionId);
+  if (!booking.payment?.status) booking.set("payment.status", "unpaid");
+  if (booking.status === "payment_pending") {
+    const minHold = new Date(Date.now() + OPERATIONS.holdMinutes * 60 * 1000);
+    if (!booking.holdExpiresAt || booking.holdExpiresAt < minHold) booking.holdExpiresAt = minHold;
+  }
+  return { url, reused: Boolean(open) };
 };
 
 const createStripeCheckout = async (booking, customerId, amountCents) => {
@@ -239,7 +342,7 @@ export const expireOpenCheckouts = async (bookingId) => {
   for (const payment of open) {
     // PayPal orders cannot be voided before approval; our capture endpoint
     // refuses expired payments, so marking them is enough.
-    if (payment.provider !== "paypal" && isPaymentConfigured()) {
+    if (payment.provider === "stripe" && isPaymentConfigured()) {
       try {
         await getStripe().checkout.sessions.expire(payment.checkoutSessionId);
       } catch {
@@ -275,7 +378,14 @@ export const refundPaymentRecord = (payment, { amountCents, reason = "", by } = 
     const requestKey = attempt === 1 && !partial ? `refund-${fresh._id}` : `refund-${fresh._id}-${attempt}-${amount}`;
 
     let refundId;
-    if (fresh.provider === "paypal") {
+    if (fresh.provider === "mollie") {
+      refundId = await refundMolliePayment(fresh.paymentIntentId || fresh.checkoutSessionId, {
+        amountCents: amount,
+        description: reason,
+        idempotencyKey: requestKey,
+        mode: fresh.mode === "live" ? "live" : "sandbox",
+      });
+    } else if (fresh.provider === "paypal") {
       refundId = await refundPayPalCapture(fresh.paymentIntentId, fresh._id, { ...(partial && { amountCents: amount }), requestKey });
     } else {
       const refund = await getStripe().refunds.create(
@@ -315,7 +425,13 @@ export const bookingRefundStatus = (payment) => (payment.status === "refunded" ?
 export const refundBookingPayment = async (booking, { amountCents, reason, by } = {}) => {
   const payment = await Payment.findOne({ booking: booking._id, purpose: { $nin: ["adjustment", "tip"] }, status: { $in: ["paid", "partially_refunded"] } }).sort({ paidAt: -1 });
   if (!payment?.paymentIntentId) return false;
-  if (payment.provider === "paypal" ? !isPayPalConfigured() : !isPaymentConfigured()) return false;
+  const configured =
+    payment.provider === "mollie"
+      ? isMollieConfigured(payment.mode === "live" ? "live" : "sandbox")
+      : payment.provider === "paypal"
+        ? isPayPalConfigured()
+        : isPaymentConfigured();
+  if (!configured) return false;
 
   try {
     await refundPaymentRecord(payment, { amountCents, reason, by });
@@ -360,6 +476,19 @@ export const createAdjustmentCheckout = async (booking, adjustment, { method } =
   const successUrl = `${siteUrl}/konto/buchungen/${booking._id}?adjustment=paid`;
   const cancelUrl = `${siteUrl}/konto/buchungen/${booking._id}?adjustment=open`;
   const metadata = { bookingId: String(booking._id), reference: booking.reference, adjustmentId: String(adjustment._id), purpose: "adjustment" };
+
+  if (chosen === "mollie") {
+    const started = await startMolliePayment({
+      fields: { purpose: "adjustment", adjustment: adjustment._id, booking: booking._id, customer: booking.customer },
+      amountCents,
+      description: `${name}${description ? ` – ${description}` : ""}`,
+      locale,
+      metadata: { bookingId: String(booking._id), reference: booking.reference, adjustmentId: String(adjustment._id) },
+      cancelPath: `/konto/buchungen/${booking._id}?adjustment=open`,
+      idempotencyKey: `adjustment-${adjustment._id}-${Math.floor(Date.now() / 60000)}`,
+    });
+    return { url: started.url, paymentId: started.paymentId, provider: "mollie", reused: false };
+  }
 
   let sessionId;
   let url;
