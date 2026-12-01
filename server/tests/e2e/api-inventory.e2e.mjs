@@ -78,7 +78,7 @@ const key = (method, path) => `${method} ${path}`;
 // login/registration flows). Adding a public route = adding it here on purpose.
 const PUBLIC = new Set([
   "GET /health", "GET /ready", "GET /api/v1/ready",
-  "POST /api/v1/payments/webhook", "POST /api/v1/payments/paypal/webhook",
+  "POST /api/v1/payments/webhook", "POST /api/v1/payments/paypal/webhook", "POST /api/v1/payments/mollie/webhook",
   "GET /api/v1/services", "GET /api/v1/services/:serviceId", "GET /api/v1/extras", "GET /api/v1/pricing",
   "POST /api/v1/service-area/check", "GET /api/v1/promotions/active", "GET /api/v1/cleaners", "GET /api/v1/home/trust",
   "GET /api/v1/cleaners/:id", "GET /api/v1/cleaners/:id/avatar",

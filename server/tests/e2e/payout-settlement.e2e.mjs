@@ -1,5 +1,5 @@
 // E2E: cleaner earnings → monthly eligibility (5th of the next month) → admin settlement via the
-// PayPal Payouts MOCK (success, denied, pending+refresh, retry, duplicates),
+// bank transfer (PayPal payouts removed 12/2026: refused with 409), duplicates, races,
 // refund → hold, payout-method onboarding, permissions. NO real money.
 import { ROOT, prepareEnv, createChecker, apiClient, startPayPalMock, ALWAYS_AVAILABLE, BERLIN_WIDE, confirmOffer } from "../helpers/harness.mjs";
 
@@ -108,48 +108,32 @@ r = await call("GET", "/admin/payouts/open", null, adminT);
 group = r.body.groups.find((g) => String(g.worker._id) === String(anna._id));
 check("TEST 11b: admin sees the eligible amount", group?.dueCents === 5625, group);
 
-// ---------- Payout method onboarding (G) ----------
-r = await call("PUT", "/worker/payout-method", { type: "paypal" }, annaT);
-check("paypal without email → 422", r.status === 422, r.status);
+// ---------- Payout method: bank transfer only (PayPal payouts removed 12/2026) ----------
 r = await call("PUT", "/worker/payout-method", { type: "paypal", paypalEmail: "Anna-Sandbox@Example.com" }, annaT);
-check("Anna sets PayPal payouts (lowercased)", r.status === 200 && r.body.payoutMethod.paypalEmail === "anna-sandbox@example.com", r.body);
+check("cleaners can no longer choose PayPal payouts → 409", r.status === 409 && r.body.code === "PAYPAL_PAYOUTS_REMOVED", [r.status, r.body]);
 r = await call("GET", "/worker/earnings", null, annaT);
-check("cleaner sees own payout method", r.body.payoutMethod?.type === "paypal", r.body.payoutMethod);
+check("cleaner sees bank as payout method", r.body.payoutMethod?.type === "bank", r.body.payoutMethod);
 r = await call("GET", "/admin/payouts/open", null, adminT);
 group = r.body.groups.find((g) => String(g.worker._id) === String(anna._id));
-check("admin sees masked PayPal target only", group.worker.payout.type === "paypal" && group.worker.payout.target === "a•••@example.com", group.worker.payout);
+check("admin sees the masked bank account only", group.worker.payout.type === "bank" && group.worker.payout.target === "•••• 1234", group.worker.payout);
 
-// ---------- TEST 12+13: settle via PayPal sandbox mock ----------
+// ---------- TEST 12+13: settle by bank transfer ----------
+r = await call("POST", "/admin/payouts", { workerId: String(anna._id), method: "paypal" }, adminT);
+b = await Booking.findById(job1);
+check("TEST 12a: a PayPal payout is refused (409), earnings untouched", r.status === 409 && r.body.code === "PAYPAL_PAYOUTS_REMOVED" && b.workerPayout.status !== "paid" && paypal.payouts === 0, [r.status, r.body, b.workerPayout.status]);
 r = await call("POST", "/admin/payouts", { workerId: String(anna._id), note: "Novemberlauf" }, adminT);
 let payout = r.body.payout;
-check("TEST 12: settlement initiated and confirmed by provider (mock)", r.status === 201 && payout.status === "paid" && payout.provider === "paypal" && /^PB/.test(payout.providerBatchId) && /^TX/.test(payout.providerItemId), payout);
-check("TEST 12b: exactly one provider payout was created", paypal.payouts === 1, paypal.payouts);
+check("TEST 12: settlement recorded as bank transfer (no provider call)", r.status === 201 && payout.status === "paid" && payout.provider === "bank" && paypal.payouts === 0, payout);
 b = await Booking.findById(job1);
 check("TEST 13a: job marked paid with payout reference", b.workerPayout.status === "paid" && String(b.workerPayout.payout) === String(payout._id), b.workerPayout);
 r = await call("GET", "/worker/earnings", null, annaT);
-check("TEST 13b: cleaner history shows the paid payout", r.body.payouts[0]?.status === "paid" && r.body.payouts[0].provider === "paypal" && r.body.summary.paidCents === 5625, r.body.payouts[0]);
+check("TEST 13b: cleaner history shows the paid payout", r.body.payouts[0]?.status === "paid" && r.body.payouts[0].provider === "bank" && r.body.summary.paidCents === 5625, r.body.payouts[0]);
 r = await call("GET", "/admin/payouts", null, adminT);
-check("TEST 13c: admin history has provider references", r.body.payouts[0]?.providerBatchId === payout.providerBatchId, r.body.payouts[0]);
+check("TEST 13c: admin history lists the payout", String(r.body.payouts[0]?._id) === String(payout._id), r.body.payouts[0]);
 
 // ---------- TEST 15: duplicates are impossible ----------
 r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-check("TEST 15a: settling again → 409, no second provider payout", r.status === 409 && paypal.payouts === 1, { s: r.status, p: paypal.payouts });
-
-// ---------- TEST 14: denied payout releases earnings; retry succeeds ----------
-const job2 = await bookPaid(day(3), "09:00");
-await completeJob(job2, anna._id, annaT);
-await makeDue(job2);
-paypal.nextPayout = "DENIED";
-r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-b = await Booking.findById(job2);
-check("TEST 14a: denied payout → failed, earnings released for retry", r.status === 502 && r.body.payout.status === "failed" && /unable to receive/.test(r.body.payout.failureReason) && b.workerPayout.status === "pending" && b.workerPayout.payout == null, { s: r.status, p: r.body.payout, w: b.workerPayout });
-paypal.nextPayout = "ERROR";
-r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-b = await Booking.findById(job2);
-check("TEST 14b: provider 422 error → failed + released", r.status === 502 && b.workerPayout.status === "pending", { s: r.status, w: b.workerPayout });
-r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-b = await Booking.findById(job2);
-check("TEST 14c: retry succeeds, job paid once", r.status === 201 && r.body.payout.status === "paid" && b.workerPayout.status === "paid", r.body.payout?.status);
+check("TEST 15a: settling again → 409", r.status === 409, r.status);
 
 // ---------- Concurrent settlements (TEST 15 under race) ----------
 const job3 = await bookPaid(day(4), "09:00");
@@ -159,24 +143,6 @@ const race = await Promise.all([0, 1].map(() => call("POST", "/admin/payouts", {
 const okCount = race.filter((x) => x.status === 201).length;
 const payoutsForJob3 = await Payout.countDocuments({ bookings: job3, status: "paid" });
 check("TEST 15b: parallel settlements → exactly one succeeds", okCount === 1 && race.filter((x) => x.status === 409).length === 1 && payoutsForJob3 === 1, race.map((x) => x.status));
-
-// ---------- Pending provider result + refresh ----------
-const job4 = await bookPaid(day(5), "09:00");
-await completeJob(job4, anna._id, annaT);
-await makeDue(job4);
-paypal.nextPayout = "PENDING";
-r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-payout = r.body.payout;
-b = await Booking.findById(job4);
-check("slow provider: payout stays processing, job locked as processing", r.status === 201 && payout.status === "processing" && b.workerPayout.status === "processing", { p: payout.status, w: b.workerPayout.status });
-r = await call("POST", "/admin/payouts", { workerId: String(anna._id) }, adminT);
-check("processing earnings cannot be settled again → 409", r.status === 409, r.status);
-r = await call("GET", "/worker/earnings", null, annaT);
-check("cleaner sees processing amount separately", r.body.summary.processingCents === 5625 && r.body.jobs.find((j) => j._id === job4).status === "processing", r.body.summary);
-let refreshed = await call("POST", `/admin/payouts/${payout._id}/refresh`, {}, adminT);
-refreshed = await call("POST", `/admin/payouts/${payout._id}/refresh`, {}, adminT);
-b = await Booking.findById(job4);
-check("refresh confirms the provider result → paid", refreshed.body.payout.status === "paid" && b.workerPayout.status === "paid", refreshed.body.payout?.status);
 
 // ---------- TEST 16: refund puts unpaid earnings on hold ----------
 const job5 = await bookPaid(day(6), "09:00");

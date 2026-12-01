@@ -138,6 +138,9 @@ const DE: Dict = {
   'Payment not found.': 'Zahlung nicht gefunden.',
   'This reservation is no longer valid. You have not been charged.': 'Diese Reservierung ist nicht mehr gültig. Es wurde nichts abgebucht.',
   'Your reservation has expired. Please book a new slot. You have not been charged.': 'Deine Reservierung ist abgelaufen. Bitte buche einen neuen Termin. Es wurde nichts abgebucht.',
+  'PayPal payouts are no longer available. Please pay by bank transfer.': 'Auszahlungen per PayPal gibt es nicht mehr. Bitte per Banküberweisung auszahlen.',
+  'PayPal payouts are no longer available. You are paid by bank transfer.': 'Auszahlungen per PayPal gibt es nicht mehr. Du bekommst dein Geld per Banküberweisung.',
+  'Your reservation has expired. The payment is being refunded.': 'Deine Reservierung ist abgelaufen. Die Zahlung wird erstattet.',
   'The payment could not be verified. Please contact us.': 'Die Zahlung konnte nicht bestätigt werden. Bitte kontaktiere uns.',
   'PayPal did not complete the payment. Please try again or choose another payment method.': 'PayPal hat die Zahlung nicht abgeschlossen. Bitte versuche es erneut oder wähle eine andere Zahlungsart.',
   // settings, cash, admins, availability windows
@@ -432,6 +435,9 @@ const PL: Dict = {
   'Payment not found.': 'Nie znaleziono płatności.',
   'This reservation is no longer valid. You have not been charged.': 'Ta rezerwacja jest już nieważna. Nie pobrano żadnej opłaty.',
   'Your reservation has expired. Please book a new slot. You have not been charged.': 'Rezerwacja wygasła. Zarezerwuj nowy termin. Nie pobrano żadnej opłaty.',
+  'PayPal payouts are no longer available. Please pay by bank transfer.': 'Wypłaty przez PayPal nie są już dostępne. Prosimy o wypłatę przelewem bankowym.',
+  'PayPal payouts are no longer available. You are paid by bank transfer.': 'Wypłaty przez PayPal nie są już dostępne. Otrzymujesz pieniądze przelewem bankowym.',
+  'Your reservation has expired. The payment is being refunded.': 'Rezerwacja wygasła. Płatność zostanie zwrócona.',
   'The payment could not be verified. Please contact us.': 'Nie udało się potwierdzić płatności. Skontaktuj się z nami.',
   'PayPal did not complete the payment. Please try again or choose another payment method.': 'PayPal nie zakończył płatności. Spróbuj ponownie lub wybierz inną metodę płatności.',
   // settings, cash, admins, availability windows
