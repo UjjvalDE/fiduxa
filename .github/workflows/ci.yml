@@ -24,13 +24,18 @@ jobs:
       - run: npx tsc --noEmit -p .
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-      - run: npm run test:unit
       # Same build the server runs during deploy – a broken build fails here,
       # before anything is copied to production.
       - run: npx next build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
           NEXT_OUTPUT_STANDALONE: "1"
+      # Unit tests import .ts files directly (type stripping needs Node 22);
+      # the build above stays on Node 20 like the production image.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:unit
 
   backend:
     name: Backend unit + e2e
