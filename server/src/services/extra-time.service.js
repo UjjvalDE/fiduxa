@@ -35,7 +35,7 @@ import {
   saveScheduleChange,
   workerConflictError,
 } from "./job-dispatch.service.js";
-import { httpError, slotStartInstant, slotStartTime } from "../utils/helpers.js";
+import { httpError, slotStartInstant, slotStartTime, todayInBerlin } from "../utils/helpers.js";
 import { occupiedMinutes } from "../utils/job-span.js";
 import { withLock } from "../utils/lock.js";
 import { addPriceAdjustment, settleAdjustment } from "./money-policies.service.js";
@@ -198,7 +198,9 @@ export const createExtensionRequest = async (bookingId, actor, { origin, minutes
   withExtensionLock(bookingId, async () => {
     const booking = await Booking.findById(bookingId);
     if (!booking) throw httpError(404, "Booking not found.");
-    if (origin === "cleaner" && booking.status !== "in_progress") {
+    // Cleaner: during the shift – running, or today's confirmed job (there is no "start" step any more)
+    const shiftDay = booking.status === "confirmed" && new Date(booking.preferredDate).getTime() === todayInBerlin().getTime();
+    if (origin === "cleaner" && booking.status !== "in_progress" && !shiftDay) {
       throw httpError(409, "Extra time can only be requested while the job is in progress.");
     }
     if (origin === "customer") {

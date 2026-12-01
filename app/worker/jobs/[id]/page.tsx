@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Banknote,
   CalendarDays,
-  Car,
   CheckCircle2,
   Circle,
   Clock,
@@ -20,7 +19,6 @@ import {
   Navigation,
   PawPrint,
   Phone,
-  Play,
   Plus,
   Repeat,
   StickyNote,
@@ -115,6 +113,7 @@ function CompleteDialog({
   items,
   ticked,
   cashDueCents,
+  shiftMinutes,
   onDone,
 }: {
   open: boolean;
@@ -124,9 +123,16 @@ function CompleteDialog({
   ticked: string[];
   /** Cash job not yet collected: the price to collect (else null) */
   cashDueCents: number | null;
+  /** Booked length of the shift (paid extensions included) – the "full shift" answer */
+  shiftMinutes: number;
   onDone: () => void;
 }) {
   const [note, setNote] = useState('');
+  // End of shift: "full shift" (default) or another time worked
+  const [durationMode, setDurationMode] = useState<'full' | 'other'>('full');
+  const [otherMinutes, setOtherMinutes] = useState(shiftMinutes);
+  const durationId = useId();
+  const durationOptions = Array.from({ length: Math.floor((shiftMinutes + 120) / 15) - 1 }, (_, i) => (i + 2) * 15).filter((m) => m !== shiftMinutes);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noteId = useId();
@@ -165,8 +171,9 @@ function CompleteDialog({
     setPending(true);
     setError(null);
     try {
-      const body: { note?: string; checklistDone: string[]; cashCollectedCents?: number } = {
+      const body: { note?: string; checklistDone: string[]; cashCollectedCents?: number; actualDurationMinutes: number } = {
         checklistDone: done.map((item) => item.key),
+        actualDurationMinutes: durationMode === 'full' ? shiftMinutes : otherMinutes,
       };
       if (note.trim()) body.note = note.trim();
       if (cashDueCents != null && cashCents != null) body.cashCollectedCents = cashCents;
@@ -197,6 +204,40 @@ function CompleteDialog({
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-sm font-semibold text-pine-dark">{t.durationQuestion}</legend>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-border px-3 has-[:checked]:border-pine has-[:checked]:bg-mint">
+            <input type="radio" name={durationId} checked={durationMode === 'full'} onChange={() => setDurationMode('full')} className="h-4 w-4 accent-pine" />
+            <span className="text-base text-charcoal">{t.durationFull(f.hours(shiftMinutes))}</span>
+          </label>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-border px-3 has-[:checked]:border-pine has-[:checked]:bg-mint">
+            <input
+              type="radio"
+              name={durationId}
+              checked={durationMode === 'other'}
+              onChange={() => {
+                setDurationMode('other');
+                if (otherMinutes === shiftMinutes) setOtherMinutes(durationOptions.find((m) => m < shiftMinutes) ?? durationOptions[0] ?? shiftMinutes);
+              }}
+              className="h-4 w-4 accent-pine"
+            />
+            <span className="text-base text-charcoal">{t.durationOther}</span>
+          </label>
+          {durationMode === 'other' && (
+            <select
+              aria-label={t.durationSelect}
+              value={otherMinutes}
+              onChange={(e) => setOtherMinutes(Number(e.target.value))}
+              className="h-11 w-full rounded-xl border border-border bg-white px-3 text-base"
+            >
+              {durationOptions.map((m) => (
+                <option key={m} value={m}>
+                  {f.hours(m)}
+                </option>
+              ))}
+            </select>
+          )}
+        </fieldset>
         {items.length > 0 && (
           <div className="space-y-2">
             <p className="text-sm font-medium text-charcoal">{t.checklistSummary(done.length, items.length)}</p>
@@ -458,10 +499,10 @@ function StepList({ job }: { job: WorkerJobWithSlot }) {
   const f = useFormat();
   const started = Boolean(job.job?.startedAt) || job.status === 'in_progress' || job.status === 'completed';
   const completed = Boolean(job.job?.completedAt) || job.status === 'completed';
+  // No "on my way" / "start" steps any more – a job started in the app earlier still shows it
   const steps = [
     { key: 'accepted', label: t.accepted, done: true, at: job.assignedAt },
-    { key: 'onTheWay', label: t.onTheWay, done: Boolean(job.job?.onTheWayAt) || started, at: job.job?.onTheWayAt },
-    { key: 'started', label: t.started, done: started, at: job.job?.startedAt },
+    ...(job.status === 'in_progress' ? [{ key: 'started', label: t.started, done: started, at: job.job?.startedAt }] : []),
     { key: 'completed', label: t.completed, done: completed, at: job.job?.completedAt },
   ];
   const currentIndex = steps.findIndex((step) => !step.done);
@@ -875,6 +916,41 @@ function RecurringCard({ recurring }: { recurring: WorkerRecurring }) {
   );
 }
 
+/**
+ * "Complete" unlocks at the end of the shift (server: finishFrom, booked end +
+ * make-up + paid extensions). Until then the button is disabled with the time;
+ * it unlocks on its own when the time comes (and reloads the job once).
+ */
+function CompleteButton({ finishFrom, onComplete, onUnlock }: { finishFrom: string | null; onComplete: () => void; onUnlock: () => void }) {
+  const t = useMessages(messages).job;
+  const f = useFormat();
+  const until = finishFrom ? new Date(finishFrom).getTime() : 0;
+  const [now, setNow] = useState(() => Date.now());
+  const locked = until > now;
+  useEffect(() => {
+    if (!locked) return undefined;
+    const timer = window.setTimeout(() => {
+      setNow(Date.now());
+      onUnlock();
+    }, Math.min(until - Date.now() + 500, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [locked, until, onUnlock]);
+  return (
+    <div className="space-y-2">
+      <Button type="button" onClick={onComplete} disabled={locked} className="h-14 w-full text-lg">
+        <CheckCircle2 className="mr-2 h-6 w-6" aria-hidden="true" />
+        {t.complete}
+      </Button>
+      {locked && finishFrom && (
+        <p className="flex items-start gap-2 px-1 text-sm text-muted-grey">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {t.completeFrom(new Date(finishFrom).toLocaleTimeString(f.tag, { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }))}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function JobDetail({ id }: { id: string }) {
   const { data, error, errorStatus, reload, setData } = useApi<{ job: WorkerJobWithSlot }>(`/worker/jobs/${id}`);
   const t = useMessages(messages).job;
@@ -886,14 +962,24 @@ function JobDetail({ id }: { id: string }) {
   const cm = useMessages(cashMessages);
   const router = useRouter();
   const errorText = useErrorText();
-  const [action, setAction] = useState<'onTheWay' | 'start' | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const actionRef = useRef(false);
+  const autoOpened = useRef(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const auto = isAutoMode(useWorkerOverview().data);
   const [issueOpen, setIssueOpen] = useState(false);
   const [feedbackItem, setFeedbackItem] = useState<FeedbackPendingItem | null>(null);
+
+  // End of the shift: the pop-up opens by itself once (time worked → complete → rating)
+  useEffect(() => {
+    const j = data?.job;
+    if (!j || autoOpened.current) return;
+    const running = j.status === 'in_progress' || (j.status === 'confirmed' && calendarDay(j.preferredDate) === berlinToday());
+    const late = Boolean(j.confirmation?.needed || (j.job as { notHappened?: { decision?: string } } | undefined)?.notHappened?.decision === 'pending');
+    if (running && !late && !j.finishFrom) {
+      autoOpened.current = true;
+      setCompleteOpen(true);
+    }
+  }, [data]);
 
   // Checklist progress lives in sessionStorage per job
   const [ticked, setTicked] = useState<string[]>([]);
@@ -948,7 +1034,6 @@ function JobDetail({ id }: { id: string }) {
   const todayDay = berlinToday();
   const isToday = day === todayDay;
   const isFuture = day > todayDay;
-  const onTheWayAt = job.job?.onTheWayAt;
   const releasable = job.status === 'confirmed' && isFuture && canReleaseNow(job.preferredDate, job.slot);
 
   const checklistItems: ChecklistItem[] = [
@@ -956,48 +1041,11 @@ function JobDetail({ id }: { id: string }) {
     ...(job.estimate?.extras ?? []).map((x) => ({ key: x.id, label: extraText[x.id]?.label ?? x.label, extra: true })),
   ];
 
-  const post = async (kind: 'onTheWay' | 'start') => {
-    if (actionRef.current) return;
-    actionRef.current = true;
-    setAction(kind);
-    setActionError(null);
-    try {
-      if (kind === 'onTheWay') {
-        await api.post(`/worker/jobs/${job._id}/on-the-way`);
-        toast.success(t.onTheWaySuccess);
-      } else {
-        await api.post(`/worker/jobs/${job._id}/start`);
-        toast.success(t.started);
-      }
-      reload();
-    } catch (err) {
-      setActionError(errorText(err));
-    } finally {
-      actionRef.current = false;
-      setAction(null);
-    }
-  };
-
+  // Today's shift (or a job started in the app earlier): checklist, extra time, end-of-shift pop-up
+  const shiftRunning = job.status === 'in_progress' || (job.status === 'confirmed' && isToday);
   const needsLateConfirm = Boolean(job.confirmation?.needed || (job.job as { notHappened?: { decision?: string } } | undefined)?.notHappened?.decision === 'pending');
   const canReport = job.status === 'confirmed' || job.status === 'in_progress' || job.status === 'completed';
   const showSteps = job.status === 'confirmed' || job.status === 'in_progress' || job.status === 'completed';
-
-  const startButton = (primary: boolean) => (
-    <Button
-      type="button"
-      variant={primary ? 'default' : 'outline'}
-      onClick={() => post('start')}
-      disabled={action !== null}
-      className={cn('w-full', primary ? 'h-14 text-lg' : 'h-12 text-base')}
-    >
-      {action === 'start' ? (
-        <Loader2 className={cn('mr-2 animate-spin', primary ? 'h-6 w-6' : 'h-5 w-5')} aria-hidden="true" />
-      ) : (
-        <Play className={cn('mr-2', primary ? 'h-6 w-6' : 'h-5 w-5')} aria-hidden="true" />
-      )}
-      {t.start}
-    </Button>
-  );
 
   const startedMs = job.job?.startedAt ? new Date(job.job.startedAt).getTime() : null;
   const completedMs = job.job?.completedAt ? new Date(job.job.completedAt).getTime() : null;
@@ -1006,8 +1054,8 @@ function JobDetail({ id }: { id: string }) {
   const checklistDone = job.job?.checklistDone ?? [];
 
   const todoSection = (
-    <Section title={job.status === 'in_progress' ? t.checklist : t.todo} icon={ListChecks} id="job-todo">
-      {job.status === 'in_progress' ? (
+    <Section title={shiftRunning ? t.checklist : t.todo} icon={ListChecks} id="job-todo">
+      {shiftRunning ? (
         <Checklist items={checklistItems} ticked={ticked} onToggle={toggle} />
       ) : (
         <>
@@ -1121,33 +1169,6 @@ function JobDetail({ id }: { id: string }) {
         />
       )}
 
-      {/* Actions by state – one primary button at a time */}
-      {job.status === 'confirmed' && isToday && !onTheWayAt && (
-        <div className="space-y-2">
-          <Button type="button" onClick={() => post('onTheWay')} disabled={action !== null} className="h-14 w-full text-lg">
-            {action === 'onTheWay' ? (
-              <Loader2 className="mr-2 h-6 w-6 animate-spin" aria-hidden="true" />
-            ) : (
-              <Car className="mr-2 h-6 w-6" aria-hidden="true" />
-            )}
-            {t.onTheWay}
-          </Button>
-          <p className="flex items-start gap-2 px-1 text-sm text-muted-grey">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            {t.onTheWayHint}
-          </p>
-          {startButton(false)}
-        </div>
-      )}
-      {job.status === 'confirmed' && isToday && onTheWayAt && (
-        <div className="space-y-2">
-          <p role="status" className="flex items-start gap-2 rounded-2xl border border-sage bg-mint p-4 text-sm text-pine-dark">
-            <Car className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            {t.onTheWaySince(f.dateTime(onTheWayAt))}
-          </p>
-          {startButton(true)}
-        </div>
-      )}
       {/* Same day, before the start: "I can't make it" stays possible (auto mode) */}
       {auto && job.status === 'confirmed' && isToday && job.canReportEmergency && (
         <EmergencyPanel jobId={job._id} noStrikeHours={job.emergencyNoStrikeHours ?? 24} onDone={() => router.push('/worker')} />
@@ -1180,28 +1201,20 @@ function JobDetail({ id }: { id: string }) {
           )}
         </div>
       )}
-      {actionError && (
-        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {actionError}
-        </p>
-      )}
 
       {/* Booked vs. actual times: arrival, late start, extensions, final expected end */}
       <ShiftTimeCard shift={job.shiftTime} audience="worker" />
 
       {/* Upcoming job: the customer may ask for more time – accept / decline */}
-      {job.status === 'confirmed' && (job.extraTimeRequests?.length ?? 0) > 0 && (
+      {job.status === 'confirmed' && !isToday && (job.extraTimeRequests?.length ?? 0) > 0 && (
         <ExtraTimePanel jobId={job._id} inProgress={false} requests={job.extraTimeRequests ?? []} onChange={reload} />
       )}
 
-      {job.status === 'in_progress' && !needsLateConfirm && (
+      {shiftRunning && !needsLateConfirm && (
         <>
           {todoSection}
           <ExtraTimePanel jobId={job._id} inProgress requests={job.extraTimeRequests ?? []} onChange={reload} />
-          <Button type="button" onClick={() => setCompleteOpen(true)} className="h-14 w-full text-lg">
-            <CheckCircle2 className="mr-2 h-6 w-6" aria-hidden="true" />
-            {t.complete}
-          </Button>
+          <CompleteButton finishFrom={job.finishFrom ?? null} onComplete={() => setCompleteOpen(true)} onUnlock={reload} />
         </>
       )}
 
@@ -1353,6 +1366,7 @@ function JobDetail({ id }: { id: string }) {
         items={checklistItems}
         ticked={ticked}
         cashDueCents={job.cash && !job.cash.collected ? job.cash.amountCents : null}
+        shiftMinutes={job.estimate?.durationMinutes ?? 0 /* paid extensions are already included */}
         onDone={() => {
           setTicked([]);
           reload();

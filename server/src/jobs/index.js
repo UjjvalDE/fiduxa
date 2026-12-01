@@ -10,7 +10,6 @@ import { expirePersonalCodes } from "../services/personal-code.service.js";
 import { reconcileCommissionTiers } from "../services/commission.service.js";
 import { purgeOldApplications } from "../controllers/worker-application.controller.js";
 import { processEmailOutbox } from "../services/email.service.js";
-import { detectNoShows } from "../services/no-show.service.js";
 import { processJobConfirmations } from "../services/job-completion.service.js";
 import { expireStaleExtraTimeRequests } from "../services/extra-time.service.js";
 import { processDocumentExpiries } from "../services/work-eligibility.service.js";
@@ -93,11 +92,12 @@ export const JOBS = [
     run: () => processEmailOutbox(),
   },
   {
-    // Cleaner has not checked in 15 min after the start → alert office + customer
-    // + job-confirmation watch: evening reminder to the cleaner, admin alert after the grace window
+    // Job-confirmation watch: "shift ended – please complete" to the cleaner right at the
+    // end of the shift, admin alert after the grace window (job name kept for the scheduler lock)
     name: "noShowWatch",
-    everyMs: 5 * MINUTE,
-    run: () => runAll({ noShows: detectNoShows, jobConfirmations: () => processJobConfirmations() }),
+    everyMs: MINUTE,
+    // (No "cleaner delayed" alert any more: cleaners no longer tap "start" – owner decision 12/2026)
+    run: () => runAll({ jobConfirmations: () => processJobConfirmations() }),
   },
   {
     // Mollie safety net: open / processing payments re-read in case a webhook was lost

@@ -463,6 +463,8 @@ export type WorkerJob = Pick<
   cash?: JobCash | null;
   /** Cleaner pay: final record after completion, preview before */
   pay?: JobPayPreview | null;
+  /** In progress: "complete" unlocks at this time (end of the shift); null = now */
+  finishFrom?: string | null;
   frequency?: Frequency;
   /** Recurring plan (job detail only) */
   recurring?: WorkerRecurring | null;

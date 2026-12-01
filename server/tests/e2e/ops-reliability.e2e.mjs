@@ -144,8 +144,8 @@ check("resend of unknown mail → 404", r.status === 404, r.status);
   check("job lock: two concurrent runs → exactly one executes, the other skips", runs === 1 && [a.ran, b.ran].filter(Boolean).length === 1, { runs, a: a.ran, b: b.ran });
   const c = await runJob(job);
   check("lock is released afterwards → next run executes", c.ran === true && runs === 2, { ran: c.ran, runs });
-  check("registry contains housekeeping, dailyMaintenance, emailOutbox (10 s) and noShowWatch (5 min)",
-    !!findJob("housekeeping") && !!findJob("dailyMaintenance") && findJob("emailOutbox")?.everyMs === 10_000 && findJob("noShowWatch")?.everyMs === 300_000,
+  check("registry contains housekeeping, dailyMaintenance, emailOutbox (10 s) and noShowWatch (every minute: end-of-shift reminder)",
+    !!findJob("housekeeping") && !!findJob("dailyMaintenance") && findJob("emailOutbox")?.everyMs === 10_000 && findJob("noShowWatch")?.everyMs === 60_000,
     JOBS.map((j) => j.name));
   const outboxRun = await runJob(findJob("emailOutbox"));
   check("emailOutbox job runs through the scheduler", outboxRun.ran === true && typeof outboxRun.result?.sent === "number", outboxRun);

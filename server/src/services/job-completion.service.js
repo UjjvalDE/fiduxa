@@ -16,7 +16,7 @@ import { recordCashPayment } from "./cash.service.js";
 import { alertCashDebtIfNeeded } from "./money-policies.service.js";
 import { flagDurationMismatch } from "./feedback.service.js";
 import { issueInvoiceForBooking } from "./invoice.service.js";
-import { expireOpenRequestsOnJobEnd } from "./extra-time.service.js";
+import { expireOpenRequestsOnJobEnd, plannedEnd } from "./extra-time.service.js";
 import User from "../models/user.model.js";
 import {
   sendAdminNotificationEmail,
@@ -30,8 +30,8 @@ import { logger } from "../utils/logger.js";
 export const JOB_CONFIRMATION = {
   // A past job can be confirmed by the cleaner up to 7 days after the job date
   graceDays: 7,
-  // Berlin hour after which the evening reminder for today's job goes out
-  reminderHour: 19,
+  // (The "please finish your job" reminder goes out when the shift has ENDED –
+  //  booked end + late-start make-up + paid extensions – not at a fixed hour.)
   // Plausible length of one cleaning (late confirmation)
   minMinutes: 15,
   maxMinutes: 12 * 60,
@@ -40,8 +40,24 @@ export const JOB_CONFIRMATION = {
 /** Statuses of a job that still waits for the cleaner's "done" */
 export const OPEN_JOB_STATUSES = ["confirmed", "in_progress"];
 
-const berlinHour = (now) =>
-  Number(new Intl.DateTimeFormat("en-GB", { timeZone: OPERATIONS.timezone, hour: "2-digit", hourCycle: "h23" }).format(now));
+/**
+ * When the shift ends: the booking's current end (late-start make-up and paid
+ * extensions already move slotEnd) on the job day, Berlin time.
+ */
+export const shiftEndsAt = (booking) => {
+  const end = plannedEnd(booking);
+  return end ? slotStartInstant(booking.preferredDate, end) : slotStartInstant(booking.preferredDate, booking.slot);
+};
+
+/**
+ * The cleaner may finish a shift only once it has ended (owner decision 12/2026:
+ * no finishing – and so no rating – minutes after the start). The office can
+ * still complete a job at any time (admin correction).
+ * Older e2e suites complete jobs right after starting them: in NODE_ENV=test the
+ * rule is on only with TEST_FINISH_RULE=1.
+ */
+export const finishRuleActive = () => process.env.NODE_ENV !== "test" || process.env.TEST_FINISH_RULE === "1";
+export const tooEarlyToFinish = (booking, now = new Date()) => finishRuleActive() && now < shiftEndsAt(booking);
 
 /** Last calendar day (inclusive) a job of `date` can still be confirmed late */
 export const confirmDeadline = (date) => new Date(new Date(date).getTime() + JOB_CONFIRMATION.graceDays * DAY_MS);
@@ -216,7 +232,6 @@ export const completeJob = async (
 export const processJobConfirmations = async ({ now = new Date() } = {}) => {
   const today = todayInBerlin();
   const windowStart = new Date(today.getTime() - JOB_CONFIRMATION.graceDays * DAY_MS);
-  const lastReminderDay = berlinHour(now) >= JOB_CONFIRMATION.reminderHour ? today : new Date(today.getTime() - DAY_MS);
   const base = {
     status: { $in: OPEN_JOB_STATUSES },
     assignedWorker: { $ne: null },
@@ -224,13 +239,16 @@ export const processJobConfirmations = async ({ now = new Date() } = {}) => {
   };
 
   let reminders = 0;
-  const due = await Booking.find({
+  const candidates = await Booking.find({
     ...base,
-    preferredDate: { $gte: windowStart, $lte: lastReminderDay },
+    preferredDate: { $gte: windowStart, $lte: today },
     "job.confirmReminderAt": { $exists: false },
   })
     .populate("assignedWorker", "name email preferredLanguage")
-    .limit(200);
+    .sort({ preferredDate: 1 })
+    .limit(300);
+  // Reminder right when the shift has ended – never before or at its start
+  const due = candidates.filter((booking) => shiftEndsAt(booking) <= now);
   for (const booking of due) {
     const claimed = await Booking.updateOne(
       { _id: booking._id, "job.confirmReminderAt": { $exists: false } },

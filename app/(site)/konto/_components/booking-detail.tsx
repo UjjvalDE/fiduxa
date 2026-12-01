@@ -456,15 +456,10 @@ function AssignedCleanerCard({ booking, name, cleaner }: { booking: Booking; nam
   const job = booking.job ?? {};
   const started = Boolean(job.startedAt) || booking.status === 'in_progress' || booking.status === 'completed';
   const completed = Boolean(job.completedAt) || booking.status === 'completed';
+  // Cleaners no longer tap "on my way" / "start": assigned → done (a job started in the app earlier still shows it)
   const steps = [
     { key: 'assigned', label: t.assigned, done: true, at: booking.assignedAt ? f.dateTime(booking.assignedAt) : null },
-    {
-      key: 'onTheWay',
-      label: job.onTheWayAt && !started ? t.onTheWaySince(time(job.onTheWayAt) ?? '') : t.onTheWay,
-      done: Boolean(job.onTheWayAt) || started,
-      at: job.onTheWayAt ? time(job.onTheWayAt) : null,
-    },
-    { key: 'started', label: t.started, done: started, at: time(job.startedAt) },
+    ...(booking.status === 'in_progress' ? [{ key: 'started', label: t.started, done: started, at: time(job.startedAt) }] : []),
     { key: 'completed', label: t.completed, done: completed, at: time(job.completedAt) },
   ];
   const current = steps.reduce((idx, step, i) => (step.done ? i : idx), 0);

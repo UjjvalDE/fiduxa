@@ -690,22 +690,22 @@ ${t.regards}`,
 /** Cleaner: evening reminder – today's / a past job was not confirmed yet (de/en/pl) */
 const CONFIRM_REMINDER = {
   de: {
-    subject: (ref) => `Bitte Auftrag bestätigen – ${ref}`,
-    title: "Bitte bestätige deinen Auftrag",
-    body: "dein Auftrag ist noch nicht als erledigt bestätigt. Bitte bestätige im Portal, dass die Reinigung stattgefunden hat (mit Start- und Endzeit) – oder melde, dass sie nicht stattgefunden hat.",
-    button: "Job erledigt bestätigen",
+    subject: (ref) => `Schicht beendet – bitte abschließen – ${ref}`,
+    title: "Deine Schicht ist zu Ende",
+    body: "die Zeit für diesen Auftrag ist vorbei. Bitte schließe ihn jetzt im Portal ab und bewerte die Kundin / den Kunden – oder melde, dass die Reinigung nicht stattgefunden hat.",
+    button: "Auftrag abschließen",
   },
   en: {
-    subject: (ref) => `Please confirm your job – ${ref}`,
-    title: "Please confirm your job",
-    body: "your job has not been confirmed as done yet. Please confirm in the portal that the cleaning took place (with start and end time) – or report that it did not happen.",
-    button: "Confirm job done",
+    subject: (ref) => `Shift ended – please complete the job – ${ref}`,
+    title: "Your shift has ended",
+    body: "the time for this job is over. Please complete it in the portal now and rate the customer – or report that the cleaning did not happen.",
+    button: "Complete the job",
   },
   pl: {
-    subject: (ref) => `Potwierdź zlecenie – ${ref}`,
-    title: "Potwierdź swoje zlecenie",
-    body: "Twoje zlecenie nie zostało jeszcze potwierdzone jako wykonane. Potwierdź w portalu, że sprzątanie się odbyło (z godziną rozpoczęcia i zakończenia) – albo zgłoś, że się nie odbyło.",
-    button: "Potwierdź wykonanie",
+    subject: (ref) => `Zmiana zakończona – zamknij zlecenie – ${ref}`,
+    title: "Twoja zmiana dobiegła końca",
+    body: "Czas na to zlecenie minął. Zamknij je teraz w portalu i oceń klienta – albo zgłoś, że sprzątanie się nie odbyło.",
+    button: "Zamknij zlecenie",
   },
 };
 

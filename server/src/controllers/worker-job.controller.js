@@ -2,7 +2,10 @@ import mongoose from "mongoose";
 import { z } from "zod";
 
 import Booking from "../models/booking.model.js";
-import { slotLabel, formatGermanDate, todayInBerlin } from "../utils/helpers.js";
+import { slotLabel, slotStartInstant, formatGermanDate, todayInBerlin } from "../utils/helpers.js";
+
+/** Today's confirmed (not started) job – completed at the end of the shift */
+const isTodaysShift = (job) => job.status === "confirmed" && new Date(job.preferredDate).getTime() === todayInBerlin().getTime();
 import {
   sendAdminNotificationEmail,
   sendCleanerOnTheWayEmail,
@@ -53,6 +56,8 @@ import {
   lateConfirmProblem,
   needsConfirmation,
   resolveActualTimes,
+  shiftEndsAt,
+  tooEarlyToFinish,
 } from "../services/job-completion.service.js";
 import { findCustomerRating, rateCustomer } from "../services/customer-rating.service.js";
 
@@ -126,6 +131,9 @@ const forWorker = (job, payCtx) => {
   const confirmable = needsConfirmation(job) && !lateConfirmProblem(job);
   return {
     ...rest,
+    // The "complete" button / end-of-shift pop-up unlocks at the end of the shift (null = now)
+    finishFrom:
+      (job.status === "in_progress" && tooEarlyToFinish(job)) || (isTodaysShift(job) && new Date() < shiftEndsAt(job)) ? shiftEndsAt(job) : null,
     // In-dashboard notice: assigned to me and not opened yet
     isNew: ["confirmed"].includes(job.status) && !assignment?.workerSeenAt,
     // "Can't make it" (emergency) possible until the start
@@ -339,13 +347,34 @@ export const completeMyJob = async (req, res, next) => {
     const booking = await findAssignedJob(req, res);
     if (!booking) return;
 
-    if (booking.status !== "in_progress") {
+    // No "start" step any more (owner decision 12/2026): today's confirmed job is
+    // completed at the end of the shift with the time worked; older running jobs too.
+    // Past days go through confirm-late.
+    const atShiftEnd = isTodaysShift(booking);
+    if (booking.status !== "in_progress" && !atShiftEnd) {
       return res.status(409).json({
         success: false,
-        message: "Only jobs in progress can be completed.",
+        message: "Only today's jobs can be completed here.",
+      });
+    }
+    // Not before the shift has ended (booked end + paid extensions)
+    if (atShiftEnd ? new Date() < shiftEndsAt(booking) : tooEarlyToFinish(booking)) {
+      const endsAt = shiftEndsAt(booking);
+      return res.status(409).json({
+        success: false,
+        code: "SHIFT_NOT_ENDED",
+        message: "This shift has not ended yet. You can complete it at the end time.",
+        endsAt,
       });
     }
 
+    // Not started in the app: the shift ran from its booked start for the time the cleaner reports
+    let times = {};
+    if (atShiftEnd) {
+      const startedAt = slotStartInstant(booking.preferredDate, booking.slot);
+      const minutes = actualDurationMinutes ?? Math.max(15, Math.round((shiftEndsAt(booking) - startedAt) / 60000));
+      times = { startedAt, completedAt: new Date(Math.min(Date.now(), startedAt.getTime() + minutes * 60000)), historyNote: "Completed by worker at the end of the shift" };
+    }
     const { feedbackPending } = await completeJob(booking, {
       actor: req.user,
       source: "worker",
@@ -353,6 +382,7 @@ export const completeMyJob = async (req, res, next) => {
       checklistDone,
       cashCollectedCents,
       actualDurationMinutes,
+      ...times,
     });
 
     return res.json({

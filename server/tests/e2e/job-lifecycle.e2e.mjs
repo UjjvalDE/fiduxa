@@ -195,6 +195,8 @@ const morning = slotStartInstant(todayInBerlin(), "07:00");
 const remindersFor = (id) => Booking.findById(id).then((x) => Email.countDocuments({ template: "jobConfirmReminder", bookingRef: x.reference }));
 let run = await processJobConfirmations({ now: morning });
 check("morning: past job reminded, today's job not yet", (await remindersFor(remPast)) === 1 && (await remindersFor(remToday)) === 0, run);
+run = await processJobConfirmations({ now: slotStartInstant(todayInBerlin(), "08:30") });
+check("during the shift (before its end): no reminder yet – it goes out when the shift has ended", (await remindersFor(remToday)) === 0, run);
 run = await processJobConfirmations({ now: evening });
 check("evening: today's job reminded", (await remindersFor(remToday)) === 1, run);
 run = await processJobConfirmations({ now: evening });
@@ -202,6 +204,49 @@ check("reminders sent only once", run.reminders === 0 && (await remindersFor(rem
 const reminder = await Email.findOne({ template: "jobConfirmReminder" });
 check("reminder goes to the cleaner", reminder?.to === "anna@t.local");
 check("completed jobs never reminded", (await remindersFor(yesterday)) === 0);
+
+// ---------- Finish only at the end of the shift (owner decision 12/2026) ----------
+process.env.TEST_FINISH_RULE = "1";
+const early = await job(0);
+await call("POST", `/worker/jobs/${early}/start`, null, annaT);
+await Booking.updateOne({ _id: early }, { $set: { slotEnd: "23:59" } }); // the shift runs until late tonight
+r = await call("GET", `/worker/jobs/${early}`, null, annaT);
+check("in progress before the end: the app gets the unlock time (finishFrom)", r.status === 200 && r.body.job.status === "in_progress" && Boolean(r.body.job.finishFrom), r.body.job && { status: r.body.job.status, finishFrom: r.body.job.finishFrom });
+r = await call("POST", `/worker/jobs/${early}/complete`, { note: "fertig" }, annaT);
+check("completing before the shift has ended → 409 SHIFT_NOT_ENDED (job stays in progress)", r.status === 409 && r.body.code === "SHIFT_NOT_ENDED" && (await Booking.findById(early)).status === "in_progress", [r.status, r.body]);
+r = await call("POST", `/worker/jobs/${early}/customer-rating`, { rating: 5 }, annaT);
+check("…and no customer rating before completion", r.status >= 400 && r.status < 500, [r.status, r.body]);
+await Booking.updateOne({ _id: early }, { $set: { slotEnd: "00:01" } }); // shift over
+r = await call("GET", `/worker/jobs/${early}`, null, annaT);
+check("after the end: no lock any more", r.body.job.finishFrom === null, r.body.job.finishFrom);
+r = await call("POST", `/worker/jobs/${early}/complete`, { note: "fertig" }, annaT);
+check("after the end the cleaner completes normally", r.status === 200 && (await Booking.findById(early)).status === "completed", [r.status, r.body]);
+delete process.env.TEST_FINISH_RULE;
+
+// ---------- No "start" step: today's job is completed at the end of the shift ----------
+const shift = await job(0); // confirmed, today, never started in the app
+await Booking.updateOne({ _id: shift }, { $set: { slot: "00:00", slotEnd: "23:59" } }); // shift runs until late tonight
+r = await call("GET", `/worker/jobs/${shift}`, null, annaT);
+check("today's not-started job: the end-of-shift pop-up unlocks at the end (finishFrom)", r.body.job.status === "confirmed" && Boolean(r.body.job.finishFrom), { status: r.body.job.status, finishFrom: r.body.job.finishFrom });
+r = await call("POST", `/worker/jobs/${shift}/extra-time`, { minutes: 30, reason: "Küche stärker verschmutzt" }, annaT);
+check("during the shift the cleaner can ask for extra time without a start step", [200, 201].includes(r.status), [r.status, r.body]);
+await Booking.updateOne({ _id: shift }, { $pull: { priceAdjustments: { kind: { $exists: true } } } });
+r = await call("POST", `/worker/jobs/${shift}/complete`, { actualDurationMinutes: 120 }, annaT);
+check("before the end of the shift → 409 SHIFT_NOT_ENDED", r.status === 409 && r.body.code === "SHIFT_NOT_ENDED", [r.status, r.body]);
+await Booking.updateOne({ _id: shift }, { $set: { slotEnd: "00:05" } }); // shift over
+r = await call("GET", `/worker/jobs/${shift}`, null, annaT);
+check("after the end: unlocked", r.body.job.finishFrom === null, r.body.job.finishFrom);
+r = await call("POST", `/worker/jobs/${shift}/complete`, { actualDurationMinutes: 120, checklistDone: ["task-0"] }, annaT);
+b = await Booking.findById(shift);
+check("completed straight from confirmed with the time worked (start = booked start)",
+  r.status === 200 && r.body.feedbackPending === true && b.status === "completed" && b.job.actualDurationMinutes === 120 &&
+  b.job.startedAt.getTime() === slotStartInstant(todayInBerlin(), "00:00").getTime() && b.job.completedAt >= b.job.startedAt,
+  [r.status, r.body, b.status, b.job]);
+r = await call("POST", `/worker/jobs/${shift}/customer-rating`, { rating: 5 }, annaT);
+check("after completing, the cleaner can rate the customer", [200, 201].includes(r.status), [r.status, r.body]);
+const pastShift = await job(-1);
+r = await call("POST", `/worker/jobs/${pastShift}/complete`, { actualDurationMinutes: 120 }, annaT);
+check("a past day's job is not completed this way (confirm-late flow) → 409", r.status === 409, [r.status, r.body]);
 check("old job (window closed) → admin alert once", (await Email.countDocuments({ to: "office@t.local", subject: /nicht bestätigt/ })) === 1 && (await Booking.findById(old)).job.stuckAlertAt, run);
 const { findJob } = await import(ROOT + "/src/jobs/index.js");
 const sweep = await findJob("noShowWatch").run();
