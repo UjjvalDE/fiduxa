@@ -1,6 +1,6 @@
 'use client';
 
-// Payment mode switch: LIVE (real money) ↔ DEMO (PayPal sandbox, test money).
+// Payment mode switch: LIVE (Mollie live key, real money) ↔ DEMO (Mollie test mode, no real money).
 // Switching always goes through a confirmation dialog that spells out the
 // consequences; the admin shell banner is told to refresh afterwards.
 import { useState } from 'react';
@@ -68,7 +68,7 @@ export function PaymentModeCard() {
       reload();
       window.dispatchEvent(new Event(PAYMENT_MODE_EVENT));
     } catch (err) {
-      toast.error(err instanceof ApiError && err.body?.code === 'PAYPAL_KEYS_MISSING' ? t.errKeys : t.error);
+      toast.error(err instanceof ApiError && err.code?.endsWith('KEYS_MISSING') ? t.errKeys : t.error);
     } finally {
       setSaving(false);
     }

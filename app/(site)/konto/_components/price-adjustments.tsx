@@ -3,7 +3,7 @@
 // Price adjustments on a customer's booking: proposals after a duration
 // review (approve / decline), open additional payments (pay link) and the
 // history of paid / refunded / waived adjustments.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BadgeEuro, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -41,6 +41,13 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // Back from Mollie after paying an adjustment (/zahlung/mollie → ?adjustment=paid)
+  const paidShown = useRef(false);
+  useEffect(() => {
+    if (paidShown.current || new URLSearchParams(window.location.search).get('adjustment') !== 'paid') return;
+    paidShown.current = true;
+    toast.success(tx.paidThanks);
+  }, [tx.paidThanks]);
   const adjustments = ((booking as BookingWithMoney).priceAdjustments ?? []) as PriceAdjustment[];
   const isExpired = (a: PriceAdjustment) => a.status === 'expired' || (a.status === 'proposed' && !!a.expiresAt && new Date(a.expiresAt).getTime() <= Date.now());
   if (adjustments.length === 0) return null;
@@ -64,7 +71,7 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
       }
       const res = await api.post<{ adjustment: PriceAdjustment; slotEnd?: string; totalCents?: number }>(`/customer/bookings/${booking._id}/adjustments/${adjustment._id}`, { decision: action });
       if (isExtension(adjustment)) {
-        // Extra time is only booked after the payment: straight on to PayPal
+        // Extra time is only booked after the payment: straight on to Mollie
         toast.success(action === 'approve' ? tx.approvedToast : tx.declinedToast);
         if (action === 'approve' && res.adjustment?.status === 'open' && res.adjustment.checkoutUrl) {
           window.location.assign(res.adjustment.checkoutUrl);
@@ -169,9 +176,9 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
                 {(canWithdraw || (a.status === 'open' && a.deltaCents > 0)) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {a.status === 'open' && a.deltaCents > 0 && (
-                      <button type="button" onClick={() => run(a, 'pay')} disabled={busy} className="button button-small bg-[#FFC439] text-[#003087] hover:bg-[#f2b92f]">
+                      <button type="button" onClick={() => run(a, 'pay')} disabled={busy} className="button button-small">
                         {busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                        {tx.payPaypal}
+                        {tx.payOnline}
                       </button>
                     )}
                     {canWithdraw && (
@@ -215,7 +222,7 @@ export function CustomerAdjustments({ booking, onChanged }: { booking: Booking; 
                   ) : (
                     <button type="button" onClick={() => run(a, 'pay')} disabled={busy} className="button button-small">
                       {busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                      {tx.payPaypal}
+                      {tx.payOnline}
                     </button>
                   )}
                 </div>

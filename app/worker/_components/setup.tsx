@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
 
 import { useMessages } from '@/lib/i18n/client';
-import type { PayoutMethod, WorkerOverview, WorkerProfile } from '@/lib/types';
+import type { WorkerOverview, WorkerProfile } from '@/lib/types';
 
 import messages from '../_messages';
 import { setupSteps } from './setup-steps';
@@ -56,8 +56,6 @@ export function useOverviewUpdaters() {
             }
           : prev
       ),
-    payoutMethodSaved: (payoutMethod: PayoutMethod) =>
-      setData((prev) => (prev ? { ...prev, worker: { ...prev.worker, payoutMethod } } : prev)),
     bankSaved: (bank: { accountHolder: string; iban: string }) =>
       setData((prev) =>
         prev

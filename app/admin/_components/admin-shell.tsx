@@ -89,7 +89,7 @@ const NAV_KEYWORDS: Record<string, string[]> = {
   '/admin/disposition': ['zuweisung', 'zuweisen', 'auftrag', 'assign', 'dispatch', 'börse', 'job board', 'przydział'],
   '/admin/reinigungskraefte': ['cleaner', 'mitarbeiter', 'team', 'personal', 'sprzątając', 'pracownik'],
   '/admin/kunden': ['customer', 'client', 'klient', 'nutzer', 'user'],
-  '/admin/zahlungen': ['paypal', 'payment', 'rückerstattung', 'refund', 'erstattung', 'płatno', 'zwrot'],
+  '/admin/zahlungen': ['mollie', 'payment', 'rückerstattung', 'refund', 'erstattung', 'płatno', 'zwrot'],
   '/admin/auszahlungen': ['payout', 'lohn', 'überweisung', 'wypłat', 'bank', 'trinkgeld', 'tip', 'napiwek'],
   '/admin/finanzen': ['umsatz', 'gewinn', 'revenue', 'profit', 'steuer', 'trinkgeld', 'tip', 'przychód', 'zysk', 'napiwek'],
   '/admin/beschwerden': ['complaint', 'reklamation', 'problem', 'skarg', 'reklamacj'],
@@ -115,7 +115,7 @@ const GROUPS: { key: GroupKey; items: string[] }[] = [
 ];
 
 /** Keyword hit: the keyword contains the query, or the query contains a keyword of
- *  4+ letters (so "paypal" does not hit the short keyword "pay"). */
+ *  4+ letters (so "payment" does not hit the short keyword "pay"). */
 const keywordHit = (k: string, q: string) => k.includes(q) || (k.length >= 4 && q.includes(k));
 
 // Search keywords (all languages) that jump straight to a section of Einstellungen.
@@ -124,7 +124,7 @@ const SETTINGS_KEYWORDS: { section: string; keywords: string[] }[] = [
   { section: 'zusatzleistungen', keywords: ['extra', 'zusatz', 'fenster', 'kühlschrank', 'ofen', 'bügeln', 'window', 'fridge', 'oven', 'ironing', 'dodatk', 'okna'] },
   { section: 'buchungsarten', keywords: ['buchungsart', 'einmalig', 'wiederkehrend', 'regelmäßig', 'putzplan', 'abo', 'frequenz', 'booking type', 'one-time', 'recurring', 'frequency', 'subscription', 'rodzaj', 'jednorazow', 'cykliczn', 'regularn'] },
   { section: 'buchungsregeln', keywords: ['buchung', 'vorlauf', 'puffer', 'fahrzeit', 'dauer', 'stunden', 'booking', 'lead time', 'buffer', 'travel', 'duration', 'slot', 'kapazität', 'capacity', 'rezerwac', 'bufor'] },
-  { section: 'zahlungsarten', keywords: ['zahlung', 'paypal', 'bar', 'cash', 'karte', 'stripe', 'rechnung', 'payment', 'card', 'invoice', 'płatno', 'gotówka', 'faktura'] },
+  { section: 'zahlungsarten', keywords: ['zahlung', 'mollie', 'bar', 'cash', 'karte', 'rechnung', 'payment', 'card', 'invoice', 'płatno', 'gotówka', 'faktura'] },
   { section: 'gutscheine', keywords: ['gutschein', 'geschenk', 'gift', 'voucher', 'bon', 'prezent'] },
   { section: 'verguetung', keywords: ['vergütung', 'lohn', 'gehalt', 'stundenlohn', 'pay', 'wage', 'salary', 'wynagrodz', 'pensja'] },
   { section: 'provision', keywords: ['provision', 'kommission', 'stufe', 'bronze', 'silber', 'gold', 'commission', 'tier', 'silver', 'prowizj', 'poziom'] },

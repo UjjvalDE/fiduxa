@@ -10,7 +10,7 @@ export function generateMetadata(): Metadata {
   return { title: getMessages(messages).meta.paidTitle, robots: { index: false } };
 }
 
-// Provider return: /gutscheine/bezahlt?card=<id>&provider=paypal|stripe&token=<PayPal orderId>
+// Success page (after /zahlung/mollie settled the payment): /gutscheine/bezahlt?card=<id>&provider=mollie
 export default function GiftCardPaidPage() {
   return (
     <RequireRole roles={['consumer']}>

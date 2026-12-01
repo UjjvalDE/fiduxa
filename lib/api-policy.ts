@@ -41,7 +41,7 @@ export const isTransient = (kind: ApiErrorKind) => kind !== 'client';
  * Automatic retry rule. Only safe, idempotent requests are retried:
  * GET always; POST/PUT/PATCH/DELETE only when the caller marks the call as
  * idempotent (an idempotency key or a server-side "settle once" guarantee,
- * e.g. the PayPal capture). Payments/bookings without a key are never repeated.
+ * e.g. the Mollie return check). Payments/bookings without a key are never repeated.
  * Maintenance and client errors are never retried here.
  */
 export function shouldRetry({

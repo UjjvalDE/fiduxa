@@ -68,7 +68,7 @@ export function PayoutRecordStatusBadge({ status }: { status?: PayoutRecordStatu
   );
 }
 
-/** Provider ("Bank"/"PayPal"), payout target and provider references of a payout record */
+/** Provider ("Bank"; "PayPal" only on legacy records), payout target and provider references of a payout record */
 export function PayoutMethodCell({ payout }: { payout: AdminPayoutRecord }) {
   const t = useMessages(payoutMessages);
   const provider = payout.provider ?? 'bank';

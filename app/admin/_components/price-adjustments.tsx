@@ -139,7 +139,7 @@ function ResolveActions({ booking, adjustment, onChanged }: { booking: Booking; 
             <Label htmlFor={`adj-via-${adjustment._id}`}>{t.via}</Label>
             <NativeSelect id={`adj-via-${adjustment._id}`} value={via} onChange={(e) => setVia(e.target.value === 'cash' ? 'cash' : 'invoice')}>
               <option value="invoice">{t.viaInvoice}</option>
-              {/* PayPal-only: "cash" only for bookings that already are cash bookings */}
+              {/* Online = Mollie only: "cash" only for bookings that already are cash bookings */}
               {booking.payment?.method === 'cash' && <option value="cash">{t.viaCash}</option>}
             </NativeSelect>
           </div>

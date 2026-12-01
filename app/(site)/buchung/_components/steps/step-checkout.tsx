@@ -10,11 +10,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/componets/ui/tabs';
 import { Textarea } from '@/componets/ui/tesxtarea';
 import { useFormat, useMessages } from '@/lib/i18n/client';
 import type { PaymentMethod, User } from '@/lib/types';
-import { cn } from '@/lib/utils';
 import {
   PaymentMethodPicker,
   PaymentMethodsLoading,
-  payButtonClass,
   paymentMethodMessages,
   type PaymentConfigState,
 } from '../../../_shared/payment-methods';
@@ -307,7 +305,7 @@ export function StepCheckout({
         <p className="mb-0 mt-4 rounded-[12px] bg-mint p-4 text-sm leading-relaxed text-pine-dark">{t.fixedPrice}</p>
       </SectionCard>
 
-      {/* Payment method (Stripe · PayPal · cash) – hidden when only invoice is possible */}
+      {/* Payment method (Mollie · cash) – hidden when only invoice is possible */}
       {fullyCovered && (
         <p className="m-0 flex items-start gap-2 rounded-2xl border border-sage bg-mint p-5 text-sm font-semibold leading-relaxed text-pine-dark">
           <Gift className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {tq.submit.payGiftCardInfo}
@@ -406,17 +404,14 @@ export function StepCheckout({
 
       <div className="grid gap-4 rounded-2xl border border-border bg-white p-5 sm:p-6">
         <OfflineActionNote id="checkout-offline-note" />
-        {showPayment && (chosen === 'paypal' || (!chosen && methods?.includes('paypal'))) && <PaymentDemoNotice />}
+        {showPayment && (chosen === 'mollie' || (!chosen && methods?.includes('mollie'))) && <PaymentDemoNotice />}
         <button
           type="button"
           onClick={onSubmit}
           disabled={submitting || offline}
           aria-disabled={submitting || offline}
           aria-describedby={offline ? 'checkout-offline-note' : undefined}
-          className={cn(
-            'button w-full justify-center !px-7 !py-4 !text-base disabled:cursor-wait disabled:opacity-70',
-            !fullyCovered && payButtonClass(chosen)
-          )}
+          className="button w-full justify-center !px-7 !py-4 !text-base disabled:cursor-wait disabled:opacity-70"
         >
           {submitting ? (
             <>
@@ -430,7 +425,7 @@ export function StepCheckout({
           ) : (
             <>
               {chosen === 'cash' ? <Banknote className="h-5 w-5" aria-hidden="true" /> : <Lock className="h-5 w-5" aria-hidden="true" />}{' '}
-              {chosen === 'paypal' || chosen === 'cash' ? tp.payWith[chosen](total) : total ? t.pay(total) : t.payNoTotal}
+              {chosen === 'cash' ? tp.payWith.cash(total) : total ? t.pay(total) : t.payNoTotal}
             </>
           )}
         </button>

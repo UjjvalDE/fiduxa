@@ -81,7 +81,7 @@ const de = {
   page: {
     metaTitle: 'Reinigungskraft werden in Berlin',
     metaDescription:
-      'Arbeite als Reinigungskraft mit Fiduxa in Berlin: Verfügbarkeit selbst festlegen, passende Aufträge automatisch bekommen, Auszahlung per Überweisung oder PayPal. Jetzt in wenigen Minuten bewerben.',
+      'Arbeite als Reinigungskraft mit Fiduxa in Berlin: Verfügbarkeit selbst festlegen, passende Aufträge automatisch bekommen, Auszahlung per Banküberweisung. Jetzt in wenigen Minuten bewerben.',
     eyebrow: 'Reinigungskraft werden',
     titleBefore: 'Putzen, wann es',
     titleEm: 'zu dir passt.',
@@ -95,8 +95,8 @@ const de = {
     jobsTitle: 'Aufträge passend zu deiner Verfügbarkeit',
     jobsText:
       'Du pflegst Wochenplan, freie Tage, Bezirk bzw. Anfahrtsradius, Leistungen und maximale Auslastung. Passende Aufträge teilen wir dir automatisch zu – ohne Annehmen, mit E-Mail und Eintrag im Portal.',
-    payoutTitle: 'Auszahlung per Überweisung oder PayPal',
-    payoutText: 'Du wählst, wie du dein Geld bekommst – per Banküberweisung oder über PayPal.',
+    payoutTitle: 'Auszahlung per Banküberweisung',
+    payoutText: 'Dein Verdienst kommt per Banküberweisung direkt auf dein Bankkonto (IBAN).',
     stepsHeading: 'So geht es weiter',
     steps: [
       { title: 'Bewerben', text: 'Fülle das Formular aus – das dauert nur wenige Minuten.' },
@@ -182,7 +182,7 @@ const en: ApplicationMessages = {
   page: {
     metaTitle: 'Become a cleaner in Berlin',
     metaDescription:
-      'Work as a cleaner with Fiduxa in Berlin: set your own availability and get matching jobs automatically, get paid by bank transfer or PayPal. Apply in just a few minutes.',
+      'Work as a cleaner with Fiduxa in Berlin: set your own availability and get matching jobs automatically, get paid by bank transfer. Apply in just a few minutes.',
     eyebrow: 'Work with Fiduxa',
     titleBefore: 'Clean on a schedule',
     titleEm: 'that suits you.',
@@ -195,8 +195,8 @@ const en: ApplicationMessages = {
     jobsTitle: 'Jobs that fit your availability',
     jobsText:
       'You maintain your weekly plan, days off, area or travel radius, services and maximum workload. We assign matching jobs to you automatically – no accepting needed, with an e-mail and an entry in the portal.',
-    payoutTitle: 'Payout by bank transfer or PayPal',
-    payoutText: 'You choose how you get your money – by bank transfer or via PayPal.',
+    payoutTitle: 'Payout by bank transfer',
+    payoutText: 'Your earnings are paid by bank transfer straight to your bank account (IBAN).',
     stepsHeading: 'What happens next',
     steps: [
       { title: 'Apply', text: 'Fill in the form – it only takes a few minutes.' },
@@ -336,7 +336,7 @@ const pl: ApplicationMessages = {
   page: {
     metaTitle: 'Praca przy sprzątaniu w Berlinie',
     metaDescription:
-      'Pracuj jako osoba sprzątająca z Fiduxa w Berlinie: sam(a) ustalasz dostępność, a pasujące zlecenia dostajesz automatycznie, wypłata przelewem lub przez PayPal. Aplikuj w kilka minut.',
+      'Pracuj jako osoba sprzątająca z Fiduxa w Berlinie: sam(a) ustalasz dostępność, a pasujące zlecenia dostajesz automatycznie, wypłata przelewem bankowym. Aplikuj w kilka minut.',
     eyebrow: 'Pracuj z Fiduxa',
     titleBefore: 'Sprzątaj wtedy,',
     titleEm: 'kiedy Ci pasuje.',
@@ -349,8 +349,8 @@ const pl: ApplicationMessages = {
     jobsTitle: 'Zlecenia dopasowane do Twojej dostępności',
     jobsText:
       'Ustalasz plan tygodnia, dni wolne, dzielnicę lub promień dojazdu, usługi i maksymalne obciążenie. Pasujące zlecenia przydzielamy Ci automatycznie – bez akceptowania, z e-mailem i wpisem w portalu.',
-    payoutTitle: 'Wypłata przelewem lub przez PayPal',
-    payoutText: 'Wybierasz, jak otrzymujesz pieniądze – przelewem bankowym lub przez PayPal.',
+    payoutTitle: 'Wypłata przelewem bankowym',
+    payoutText: 'Zarobki otrzymujesz przelewem bankowym bezpośrednio na swoje konto (IBAN).',
     stepsHeading: 'Co dalej',
     steps: [
       { title: 'Aplikuj', text: 'Wypełnij formularz – zajmie to tylko kilka minut.' },

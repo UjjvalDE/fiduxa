@@ -8,7 +8,6 @@ import { toast } from 'sonner';
 import { Button } from '@/componets/ui/button';
 import { Checkbox } from '@/componets/ui/checkbox';
 import { Label } from '@/componets/ui/lable';
-import { RadioGroup, RadioGroupItem } from '@/componets/ui/radio-group';
 import { Tabs, TabsList, TabsTrigger } from '@/componets/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
@@ -65,17 +64,17 @@ function TotalTile({
   );
 }
 
-/** Preferred payout route of a cleaner: "Bank •••• 1234" or "PayPal a•••@example.com" */
-function PayoutRouteChip({ payout }: { payout: OpenPayoutGroup['worker']['payout'] }) {
+/** Payout route of a cleaner (bank transfer only): "Bank •••• 1234" */
+function PayoutRouteChip({ worker }: { worker: OpenPayoutGroup['worker'] }) {
   const t = useMessages(messages);
-  if (!payout?.target) return null;
+  if (!worker.bankAccountLast4) return null;
   return (
     <span
       className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border bg-cream px-2.5 py-0.5 text-xs font-medium text-charcoal"
       title={t.routeLabel}
     >
       <Banknote className="h-3.5 w-3.5 text-pine" aria-hidden="true" />
-      {payout.type === 'paypal' ? t.routePaypal(payout.target) : t.routeBank(payout.target)}
+      {t.routeBank(t.ibanEnding(worker.bankAccountLast4))}
     </span>
   );
 }
@@ -86,9 +85,7 @@ function SettleAction({ group, onDone }: { group: OpenPayoutGroup; onDone: () =>
   const f = useFormat();
   const { locale } = useLocale();
   const [includeNotYetDue, setIncludeNotYetDue] = useState(false);
-  const [method, setMethod] = useState<'bank' | 'paypal'>(group.worker.payout.type);
   const checkboxId = useId();
-  const methodGroupId = useId();
   // Net amounts: negative = the cleaner kept more cash than they earned
   const amountCents = group.dueCents + (includeNotYetDue ? group.pendingCents : 0);
   const jobCount =
@@ -96,12 +93,8 @@ function SettleAction({ group, onDone }: { group: OpenPayoutGroup; onDone: () =>
     (includeNotYetDue ? group.jobs.filter((job) => job.status === 'pending').length : 0);
   const settle = amountCents < 0;
   const settleTrigger = group.dueCents < 0;
-  // PayPal only when the cleaner has a PayPal target and the net amount is positive
-  const hasPaypalTarget = group.worker.payout.type === 'paypal' && Boolean(group.worker.payout.target);
-  const paypalAllowed = hasPaypalTarget && amountCents > 0;
-  const effectiveMethod: 'bank' | 'paypal' = paypalAllowed && method === 'paypal' ? 'paypal' : 'bank';
-  const bankTarget = group.worker.bankAccountLast4 ? t.routeBank(t.ibanEnding(group.worker.bankAccountLast4)) : '';
-  const target = effectiveMethod === 'paypal' ? t.routePaypal(group.worker.payout.target) : bankTarget;
+  // Payouts are bank transfers only (owner decision) – the admin transfers and records it here
+  const target = group.worker.bankAccountLast4 ? t.routeBank(t.ibanEnding(group.worker.bankAccountLast4)) : '';
 
   const submit = async (note: string) => {
     try {
@@ -109,18 +102,13 @@ function SettleAction({ group, onDone }: { group: OpenPayoutGroup; onDone: () =>
         workerId: group.worker._id,
         includeNotYetDue,
         note,
-        method: effectiveMethod,
+        method: 'bank',
       });
       if (res.payout.status === 'processing') {
         toast.info(t.processingToast(res.payout.reference), { description: t.processingToastText });
       } else {
         toast.success(t.paidToast(res.payout.reference), {
-          description: [
-            t.paidToastText(f.euro(res.payout.amountCents), group.worker.name),
-            res.payout.providerItemId ? t.paypalReference(res.payout.providerItemId) : null,
-          ]
-            .filter(Boolean)
-            .join(' '),
+          description: t.paidToastText(f.euro(res.payout.amountCents), group.worker.name),
         });
       }
       onDone();
@@ -138,7 +126,7 @@ function SettleAction({ group, onDone }: { group: OpenPayoutGroup; onDone: () =>
     }
   };
 
-  const confirmLabel = settle ? cash.markSettled : effectiveMethod === 'paypal' ? t.sendPaypal : t.markPaid;
+  const confirmLabel = settle ? cash.markSettled : t.markPaid;
 
   return (
     <ConfirmAction
@@ -177,55 +165,20 @@ function SettleAction({ group, onDone }: { group: OpenPayoutGroup; onDone: () =>
       confirmLabel={confirmLabel}
       withNote
       onOpenChange={(open) => {
-        if (!open) {
-          setIncludeNotYetDue(false);
-          setMethod(group.worker.payout.type);
-        }
+        if (!open) setIncludeNotYetDue(false);
       }}
       onConfirm={submit}
     >
-      <fieldset className="space-y-2 rounded-lg border border-border p-3">
-        <legend className="px-1 text-xs font-medium uppercase tracking-wide text-muted-grey">{t.methodChoice}</legend>
-        <RadioGroup
-          value={effectiveMethod}
-          onValueChange={(value) => setMethod(value === 'paypal' ? 'paypal' : 'bank')}
-          className="gap-3"
-        >
-          <div className="flex items-start gap-3">
-            <RadioGroupItem value="bank" id={`${methodGroupId}-bank`} className="mt-0.5" />
-            <div className="space-y-0.5">
-              <Label htmlFor={`${methodGroupId}-bank`} className="cursor-pointer leading-snug">
-                {t.optionBank}
-              </Label>
-              <p className="text-xs text-muted-grey">{t.optionBankHint}</p>
-            </div>
-          </div>
-          <div className={cn('flex items-start gap-3', !paypalAllowed && 'opacity-60')}>
-            <RadioGroupItem value="paypal" id={`${methodGroupId}-paypal`} className="mt-0.5" disabled={!paypalAllowed} />
-            <div className="space-y-0.5">
-              <Label
-                htmlFor={`${methodGroupId}-paypal`}
-                className={cn('leading-snug', paypalAllowed ? 'cursor-pointer' : 'cursor-not-allowed')}
-              >
-                {t.optionPaypal}
-              </Label>
-              <p className="text-xs text-muted-grey">
-                {!hasPaypalTarget
-                  ? t.paypalNoTarget
-                  : amountCents <= 0
-                    ? t.paypalNotPositive
-                    : t.optionPaypalHint(group.worker.payout.target)}
-              </p>
-            </div>
-          </div>
-        </RadioGroup>
-        {effectiveMethod === 'bank' && !settle && (
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <p className="text-sm font-medium leading-snug text-charcoal">{t.optionBank}</p>
+        <p className="text-xs text-muted-grey">{t.optionBankHint}</p>
+        {!settle && (
           <p className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.markPaidWarning}</span>
           </p>
         )}
-      </fieldset>
+      </div>
 
       {group.pendingCents > 0 && (
         <div className="flex items-start gap-3 rounded-lg border border-border p-3">
@@ -267,7 +220,7 @@ function WorkerGroup({ group, onChanged }: { group: OpenPayoutGroup; onChanged: 
             <Link href={`/admin/reinigungskraefte/${w._id}`} className="text-base font-semibold text-pine-dark hover:underline">
               {w.name}
             </Link>
-            <PayoutRouteChip payout={w.payout} />
+            <PayoutRouteChip worker={w} />
           </div>
           <p className="truncate text-xs text-muted-grey">{w.email}</p>
           <p className="mt-1 text-sm text-charcoal">

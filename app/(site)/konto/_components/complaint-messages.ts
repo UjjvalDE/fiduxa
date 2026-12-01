@@ -42,7 +42,7 @@ const de = {
   resolution: 'Unsere Antwort',
   remedies: 'Das haben wir für dich veranlasst',
   remedy: {
-    refund: (amount: string) => `Erstattung von ${amount} – innerhalb von 7 Werktagen über PayPal`,
+    refund: (amount: string) => `Erstattung von ${amount} – innerhalb von 7 Werktagen auf dein ursprüngliches Zahlungsmittel`,
     voucher: (amount: string, code: string) => `Gutschein über ${amount}${code ? ` – Code ${code}` : ''}`,
     reclean: 'Kostenlose Nachreinigung – wir melden uns zur Terminabstimmung',
   },
@@ -91,7 +91,7 @@ const en: ComplaintMessages = {
   resolution: 'Our answer',
   remedies: 'What we arranged for you',
   remedy: {
-    refund: (amount) => `Refund of ${amount} – via PayPal within 7 working days`,
+    refund: (amount) => `Refund of ${amount} – to your original payment method within 7 working days`,
     voucher: (amount, code) => `Voucher worth ${amount}${code ? ` – code ${code}` : ''}`,
     reclean: 'Free re-clean – we will contact you to arrange a date',
   },
@@ -138,7 +138,7 @@ const pl: ComplaintMessages = {
   resolution: 'Nasza odpowiedź',
   remedies: 'Co dla Ciebie przygotowaliśmy',
   remedy: {
-    refund: (amount) => `Zwrot ${amount} – przez PayPal w ciągu 7 dni roboczych`,
+    refund: (amount) => `Zwrot ${amount} – na pierwotną metodę płatności w ciągu 7 dni roboczych`,
     voucher: (amount, code) => `Bon o wartości ${amount}${code ? ` – kod ${code}` : ''}`,
     reclean: 'Bezpłatne ponowne sprzątanie – skontaktujemy się w sprawie terminu',
   },

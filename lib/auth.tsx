@@ -154,7 +154,7 @@ export function RequireRole({ roles, children }: { roles: Role[]; children: Reac
 
   useEffect(() => {
     if (status === 'anonymous') {
-      // Keep the query string (e.g. PayPal return ?booking=…&token=…)
+      // Keep the query string (e.g. Mollie return ?payment=…)
       const search = typeof window !== 'undefined' ? window.location.search : '';
       router.replace(`/login?next=${encodeURIComponent(`${pathname || '/'}${search}`)}`);
     } else if (status === 'authenticated' && user && !roles.includes(user.role)) {

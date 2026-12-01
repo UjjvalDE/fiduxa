@@ -180,16 +180,15 @@ const CONTENT: Record<Locale, () => Content> = {
         ),
       },
       {
-        title: '8. Zahlungen über PayPal, Trinkgelder und Gutscheine',
+        title: '8. Zahlungen über Mollie, Trinkgelder und Gutscheine',
         body: (
           <>
             <p>
-              Online-Zahlungen, Erstattungen und Trinkgelder wickeln wir über PayPal (Europe) S.à r.l. et Cie, S.C.A., 22–24 Boulevard Royal,
-              L-2449 Luxemburg, ab. Du gibst deine Zahlungsdaten direkt bei PayPal ein; wir übermitteln PayPal Betrag, Währung und
-              Buchungsreferenz und erhalten von PayPal Informationen zum Zahlungsstatus und eine Transaktionskennung. PayPal ist für die
-              Verarbeitung auf seiner Seite eigenständig verantwortlich; es gilt die Datenschutzerklärung von PayPal
-              (www.paypal.com/de/legalhub/privacy-full). Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Aufbewahrung der Zahlungsbelege
-              Art. 6 Abs. 1 lit. c DSGVO.
+              Online-Zahlungen, Erstattungen und Trinkgelder wickeln wir über den Zahlungsdienstleister Mollie B.V., Keizersgracht 126, 1015 CW
+              Amsterdam, Niederlande, ab. Du gibst deine Zahlungsdaten direkt auf der Bezahlseite von Mollie ein; zur Abwicklung der Zahlung
+              übermitteln wir Mollie Betrag, Währung und Buchungsreferenz und erhalten von Mollie Informationen zum Zahlungsstatus und eine
+              Transaktionskennung. Es gilt außerdem die Datenschutzerklärung von Mollie (https://www.mollie.com/privacy). Rechtsgrundlage ist Art.
+              6 Abs. 1 lit. b DSGVO, für die Aufbewahrung der Zahlungsbelege Art. 6 Abs. 1 lit. c DSGVO.
             </p>
             <p>
               Beim Kauf eines Gutscheins verarbeiten wir zusätzlich den Namen und die E-Mail-Adresse der beschenkten Person, deine Nachricht und
@@ -276,7 +275,7 @@ const CONTENT: Record<Locale, () => Content> = {
               <strong>Zusammenarbeit:</strong> Für Reinigungskräfte verarbeiten wir Kontaktdaten, Profilangaben (Foto, Vorname, Beschreibung,
               Leistungen, Einsatzgebiete, Arbeitszeiten, Abwesenheiten), Nachweise zur Identität, Arbeitsberechtigung und ggf. Gewerbeanmeldung
               mit Gültigkeitsdaten, Aufträge, Arbeitszeiten, Bewertungen, Zuverlässigkeitspunkte, Verdienste, Trinkgelder und Auszahlungen. Die
-              Bankverbindung (IBAN) speichern wir verschlüsselt (AES-256); alternativ die PayPal-Adresse für Auszahlungen. Verdienste eines
+              Bankverbindung (IBAN) für Auszahlungen per Banküberweisung speichern wir verschlüsselt (AES-256). Verdienste eines
               Monats werden am 5. des Folgemonats ausgezahlt. Rechtsgrundlagen sind Art. 6 Abs. 1 lit. b DSGVO, für steuerliche Pflichten Art. 6
               Abs. 1 lit. c DSGVO und für Qualitätssicherung und Sicherheit Art. 6 Abs. 1 lit. f DSGVO.
             </p>
@@ -304,7 +303,8 @@ const CONTENT: Record<Locale, () => Content> = {
               <li>IONOS SE, Elgendorfer Str. 57, 56410 Montabaur – Versand und Empfang von E-Mails.</li>
             </ul>
             <p>
-              Eigenständig verantwortlich sind PayPal (Abschnitt 8) und Google bzw. Apple bei der Anmeldung (Abschnitt 5). Reinigungskräfte
+              Zur Zahlungsabwicklung übermitteln wir Daten an Mollie (Abschnitt 8). Eigenständig verantwortlich sind Google bzw. Apple bei der
+              Anmeldung (Abschnitt 5). Reinigungskräfte
               erhalten die in Abschnitt 6 genannten Angaben. Soweit gesetzlich erforderlich, übermitteln wir Daten an Behörden, z. B. an
               Finanzbehörden, sowie an Steuerberater, die zur Verschwiegenheit verpflichtet sind.
             </p>
@@ -548,15 +548,15 @@ const CONTENT: Record<Locale, () => Content> = {
         ),
       },
       {
-        title: '8. Payments via PayPal, tips and gift cards',
+        title: '8. Payments via Mollie, tips and gift cards',
         body: (
           <>
             <p>
-              Online payments, refunds and tips are processed via PayPal (Europe) S.à r.l. et Cie, S.C.A., 22–24 Boulevard Royal, L-2449
-              Luxembourg. You enter your payment details directly with PayPal; we send PayPal the amount, currency and booking reference and receive
-              information on the payment status and a transaction ID from PayPal. PayPal is an independent controller for the processing on its
-              side; PayPal’s privacy statement applies (www.paypal.com/de/legalhub/privacy-full). The legal basis is Art. 6(1)(b) GDPR, and
-              Art. 6(1)(c) GDPR for keeping payment records.
+              Online payments, refunds and tips are processed via the payment service provider Mollie B.V., Keizersgracht 126, 1015 CW Amsterdam,
+              the Netherlands. You enter your payment details directly on Mollie’s payment page; to process the payment we send Mollie the amount,
+              currency and booking reference and receive information on the payment status and a transaction ID from Mollie. Mollie’s privacy
+              statement also applies (https://www.mollie.com/privacy). The legal basis is Art. 6(1)(b) GDPR, and Art. 6(1)(c) GDPR for keeping
+              payment records.
             </p>
             <p>
               When you buy a gift card, we also process the name and email address of the recipient, your message and the desired delivery date. A
@@ -636,7 +636,7 @@ const CONTENT: Record<Locale, () => Content> = {
               <strong>Working together:</strong> For cleaners we process contact details, profile details (photo, first name, description,
               services, service areas, working hours, absences), proof of identity, right to work and, where applicable, business registration
               with validity dates, jobs, working times, ratings, reliability points, earnings, tips and payouts. We store bank details (IBAN)
-              encrypted (AES-256), or alternatively the PayPal address for payouts. Earnings of a month are paid out on the 5th of the following
+              for payouts by bank transfer encrypted (AES-256). Earnings of a month are paid out on the 5th of the following
               month. The legal bases are Art. 6(1)(b) GDPR, Art. 6(1)(c) GDPR for tax obligations and Art. 6(1)(f) GDPR for quality assurance and
               security.
             </p>
@@ -664,7 +664,8 @@ const CONTENT: Record<Locale, () => Content> = {
               <li>IONOS SE, Elgendorfer Str. 57, 56410 Montabaur, Germany – sending and receiving emails.</li>
             </ul>
             <p>
-              PayPal (section 8) and Google or Apple for sign-in (section 5) are independent controllers. Cleaners receive the details listed in
+              To process payments we transfer data to Mollie (section 8). Google or Apple for sign-in (section 5) are independent controllers.
+              Cleaners receive the details listed in
               section 6. Where required by law, we transfer data to authorities, e.g. tax authorities, and to tax advisers who are bound to
               confidentiality.
             </p>
@@ -912,14 +913,14 @@ const CONTENT: Record<Locale, () => Content> = {
         ),
       },
       {
-        title: '8. Płatności przez PayPal, napiwki i bony',
+        title: '8. Płatności przez Mollie, napiwki i bony',
         body: (
           <>
             <p>
-              Płatności online, zwroty i napiwki realizujemy za pośrednictwem PayPal (Europe) S.à r.l. et Cie, S.C.A., 22–24 Boulevard Royal,
-              L-2449 Luksemburg. Dane płatnicze wprowadzasz bezpośrednio w PayPal; przekazujemy PayPal kwotę, walutę i numer rezerwacji, a od PayPal
-              otrzymujemy informacje o statusie płatności i identyfikator transakcji. PayPal jest samodzielnym administratorem w zakresie
-              przetwarzania po swojej stronie; obowiązuje polityka prywatności PayPal (www.paypal.com/de/legalhub/privacy-full). Podstawą prawną
+              Płatności online, zwroty i napiwki realizujemy za pośrednictwem operatora płatności Mollie B.V., Keizersgracht 126, 1015 CW
+              Amsterdam, Niderlandy. Dane płatnicze wprowadzasz bezpośrednio na stronie płatności Mollie; w celu realizacji płatności przekazujemy
+              Mollie kwotę, walutę i numer rezerwacji, a od Mollie otrzymujemy informacje o statusie płatności i identyfikator transakcji.
+              Obowiązuje także polityka prywatności Mollie (https://www.mollie.com/privacy). Podstawą prawną
               jest art. 6 ust. 1 lit. b RODO, a w zakresie przechowywania dowodów płatności – art. 6 ust. 1 lit. c RODO.
             </p>
             <p>
@@ -1004,7 +1005,7 @@ const CONTENT: Record<Locale, () => Content> = {
               <strong>Współpraca:</strong> W przypadku osób sprzątających przetwarzamy dane kontaktowe, dane profilu (zdjęcie, imię, opis, usługi,
               obszary działania, godziny pracy, nieobecności), dokumenty potwierdzające tożsamość, prawo do pracy i ewentualnie rejestrację
               działalności wraz z datami ważności, zlecenia, czas pracy, opinie, punkty niezawodności, zarobki, napiwki i wypłaty. Dane rachunku
-              bankowego (IBAN) przechowujemy w formie zaszyfrowanej (AES-256), alternatywnie adres PayPal do wypłat. Zarobki z danego miesiąca są
+              bankowego (IBAN) do wypłat przelewem przechowujemy w formie zaszyfrowanej (AES-256). Zarobki z danego miesiąca są
               wypłacane 5. dnia następnego miesiąca. Podstawami prawnymi są art. 6 ust. 1 lit. b RODO, art. 6 ust. 1 lit. c RODO w zakresie
               obowiązków podatkowych oraz art. 6 ust. 1 lit. f RODO w zakresie kontroli jakości i bezpieczeństwa.
             </p>
@@ -1032,7 +1033,8 @@ const CONTENT: Record<Locale, () => Content> = {
               <li>IONOS SE, Elgendorfer Str. 57, 56410 Montabaur, Niemcy – wysyłanie i odbieranie e-maili.</li>
             </ul>
             <p>
-              Samodzielnymi administratorami są PayPal (punkt 8) oraz Google lub Apple przy logowaniu (punkt 5). Osoby sprzątające otrzymują dane
+              W celu realizacji płatności przekazujemy dane do Mollie (punkt 8). Samodzielnymi administratorami są Google lub Apple przy logowaniu
+              (punkt 5). Osoby sprzątające otrzymują dane
               wymienione w punkcie 6. Jeśli wymagają tego przepisy, przekazujemy dane organom, np. organom podatkowym, oraz doradcom podatkowym
               zobowiązanym do zachowania tajemnicy.
             </p>

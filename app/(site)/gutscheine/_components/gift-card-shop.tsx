@@ -18,7 +18,7 @@ import type { CustomerGiftCard, GiftCardConfig, GiftCardDesign, PaymentMethod } 
 import { cn } from '@/lib/utils';
 import { berlinToday, useApi, useErrorText } from '@/app/admin/_components/use-api';
 import { PaymentDemoNotice } from '../../_shared/payment-demo-notice';
-import { PaymentMethodPicker, payButtonClass } from '../../_shared/payment-methods';
+import { PaymentMethodPicker, onlineMethods } from '../../_shared/payment-methods';
 import { ErrorBox, FieldError, FormField, inputClass, textareaClass } from '../../buchung/_components/form-field';
 import messages from '../_messages';
 import { GIFT_THEMES, GiftCardVisual } from './gift-card-visual';
@@ -141,9 +141,9 @@ export function GiftCardShop({ initialConfig = null }: { initialConfig?: GiftCar
 
   // Only one payment method → preselect it
   useEffect(() => {
-    const methods = cfg?.methods ?? [];
+    const methods = onlineMethods(cfg?.methods);
     if (methods.length === 1) setMethod(methods[0]);
-    else setMethod((m) => (m && (methods as PaymentMethod[]).includes(m) ? m : null));
+    else setMethod((m) => (m && methods.includes(m) ? m : null));
   }, [cfg]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K], clear?: keyof Errors) => {
@@ -157,7 +157,7 @@ export function GiftCardShop({ initialConfig = null }: { initialConfig?: GiftCar
   const maxLabel = cfg ? f.euro(cfg.maxCustomCents) : '';
   const isCustomer = status === 'authenticated' && user?.role === 'consumer';
   const wrongRole = status === 'authenticated' && user && user.role !== 'consumer';
-  const methods = (cfg?.methods ?? []) as PaymentMethod[];
+  const methods = onlineMethods(cfg?.methods);
 
   const validate = (): Errors => {
     const next: Errors = {};
@@ -554,12 +554,12 @@ export function GiftCardShop({ initialConfig = null }: { initialConfig?: GiftCar
             </div>
           )}
 
-          {(method === 'paypal' || (!method && methods.includes('paypal'))) && <PaymentDemoNotice className="mt-4" />}
+          {(method === 'mollie' || (!method && methods.includes('mollie'))) && <PaymentDemoNotice className="mt-4" />}
 
           <button
             type="submit"
             disabled={submitting || Boolean(wrongRole) || status === 'loading' || (isCustomer && methods.length === 0)}
-            className={cn('button mt-4 w-full justify-center !py-4 !text-base disabled:cursor-not-allowed disabled:opacity-60', isCustomer && payButtonClass(method))}
+            className="button mt-4 w-full justify-center !py-4 !text-base disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? (
               <>

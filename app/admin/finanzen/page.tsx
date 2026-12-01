@@ -570,7 +570,11 @@ function AssumptionsCard({ assumptions, onSaved }: { assumptions: FinanceAssumpt
     paypalFixed: fmt(a.fees.paypal.fixedCents / 100),
     stripePct: fmt(a.fees.stripe.pct),
     stripeFixed: fmt(a.fees.stripe.fixedCents / 100),
+    molliePct: a.fees.mollie ? fmt(a.fees.mollie.pct) : '',
+    mollieFixed: a.fees.mollie ? fmt(a.fees.mollie.fixedCents / 100) : '',
   });
+  // Mollie fee fields only when the server knows them (older servers: PayPal/Stripe only)
+  const hasMollie = Boolean(assumptions.fees.mollie);
   const [draft, setDraft] = useState(() => toDraft(assumptions));
   const [saving, setSaving] = useState(false);
   useEffect(() => setDraft(toDraft(assumptions)), [assumptions]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -587,15 +591,16 @@ function AssumptionsCard({ assumptions, onSaved }: { assumptions: FinanceAssumpt
       fees: {
         paypal: { pct: num(draft.paypalPct), fixedCents: Math.round(num(draft.paypalFixed) * 100) },
         stripe: { pct: num(draft.stripePct), fixedCents: Math.round(num(draft.stripeFixed) * 100) },
+        ...(hasMollie ? { mollie: { pct: num(draft.molliePct), fixedCents: Math.round(num(draft.mollieFixed) * 100) } } : {}),
       },
     };
+    const fees = [value.fees.paypal, value.fees.stripe, ...(value.fees.mollie ? [value.fees.mollie] : [])];
     const ok =
       value.incomeTaxRatePct <= 60 &&
-      value.fees.paypal.pct <= 10 && value.fees.stripe.pct <= 10 &&
-      value.fees.paypal.fixedCents <= 500 && value.fees.stripe.fixedCents <= 500 &&
-      [value.incomeTaxRatePct, value.monthlyFixedCostsCents, value.fees.paypal.pct, value.fees.paypal.fixedCents, value.fees.stripe.pct, value.fees.stripe.fixedCents].every(Number.isFinite);
+      fees.every((fee) => fee.pct <= 10 && fee.fixedCents <= 500 && Number.isFinite(fee.pct) && Number.isFinite(fee.fixedCents)) &&
+      [value.incomeTaxRatePct, value.monthlyFixedCostsCents].every(Number.isFinite);
     return ok ? value : null;
-  }, [draft]);
+  }, [draft, hasMollie]);
 
   const save = async () => {
     if (!parsed) {
@@ -639,6 +644,9 @@ function AssumptionsCard({ assumptions, onSaved }: { assumptions: FinanceAssumpt
           ))}
           <p className="text-xs text-muted-grey">{t.vatHint}</p>
         </fieldset>
+        {hasMollie && field('molliePct', t.molliePct)}
+        {hasMollie && field('mollieFixed', t.mollieFixed)}
+        {hasMollie && <span className="hidden lg:block" />}
         {field('paypalPct', t.paypalPct)}
         {field('paypalFixed', t.paypalFixed)}
         <span className="hidden lg:block" />

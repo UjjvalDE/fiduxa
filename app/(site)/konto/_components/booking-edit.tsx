@@ -67,7 +67,7 @@ function useEditErrorText() {
 
 /** Size changes (duration/extras) go through the office for these bookings */
 export const isSizeLocked = (booking: Booking) =>
-  (booking.payment?.status === 'paid' && (booking.payment.method === 'stripe' || booking.payment.method === 'paypal')) ||
+  (booking.payment?.status === 'paid' && (booking.payment.method === 'mollie' || booking.payment.method === 'stripe' || booking.payment.method === 'paypal')) ||
   (booking.pricing?.giftCardCents ?? 0) > 0;
 
 export function EditBooking({ booking, onSaved }: { booking: Booking; onSaved: (next: Booking) => void }) {

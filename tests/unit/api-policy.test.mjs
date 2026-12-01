@@ -44,7 +44,7 @@ test('POST/PUT/PATCH/DELETE (payments, bookings) are never auto-retried without 
     assert.equal(shouldRetry({ method, kind: 'network', attempt: 1, maxRetries: 5 }), false, method);
     assert.equal(shouldRetry({ method, kind: 'unavailable', attempt: 1, maxRetries: 5 }), false, method);
   }
-  // Idempotent server operation (e.g. PayPal capture: settle-once) may be repeated
+  // Idempotent server operation (e.g. Mollie return check: settle-once) may be repeated
   assert.equal(shouldRetry({ method: 'POST', kind: 'timeout', attempt: 1, maxRetries: 2, idempotent: true }), true);
   assert.equal(shouldRetry({ method: 'POST', kind: 'client', attempt: 1, maxRetries: 2, idempotent: true }), false);
 });

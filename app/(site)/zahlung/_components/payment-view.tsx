@@ -22,9 +22,7 @@ import { ApiError, api } from '@/lib/api';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import { translateApiError } from '@/lib/i18n/api-errors';
 import type { Booking, BookingPayment, PaymentMethod, PaymentSummary } from '@/lib/types';
-import { cn } from '@/lib/utils';
-import { PaymentMethodPicker, payButtonClass, paymentMethodMessages } from '../../_shared/payment-methods';
-import { DevPayPalSimulator } from './dev-paypal-simulator';
+import { PaymentMethodPicker, onlineMethods, paymentMethodMessages } from '../../_shared/payment-methods';
 import messages from '../_messages';
 import { HoldCountdown, useCountdown } from './countdown';
 import { OrderSummary, PaymentProgress, type PaymentStep } from './payment-shared';
@@ -139,11 +137,9 @@ function PaymentContent({ booking, summary, onRefresh }: { booking: Booking; sum
   const countdown = useCountdown(bookingStatus === 'payment_pending' ? holdExpiresAt : null);
   const amountCents = summary.amountCents ?? payment.amountCents ?? booking.estimate?.totalCents ?? null;
   const awaitingPayment = bookingStatus === 'payment_pending' || bookingStatus === 'accepted';
-  const methods: PaymentMethod[] = (summary.methods ?? (summary.onlinePaymentAvailable ? ['stripe'] : [])).filter(
-    (m): m is PaymentMethod => m === 'stripe' || m === 'paypal'
-  );
+  const methods: PaymentMethod[] = summary.methods ? onlineMethods(summary.methods) : summary.onlinePaymentAvailable ? ['mollie'] : [];
   // Preselect the method chosen at booking time (or the only one offered)
-  const previous = payment.method === 'stripe' || payment.method === 'paypal' ? payment.method : null;
+  const previous = payment.method === 'mollie' ? payment.method : null;
   const [method, setMethod] = useState<PaymentMethod | null>(
     previous && methods.includes(previous) ? previous : methods.length === 1 ? methods[0] : null
   );
@@ -175,7 +171,7 @@ function PaymentContent({ booking, summary, onRefresh }: { booking: Booking; sum
         bookingId: booking._id,
         ...(method ? { method } : {}),
       });
-      // Hosted Stripe checkout / PayPal approval – payment details never touch Fiduxa servers.
+      // Hosted Mollie checkout – payment details never touch Fiduxa servers.
       // The button keeps its "redirecting" state until the browser leaves.
       window.location.assign(url);
     } catch (error) {
@@ -310,7 +306,6 @@ function PaymentContent({ booking, summary, onRefresh }: { booking: Booking; sum
 
           {submitError && <Notice tone="red">{submitError}</Notice>}
           <OfflineActionNote id="pay-offline-note" />
-          {payment.method === 'paypal' && <DevPayPalSimulator bookingId={booking._id} orderId={payment.checkoutSessionId} />}
 
           <button
             type="button"
@@ -318,10 +313,7 @@ function PaymentContent({ booking, summary, onRefresh }: { booking: Booking; sum
             disabled={submitting || offline}
             aria-disabled={submitting || offline}
             aria-describedby={offline ? 'pay-offline-note' : undefined}
-            className={cn(
-              'button w-full justify-center !py-4 !text-base disabled:cursor-wait disabled:opacity-70 sm:w-auto',
-              payButtonClass(method)
-            )}
+            className="button w-full justify-center !py-4 !text-base disabled:cursor-wait disabled:opacity-70 sm:w-auto"
           >
             {submitting ? (
               <>
@@ -330,7 +322,7 @@ function PaymentContent({ booking, summary, onRefresh }: { booking: Booking; sum
             ) : (
               <>
                 <Lock className="h-5 w-5" aria-hidden="true" />{' '}
-                {method === 'paypal' ? tp.payWith.paypal(f.euro(amountCents)) : t.pay.button(f.euro(amountCents))}
+                {t.pay.button(f.euro(amountCents))}
               </>
             )}
           </button>

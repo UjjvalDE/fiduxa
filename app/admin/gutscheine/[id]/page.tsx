@@ -34,7 +34,8 @@ import giftCardMessages from '../_messages';
 
 interface GiftCardPayment {
   _id: string;
-  provider: 'stripe' | 'paypal' | 'cash';
+  /** stripe / paypal only on legacy records */
+  provider: 'mollie' | 'stripe' | 'paypal' | 'cash';
   amountCents: number;
   status: string;
   paidAt?: string;

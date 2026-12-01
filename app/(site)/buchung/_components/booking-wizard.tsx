@@ -5,7 +5,7 @@
 // duration (recommendation from size, condition and extras, adjustable), then
 // picks a day and a start time where the whole job fits into the admin's
 // availability window (both re-fetched whenever the duration changes):
-//   POST /bookings → checkoutUrl → Stripe hosted checkout or PayPal approval page
+//   POST /bookings → checkoutUrl → Mollie hosted checkout
 //                  → no checkoutUrl + confirmed → confirmation (cash after the cleaning, or invoice)
 //                  → no checkoutUrl + payment_pending → /zahlung/<id> (retry)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -750,7 +750,7 @@ export function BookingWizard() {
         .catch(() => undefined);
 
       if (res.checkoutUrl) {
-        // Stripe hosted checkout / PayPal approval – keep the button in its "redirecting" state
+        // Mollie hosted checkout – keep the button in its "redirecting" state
         leaving = true;
         window.location.assign(res.checkoutUrl);
         return;

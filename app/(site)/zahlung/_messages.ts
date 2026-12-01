@@ -1,4 +1,4 @@
-// Texts of the payment pages (/zahlung/[id], /zahlung/erfolg) and the
+// Texts of the payment pages (/zahlung/[id], /zahlung/erfolg, /zahlung/mollie) and the
 // reservation countdown (also used in /konto).
 import { defineMessages } from '@/lib/i18n/config';
 
@@ -24,7 +24,7 @@ const de = {
   pay: {
     cardTitle: 'Zahlungsart',
     cardText:
-      'Du bezahlst sicher über PayPal: Du wirst zu PayPal weitergeleitet, bestätigst die Zahlung dort und kommst danach automatisch zu deiner Buchung zurück. Deine Zugangsdaten gibst du nur bei PayPal ein – Fiduxa speichert sie nicht.',
+      'Du bezahlst sicher online über Mollie: Du wirst zur Bezahlseite von Mollie weitergeleitet, schließt die Zahlung dort ab und kommst danach automatisch zu deiner Buchung zurück. Deine Zahlungsdaten gibst du nur bei Mollie ein – Fiduxa speichert sie nicht.',
     holdTitle: 'Dein Termin ist reserviert',
     holdText: 'Schließe die Zahlung ab, bevor die Reservierung abläuft – danach wird der Termin wieder freigegeben.',
     button: (amount: string) => `Jetzt bezahlen · ${amount}`,
@@ -73,21 +73,22 @@ const de = {
     amount: 'Zu zahlen',
     total: 'Preis',
   },
-  paypal: {
-    confirmingTitle: 'Zahlung wird bestätigt …',
-    confirmingText: 'Wir schließen deine PayPal-Zahlung ab. Bitte schließe dieses Fenster nicht.',
-    checkingTitle: 'Wir prüfen deine Zahlung …',
-    checkingText: 'Die Verbindung wurde unterbrochen. Wir prüfen automatisch den Status deiner Zahlung – du wirst nicht doppelt belastet. Bitte schließe dieses Fenster nicht.',
+  mollie: {
+    checkingTitle: 'Zahlung wird geprüft…',
+    checkingText: 'Einen Moment bitte – wir fragen den Status deiner Zahlung ab. Bitte schließe dieses Fenster nicht.',
+    connectionText: 'Die Verbindung wurde unterbrochen. Wir prüfen den Status automatisch weiter – du wirst nicht doppelt belastet.',
     checkNow: 'Status jetzt prüfen',
-    failedTitle: 'PayPal-Zahlung nicht abgeschlossen',
-    failedText: 'Es wurde nichts abgebucht. Solange dein Termin reserviert ist, kannst du es noch einmal versuchen – gern auch mit einer anderen Zahlungsart.',
+    pendingTitle: 'Zahlung wird noch bearbeitet',
+    pendingText: 'Zahlung wird noch bearbeitet – wir schicken dir eine E-Mail, sobald sie bestätigt ist. Du musst nichts erneut bezahlen.',
+    failedTitle: 'Zahlung nicht abgeschlossen',
+    failedText: 'Die Zahlung wurde nicht abgeschlossen. Es wurde nichts abgebucht.',
     retry: 'Erneut versuchen',
     expiredTitle: 'Reservierung abgelaufen',
     expiredText: 'Deine Reservierung ist nicht mehr gültig. Es wurde nichts abgebucht.',
     newSlot: 'Neuen Termin buchen',
-    errorTitle: 'Zahlung konnte nicht bestätigt werden',
+    errorTitle: 'Zahlung konnte nicht geprüft werden',
     missing: 'Der Link ist unvollständig – die Zahlung konnte nicht zugeordnet werden.',
-    toBooking: 'Zur Buchung',
+    toAccount: 'Zu meinem Konto',
   },
   success: {
     missing: 'Die Buchung konnte nicht zugeordnet werden.',
@@ -128,7 +129,7 @@ const en: PaymentMessages = {
   pay: {
     cardTitle: 'Payment method',
     cardText:
-      'You pay securely via PayPal: you are redirected to PayPal, confirm the payment there and are brought back to your booking automatically. You only enter your login details at PayPal – Fiduxa does not store them.',
+      'You pay securely online via Mollie: you are redirected to Mollie’s payment page, complete the payment there and are brought back to your booking automatically. You only enter your payment details at Mollie – Fiduxa does not store them.',
     holdTitle: 'Your slot is reserved',
     holdText: 'Complete the payment before the reservation runs out – after that the slot is released again.',
     button: (amount) => `Pay now · ${amount}`,
@@ -177,21 +178,22 @@ const en: PaymentMessages = {
     amount: 'Amount due',
     total: 'Price',
   },
-  paypal: {
-    confirmingTitle: 'Confirming payment …',
-    confirmingText: 'We are completing your PayPal payment. Please do not close this window.',
-    checkingTitle: "We're checking your payment …",
-    checkingText: 'The connection was interrupted. We are checking the status of your payment automatically – you will not be charged twice. Please do not close this window.',
+  mollie: {
+    checkingTitle: 'Checking your payment…',
+    checkingText: 'One moment please – we are checking the status of your payment. Please do not close this window.',
+    connectionText: 'The connection was interrupted. We keep checking the status automatically – you will not be charged twice.',
     checkNow: 'Check status now',
-    failedTitle: 'PayPal payment not completed',
-    failedText: 'Nothing has been charged. As long as your slot is reserved you can try again – with another payment method too, if you like.',
+    pendingTitle: 'Payment still processing',
+    pendingText: 'Your payment is still being processed – we will send you an email as soon as it is confirmed. You do not need to pay again.',
+    failedTitle: 'Payment not completed',
+    failedText: 'The payment was not completed. Nothing has been charged.',
     retry: 'Try again',
     expiredTitle: 'Reservation expired',
     expiredText: 'Your reservation is no longer valid. You have not been charged.',
     newSlot: 'Book a new slot',
-    errorTitle: 'Payment could not be confirmed',
+    errorTitle: 'Payment could not be checked',
     missing: 'The link is incomplete – the payment could not be matched.',
-    toBooking: 'Go to booking',
+    toAccount: 'Go to my account',
   },
   success: {
     missing: 'The booking could not be identified.',
@@ -233,7 +235,7 @@ const pl: PaymentMessages = {
   pay: {
     cardTitle: 'Metoda płatności',
     cardText:
-      'Płacisz bezpiecznie przez PayPal: zostaniesz przekierowany do PayPal, potwierdzisz tam płatność i automatycznie wrócisz do swojej rezerwacji. Dane logowania podajesz tylko w PayPal – Fiduxa ich nie przechowuje.',
+      'Płacisz bezpiecznie online przez Mollie: zostaniesz przekierowany na stronę płatności Mollie, dokończysz tam płatność i automatycznie wrócisz do swojej rezerwacji. Dane płatności podajesz tylko w Mollie – Fiduxa ich nie przechowuje.',
     holdTitle: 'Twój termin jest zarezerwowany',
     holdText: 'Dokończ płatność, zanim rezerwacja wygaśnie – potem termin zostanie ponownie zwolniony.',
     button: (amount) => `Zapłać teraz · ${amount}`,
@@ -282,21 +284,22 @@ const pl: PaymentMessages = {
     amount: 'Do zapłaty',
     total: 'Cena',
   },
-  paypal: {
-    confirmingTitle: 'Potwierdzamy płatność …',
-    confirmingText: 'Finalizujemy Twoją płatność PayPal. Nie zamykaj tego okna.',
-    checkingTitle: 'Sprawdzamy Twoją płatność …',
-    checkingText: 'Połączenie zostało przerwane. Automatycznie sprawdzamy status Twojej płatności – nie zostaniesz obciążony dwukrotnie. Nie zamykaj tego okna.',
+  mollie: {
+    checkingTitle: 'Sprawdzamy płatność…',
+    checkingText: 'Chwileczkę – sprawdzamy status Twojej płatności. Nie zamykaj tego okna.',
+    connectionText: 'Połączenie zostało przerwane. Nadal automatycznie sprawdzamy status – nie zostaniesz obciążony dwukrotnie.',
     checkNow: 'Sprawdź status teraz',
-    failedTitle: 'Płatność PayPal nie została zakończona',
-    failedText: 'Nic nie zostało pobrane. Dopóki termin jest zarezerwowany, możesz spróbować ponownie – także inną metodą płatności.',
+    pendingTitle: 'Płatność jest jeszcze przetwarzana',
+    pendingText: 'Płatność jest jeszcze przetwarzana – wyślemy Ci e-mail, gdy tylko zostanie potwierdzona. Nie musisz płacić ponownie.',
+    failedTitle: 'Płatność nie została zakończona',
+    failedText: 'Płatność nie została zakończona. Nic nie zostało pobrane.',
     retry: 'Spróbuj ponownie',
     expiredTitle: 'Rezerwacja wygasła',
     expiredText: 'Twoja rezerwacja jest już nieważna. Nic nie zostało pobrane.',
     newSlot: 'Zarezerwuj nowy termin',
-    errorTitle: 'Nie udało się potwierdzić płatności',
+    errorTitle: 'Nie udało się sprawdzić płatności',
     missing: 'Link jest niekompletny – nie udało się przypisać płatności.',
-    toBooking: 'Do rezerwacji',
+    toAccount: 'Do mojego konta',
   },
   success: {
     missing: 'Nie udało się przypisać rezerwacji.',

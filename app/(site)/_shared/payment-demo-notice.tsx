@@ -1,7 +1,7 @@
 'use client';
 
-// Amber notice while online payments run in demo mode (PayPal sandbox, test
-// money). `paymentDemo` comes from the public pricing config and is only true
+// Amber notice while online payments run in demo mode (Mollie test mode, no
+// real money). `paymentDemo` comes from the public pricing config and is only true
 // in production when the owner switched payments to demo.
 import { FlaskConical } from 'lucide-react';
 
@@ -14,15 +14,15 @@ import { usePricing } from './use-pricing';
 const messages = defineMessages({
   de: {
     title: 'Testmodus:',
-    text: 'Es wird kein echtes Geld abgebucht. Bezahlen ist nur mit einem PayPal-Testkonto (Sandbox) möglich.',
+    text: 'Die Zahlung läuft im Testmodus von Mollie. Es wird kein echtes Geld abgebucht.',
   },
   en: {
     title: 'Test mode:',
-    text: 'No real money will be charged. Payment is only possible with a PayPal test account (sandbox).',
+    text: 'The payment runs in Mollie’s test mode. No real money will be charged.',
   },
   pl: {
     title: 'Tryb testowy:',
-    text: 'Żadne prawdziwe pieniądze nie zostaną pobrane. Płatność jest możliwa tylko za pomocą testowego konta PayPal (sandbox).',
+    text: 'Płatność odbywa się w trybie testowym Mollie. Żadne prawdziwe pieniądze nie zostaną pobrane.',
   },
 });
 
