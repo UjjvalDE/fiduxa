@@ -139,7 +139,7 @@ const de = {
       ],
       [
         'Wie bezahle ich?',
-        'Direkt bei der Buchung – sicher online mit PayPal. Nach erfolgreicher Zahlung ist dein Termin automatisch bestätigt.',
+        'Direkt bei der Buchung – sicher online über Mollie. Nach erfolgreicher Zahlung ist dein Termin automatisch bestätigt.',
       ],
       [
         'Kann ich stornieren?',
@@ -248,7 +248,7 @@ const de = {
       choiceTitle: 'Du entscheidest selbst',
       choice: 'Such dir deine Aufträge auf der offenen Auftragsbörse aus und leg deine Wochenarbeitszeit selbst fest.',
       payoutTitle: 'Auszahlung, wie du möchtest',
-      payout: 'Dein Verdienst kommt per Banküberweisung oder PayPal.',
+      payout: 'Dein Verdienst kommt per Banküberweisung.',
     },
     cta: 'Mehr erfahren & bewerben',
   },
@@ -395,7 +395,7 @@ const en: HomeMessages = {
       ],
       [
         'How do I pay?',
-        'Right when you book – securely online with PayPal. Once the payment has gone through, your booking is confirmed automatically.',
+        'Right when you book – securely online via Mollie. Once the payment has gone through, your booking is confirmed automatically.',
       ],
       [
         'Can I cancel?',
@@ -502,7 +502,7 @@ const en: HomeMessages = {
       choiceTitle: 'You decide',
       choice: 'Pick your jobs yourself on the open job board and set your own weekly working hours.',
       payoutTitle: 'Paid out your way',
-      payout: 'Your earnings arrive by bank transfer or PayPal.',
+      payout: 'Your earnings arrive by bank transfer.',
     },
     cta: 'Learn more & apply',
   },
@@ -647,7 +647,7 @@ const pl: HomeMessages = {
       ],
       [
         'Jak mogę zapłacić?',
-        'Od razu przy rezerwacji – bezpiecznie online przez PayPal. Po udanej płatności Twój termin zostaje automatycznie potwierdzony.',
+        'Od razu przy rezerwacji – bezpiecznie online przez Mollie. Po udanej płatności Twój termin zostaje automatycznie potwierdzony.',
       ],
       [
         'Czy mogę anulować?',
@@ -754,7 +754,7 @@ const pl: HomeMessages = {
       choiceTitle: 'Sam(a) decydujesz',
       choice: 'Wybieraj zlecenia samodzielnie na otwartej giełdzie zleceń i ustal swój tygodniowy czas pracy.',
       payoutTitle: 'Wypłata tak, jak wolisz',
-      payout: 'Zarobki otrzymujesz przelewem bankowym lub przez PayPal.',
+      payout: 'Zarobki otrzymujesz przelewem bankowym.',
     },
     cta: 'Dowiedz się więcej i aplikuj',
   },

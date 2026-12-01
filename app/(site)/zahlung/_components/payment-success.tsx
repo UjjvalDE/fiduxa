@@ -18,10 +18,10 @@ const POLL_INTERVAL_MS = 2000;
 const MAX_POLLS = 15; // ~30 seconds
 
 /**
- * Landing page after Stripe redirects back (and after the PayPal capture on
- * /zahlung/paypal). Only `?booking=` is needed. The redirect itself is NOT
- * proof of payment – we poll our API, which only marks a booking as paid after
- * Stripe's signed webhook arrives or PayPal confirmed the capture.
+ * Booking confirmation after the Mollie return check on /zahlung/mollie (which
+ * sends paid bookings here). Only `?booking=` is needed. We still read the
+ * status from our API, which only marks a booking as paid after the payment
+ * was verified with Mollie.
  */
 export function PaymentSuccess() {
   const t = useMessages(messages);

@@ -82,12 +82,13 @@ export interface PublicPricing {
   offeredFrequencies?: Frequency[];
   /** Customers may pay the cleaner in cash after the job */
   cashEnabled?: boolean;
-  /** PayPal mode: live = real money, sandbox = test money */
+  /** Mollie mode: live = real money (live key), sandbox = Mollie test mode (test key) */
   paymentMode?: PaymentMode;
-  /** true only in production when payments are switched to demo (sandbox) */
+  /** true only in production when payments are switched to demo (Mollie test mode) */
   paymentDemo?: boolean;
 }
 
+/** live = Mollie live key (real money) · sandbox = Mollie test mode (no real money) */
 export type PaymentMode = 'live' | 'sandbox';
 
 export interface Estimate {
@@ -194,10 +195,13 @@ export interface PlatformSettings {
   };
   payments: {
     cashEnabled: boolean;
-    paypalEnabled: boolean;
-    stripeEnabled: boolean;
-    paypalConfigured: boolean;
-    stripeConfigured: boolean;
+    mollieEnabled?: boolean;
+    mollieConfigured?: boolean;
+    /** legacy flags (older servers) */
+    paypalEnabled?: boolean;
+    stripeEnabled?: boolean;
+    paypalConfigured?: boolean;
+    stripeConfigured?: boolean;
   };
   workerPay: {
     hourlyRateCents: number;
@@ -269,8 +273,9 @@ export interface BookingPayment {
   paidAt?: string;
   refundedAt?: string;
   checkoutSessionId?: string | null;
-  method?: 'stripe' | 'paypal' | 'cash' | 'invoice' | 'gift_card';
-  /** PayPal mode the payment was made in (sandbox = demo money) */
+  /** stripe / paypal only on legacy records */
+  method?: 'mollie' | 'stripe' | 'paypal' | 'cash' | 'invoice' | 'gift_card';
+  /** Mode the payment was made in (sandbox = test mode, no real money) */
   mode?: PaymentMode | null;
   cashCollectedCents?: number;
   cashCollectedAt?: string;
@@ -293,7 +298,8 @@ export interface AdminPayment {
   _id: string;
   booking: { _id: string; reference: string; status: BookingStatus; preferredDate: string } | null;
   customer: { _id: string; name: string; email: string } | null;
-  provider: 'stripe' | 'paypal' | 'cash';
+  /** stripe / paypal only on legacy records */
+  provider: 'mollie' | 'stripe' | 'paypal' | 'cash';
   checkoutSessionId: string;
   paymentIntentId: string | null;
   amountCents: number;
@@ -577,10 +583,11 @@ export interface WorkerOverview {
 /** pending = waiting · due = eligible · on_hold · processing = payout under way · paid */
 export type PayoutStatus = 'pending' | 'due' | 'on_hold' | 'processing' | 'paid';
 
-/** How a cleaner wants to be paid out */
+/** How a cleaner wants to be paid out (bank transfer only; 'paypal' only on legacy records) */
 export interface PayoutMethod {
   type: 'bank' | 'paypal';
-  paypalEmail: string;
+  /** legacy */
+  paypalEmail?: string;
 }
 
 export interface EarningJob {
@@ -621,6 +628,7 @@ export interface WorkerPayoutRecord {
   reference: string;
   /** processing = sent to the provider · paid · failed (earnings released) */
   status: 'processing' | 'paid' | 'failed';
+  /** 'paypal' only on legacy records */
   provider?: 'bank' | 'paypal';
   failureReason?: string;
   amountCents: number;
@@ -744,8 +752,8 @@ export interface CustomerReview {
   createdAt: string;
 }
 
-/** Online methods redirect to the provider; cash = pay the cleaner after the job */
-export type PaymentMethod = 'stripe' | 'paypal' | 'cash';
+/** Selectable methods: mollie = hosted Mollie checkout; cash = pay the cleaner after the job */
+export type PaymentMethod = 'mollie' | 'cash';
 
 export interface AdminReview {
   _id: string;
@@ -768,7 +776,7 @@ export interface OpenPayoutGroup {
     email: string;
     bankAccountLast4: string;
     bankAccountHolder: string;
-    /** preferred payout route; paypal target is masked (a•••@domain) */
+    /** payout route (bank transfer; 'paypal' only on legacy data) */
     payout: { type: 'bank' | 'paypal'; target: string };
   };
   dueCents: number;
@@ -828,6 +836,7 @@ export interface AdminPayoutRecord {
   reference: string;
   /** records from before the status field exist only as paid */
   status?: 'processing' | 'paid' | 'failed';
+  /** 'paypal' + paypalEmail only on legacy records */
   provider?: 'bank' | 'paypal';
   paypalEmail?: string;
   providerBatchId?: string | null;
@@ -1144,7 +1153,7 @@ export interface GiftCardConfig {
   validityYears: number;
   maxPerBooking: number;
   designs: GiftCardDesign[];
-  methods: ('stripe' | 'paypal')[];
+  methods: PaymentMethod[];
 }
 
 /** Customer view of a purchased gift card (code only after payment) */
@@ -1184,7 +1193,8 @@ export interface AdminGiftCard {
   deliverAt: string | null;
   deliveredAt: string | null;
   deliveryStatus: 'pending' | 'sent' | 'failed';
-  payment: { method: 'stripe' | 'paypal' | 'admin' | null; paidAt?: string };
+  /** stripe / paypal only on legacy records */
+  payment: { method: 'mollie' | 'stripe' | 'paypal' | 'admin' | null; paidAt?: string };
   expiresAt: string | null;
   disabledReason: string;
   issuedBy?: { _id: string; name: string } | string | null;
@@ -1349,7 +1359,8 @@ export interface FinanceAssumptions {
   incomeTaxRatePct: number;
   vatBasis: 'full' | 'commission';
   monthlyFixedCostsCents: number;
-  fees: { paypal: { pct: number; fixedCents: number }; stripe: { pct: number; fixedCents: number } };
+  /** paypal / stripe: legacy providers (still required by the API); mollie once the server provides it */
+  fees: { mollie?: { pct: number; fixedCents: number }; paypal: { pct: number; fixedCents: number }; stripe: { pct: number; fixedCents: number } };
 }
 
 export interface FinanceSummary {
@@ -1537,7 +1548,7 @@ export interface PoliciesSettings {
   cancellation: { freeHours: number; lateFeePct: number; cleanerSharePct: number; refundWorkingDays?: number };
   cash: { maxTotalCents: number; minTier: CommissionTierKey; suspendBelowCents: number };
   payouts: { payoutDayOfMonth: number };
-  /** Selectable customer payment methods (owner decision: PayPal only for now) */
+  /** Selectable customer payment methods (owner decision: Mollie, optionally cash) */
   paymentMethods?: { enabled: PaymentMethodKey[] };
 }
 export type CancelFeeTier = 'free' | 'late';
@@ -1602,7 +1613,7 @@ export type AdminPaymentWithRefunds = Omit<AdminPayment, 'status'> & {
 /* [slot-F-types] */
 
 // [worker/admin feedback / extra time]
-export type PaymentMethodKey = 'paypal' | 'stripe' | 'cash';
+export type PaymentMethodKey = 'mollie' | 'cash';
 export type ExtraTimeRequestStatus = PriceAdjustmentStatus;
 /** worker job: own extra-time requests (no prices) */
 export interface WorkerExtraTimeRequest {
@@ -1844,7 +1855,7 @@ export interface CleanerCodeInfo {
   discountValue: number;
 }
 
-// [tips] Customer tip for the cleaner after a completed job (PayPal, 100 % to the cleaner)
+// [tips] Customer tip for the cleaner after a completed job (Mollie, 100 % to the cleaner)
 export interface TipOptions {
   enabled: boolean;
   presetAmountsCents: number[];

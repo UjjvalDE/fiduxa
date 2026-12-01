@@ -1,8 +1,8 @@
 'use client';
 
 // Optional tip for the cleaner of a completed booking (#trinkgeld).
-// 5 / 10 / 15 € or an own amount → separate PayPal payment → return page
-// /konto/buchungen/[id]/trinkgeld captures it. 100 % goes to the cleaner.
+// 5 / 10 / 15 € or an own amount → separate Mollie payment → /zahlung/mollie
+// → /konto/buchungen/[id]/trinkgeld shows the result. 100 % goes to the cleaner.
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, HandHeart, Info, LoaderCircle } from 'lucide-react';
 
@@ -42,7 +42,7 @@ export function TipSection({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  // Back from PayPal without paying (?trinkgeld=abgebrochen)
+  // Back from Mollie without paying (?trinkgeld=abgebrochen)
   const [cancelled, setCancelled] = useState(false);
   useEffect(() => {
     setCancelled(new URLSearchParams(window.location.search).get('trinkgeld') === 'abgebrochen');
@@ -185,7 +185,7 @@ export function TipSection({
             {busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {busy ? t.redirecting : validAmount && amountCents != null ? t.pay(f.euro(amountCents)) : t.payNoAmount}
           </button>
-          <p className="m-0 text-xs text-muted-grey">{t.paypalNote}</p>
+          <p className="m-0 text-xs text-muted-grey">{t.paymentNote}</p>
         </div>
       </form>
     </section>

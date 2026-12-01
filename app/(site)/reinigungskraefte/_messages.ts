@@ -42,7 +42,7 @@ const de = {
     eyebrow: 'Bereit?',
     titleBefore: 'Festpreis sehen und',
     titleEm: 'direkt buchen',
-    text: 'In drei Schritten zum Termin – sicher bezahlen mit PayPal.',
+    text: 'In drei Schritten zum Termin – sicher online bezahlen über Mollie.',
     button: 'Jetzt buchen',
   },
   profile: {
@@ -108,7 +108,7 @@ const en: CleanersMessages = {
     eyebrow: 'Ready?',
     titleBefore: 'See your fixed price and',
     titleEm: 'book right away',
-    text: 'Three steps to your appointment – pay securely with PayPal.',
+    text: 'Three steps to your appointment – pay securely online via Mollie.',
     button: 'Book now',
   },
   profile: {
@@ -172,7 +172,7 @@ const pl: CleanersMessages = {
     eyebrow: 'Gotowe?',
     titleBefore: 'Zobacz stałą cenę i',
     titleEm: 'zarezerwuj od razu',
-    text: 'Trzy kroki do terminu – bezpieczna płatność przez PayPal.',
+    text: 'Trzy kroki do terminu – bezpieczna płatność online przez Mollie.',
     button: 'Zarezerwuj',
   },
   profile: {

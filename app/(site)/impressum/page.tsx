@@ -90,7 +90,7 @@ const CONTENT: Record<Locale, () => Content> = {
               prüfen Hinweise auf rechtswidrige Inhalte und entfernen solche Inhalte, sobald wir davon Kenntnis erhalten.
             </p>
             <p>
-              Diese Website kann Links zu Websites Dritter enthalten (z. B. PayPal). Für deren Inhalte sind ausschließlich die jeweiligen
+              Diese Website kann Links zu Websites Dritter enthalten (z. B. Mollie). Für deren Inhalte sind ausschließlich die jeweiligen
               Anbieter verantwortlich. Werden uns Rechtsverletzungen bekannt, entfernen wir den betreffenden Link umgehend.
             </p>
           </>
@@ -162,7 +162,7 @@ const CONTENT: Record<Locale, () => Content> = {
               remove such content as soon as we become aware of it.
             </p>
             <p>
-              This website may contain links to third-party websites (e.g. PayPal). The respective providers alone are responsible for their
+              This website may contain links to third-party websites (e.g. Mollie). The respective providers alone are responsible for their
               content. If we become aware of any legal violations, we will remove the link concerned immediately.
             </p>
           </>
@@ -234,7 +234,7 @@ const CONTENT: Record<Locale, () => Content> = {
               dotyczące treści niezgodnych z prawem i usuwamy takie treści, gdy tylko się o nich dowiemy.
             </p>
             <p>
-              Ta strona może zawierać linki do stron osób trzecich (np. PayPal). Za ich treść odpowiadają wyłącznie ich operatorzy. Jeśli
+              Ta strona może zawierać linki do stron osób trzecich (np. Mollie). Za ich treść odpowiadają wyłącznie ich operatorzy. Jeśli
               dowiemy się o naruszeniu prawa, niezwłocznie usuniemy dany link.
             </p>
           </>

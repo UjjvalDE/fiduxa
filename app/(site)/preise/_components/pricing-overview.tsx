@@ -115,7 +115,7 @@ export function PricingOverview() {
   );
 }
 
-/** Fixed price, Stripe payment with slot hold, free cancellation with automatic refund. */
+/** Fixed price, online payment (Mollie) with slot hold, free cancellation with automatic refund. */
 export function PaymentFacts() {
   const { pricing } = usePricing();
   const t = useMessages(messages).payment;

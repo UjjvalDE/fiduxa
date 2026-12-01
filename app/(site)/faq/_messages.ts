@@ -104,7 +104,7 @@ const de = {
       category: 'Zahlung',
       question: 'Wie bezahle ich?',
       answer:
-        'Direkt bei der Buchung, sicher online mit PayPal. Du wirst zu PayPal weitergeleitet, bestätigst die Zahlung dort und kommst danach automatisch zurück. Deine Zugangsdaten gibst du nur bei PayPal ein.',
+        'Direkt bei der Buchung, sicher online über Mollie. Du wirst zur Bezahlseite von Mollie weitergeleitet, schließt die Zahlung dort ab und kommst danach automatisch zurück. Deine Zahlungsdaten gibst du nur bei Mollie ein.',
     },
     {
       id: 'rechnung',
@@ -124,7 +124,7 @@ const de = {
       category: 'Stornierung',
       question: 'Bekomme ich mein Geld zurück, wenn ich storniere?',
       answer:
-        'Ja. Stornierst du rechtzeitig, erstatten wir den bereits bezahlten Betrag vollständig; bei einer kurzfristigen Stornierung den Betrag abzüglich der Gebühr von 20 %. Die Erstattung erhältst du innerhalb von 7 Werktagen über PayPal zurück. Das gilt auch für Erstattungen nach einem Widerruf oder einer Beschwerde.',
+        'Ja. Stornierst du rechtzeitig, erstatten wir den bereits bezahlten Betrag vollständig; bei einer kurzfristigen Stornierung den Betrag abzüglich der Gebühr von 20 %. Die Erstattung erhältst du innerhalb von 7 Werktagen auf dein ursprüngliches Zahlungsmittel zurück. Das gilt auch für Erstattungen nach einem Widerruf oder einer Beschwerde.',
     },
     {
       id: 'nicht-enthalten',
@@ -180,7 +180,7 @@ const de = {
       category: 'Datenschutz',
       question: 'Was passiert mit meinen Daten?',
       answer:
-        'Wir verwenden deine Angaben, um deine Buchung zu bearbeiten und den Termin durchzuführen. Online-Zahlungen wickelt unser Zahlungsanbieter PayPal ab. Reinigungskräfte sehen nur, was sie für den Einsatz brauchen – etwa Adresse, Telefonnummer und Zugangshinweise, aber keine Preise. Details findest du in unserer Datenschutzerklärung.',
+        'Wir verwenden deine Angaben, um deine Buchung zu bearbeiten und den Termin durchzuführen. Online-Zahlungen wickelt unser Zahlungsdienstleister Mollie ab. Reinigungskräfte sehen nur, was sie für den Einsatz brauchen – etwa Adresse, Telefonnummer und Zugangshinweise, aber keine Preise. Details findest du in unserer Datenschutzerklärung.',
     },
   ],
 };
@@ -274,7 +274,7 @@ const en: Messages = {
       category: 'Payment',
       question: 'How do I pay?',
       answer:
-        'Right when you book, securely online with PayPal. You are redirected to PayPal, confirm the payment there and are brought back automatically. You only enter your login details at PayPal.',
+        'Right when you book, securely online via Mollie. You are redirected to Mollie’s payment page, complete the payment there and are brought back automatically. You only enter your payment details at Mollie.',
     },
     {
       id: 'rechnung',
@@ -294,7 +294,7 @@ const en: Messages = {
       category: 'Cancellation',
       question: 'Do I get my money back if I cancel?',
       answer:
-        'Yes. If you cancel in time, we refund the amount already paid in full; for a short-notice cancellation, the amount minus the 20 % fee. You receive the refund via PayPal within 7 working days. The same applies to refunds after a withdrawal or a complaint.',
+        'Yes. If you cancel in time, we refund the amount already paid in full; for a short-notice cancellation, the amount minus the 20 % fee. You receive the refund on your original payment method within 7 working days. The same applies to refunds after a withdrawal or a complaint.',
     },
     {
       id: 'nicht-enthalten',
@@ -350,7 +350,7 @@ const en: Messages = {
       category: 'Data protection',
       question: 'What happens to my data?',
       answer:
-        'We use your details to process your booking and carry out the appointment. Online payments are handled by our payment provider PayPal. Cleaners only see what they need for the job – such as address, phone number and access notes, but no prices. You can find details in our privacy policy.',
+        'We use your details to process your booking and carry out the appointment. Online payments are handled by our payment service provider Mollie. Cleaners only see what they need for the job – such as address, phone number and access notes, but no prices. You can find details in our privacy policy.',
     },
   ],
 };
@@ -449,7 +449,7 @@ const pl: Messages = {
       category: 'Płatność',
       question: 'Jak mogę zapłacić?',
       answer:
-        'Od razu przy rezerwacji, bezpiecznie online przez PayPal. Zostaniesz przekierowany do PayPal, potwierdzisz płatność i automatycznie wrócisz. Dane logowania podajesz tylko w PayPal.',
+        'Od razu przy rezerwacji, bezpiecznie online przez Mollie. Zostaniesz przekierowany na stronę płatności Mollie, dokończysz płatność i automatycznie wrócisz. Dane płatności podajesz tylko w Mollie.',
     },
     {
       id: 'rechnung',
@@ -469,7 +469,7 @@ const pl: Messages = {
       category: 'Anulowanie',
       question: 'Czy otrzymam zwrot pieniędzy po anulowaniu?',
       answer:
-        'Tak. Jeśli anulujesz w terminie, zwrócimy całą zapłaconą kwotę; przy anulowaniu w krótkim terminie – kwotę pomniejszoną o opłatę 20 %. Zwrot otrzymasz przez PayPal w ciągu 7 dni roboczych. Dotyczy to także zwrotów po odstąpieniu od umowy lub reklamacji.',
+        'Tak. Jeśli anulujesz w terminie, zwrócimy całą zapłaconą kwotę; przy anulowaniu w krótkim terminie – kwotę pomniejszoną o opłatę 20 %. Zwrot otrzymasz na pierwotną metodę płatności w ciągu 7 dni roboczych. Dotyczy to także zwrotów po odstąpieniu od umowy lub reklamacji.',
     },
     {
       id: 'nicht-enthalten',
@@ -525,7 +525,7 @@ const pl: Messages = {
       category: 'Ochrona danych',
       question: 'Co dzieje się z moimi danymi?',
       answer:
-        'Twoje dane wykorzystujemy do obsługi rezerwacji i realizacji terminu. Płatności online obsługuje nasz operator płatności PayPal. Osoby sprzątające widzą tylko to, czego potrzebują do zlecenia – np. adres, numer telefonu i informacje o dostępie, ale nie ceny. Szczegóły znajdziesz w naszej polityce prywatności.',
+        'Twoje dane wykorzystujemy do obsługi rezerwacji i realizacji terminu. Płatności online obsługuje nasz operator płatności Mollie. Osoby sprzątające widzą tylko to, czego potrzebują do zlecenia – np. adres, numer telefonu i informacje o dostępie, ale nie ceny. Szczegóły znajdziesz w naszej polityce prywatności.',
     },
   ],
 };

@@ -107,7 +107,14 @@ const DE: Dict = {
   'No dates match the selected weekdays.': 'Im Zeitraum liegen keine der gewählten Wochentage.',
   'End time must be after start time.': 'Die Endzeit muss nach der Startzeit liegen.',
   'Slot not found.': 'Termin nicht gefunden.',
-  // profiles, holidays, messages, reviews, payouts, PayPal
+  // Mollie payments (online checkout, tips)
+  'There is no payable amount. Please contact us.': 'Es gibt keinen zu zahlenden Betrag. Bitte kontaktiere uns.',
+  'This payment method is currently not available.': 'Diese Zahlungsart ist im Moment nicht verfügbar.',
+  'Online payment is not configured yet. Please contact us.': 'Die Online-Zahlung ist noch nicht eingerichtet. Bitte kontaktiere uns.',
+  'Online payment is not configured yet. Please try again later.': 'Die Online-Zahlung ist noch nicht eingerichtet. Bitte versuche es später erneut.',
+  'Tips are not available at the moment.': 'Trinkgeld ist im Moment nicht möglich.',
+  'Tip not found.': 'Trinkgeld nicht gefunden.',
+  // profiles, holidays, messages, reviews, payouts, legacy PayPal
   'You are on holiday on that day.': 'An diesem Tag hast du Urlaub eingetragen.',
   'There are pets in this home and your profile says you do not work with pets.': 'In diesem Haushalt gibt es Haustiere – laut deinem Profil arbeitest du nicht mit Haustieren.',
   'This job is outside your working hours.': 'Dieser Auftrag liegt außerhalb deiner Arbeitszeiten.',
@@ -187,14 +194,11 @@ const DE: Dict = {
   'Use an https image URL.': 'Verwende eine https-Bild-URL.',
   'Enter an amount.': 'Bitte gib einen Betrag ein.',
   // cleaner settlements / payout methods
-  'This cleaner has not set a PayPal address for payouts.': 'Diese Reinigungskraft hat keine PayPal-Adresse für Auszahlungen hinterlegt.',
-  'A zero or negative amount cannot be sent via PayPal. Settle it as a bank entry.': 'Ein Betrag von null oder weniger kann nicht per PayPal gesendet werden. Bitte als Banküberweisung verrechnen.',
   'The earnings changed while settling. Please try again.': 'Die Vergütungen haben sich während der Auszahlung geändert. Bitte versuche es erneut.',
   'The payout was refused by the provider. The earnings are released for a retry.': 'Der Zahlungsanbieter hat die Auszahlung abgelehnt. Die Beträge sind wieder offen und können erneut ausgezahlt werden.',
   'Payout initiated. Refresh to confirm the provider result.': 'Auszahlung gestartet. Bitte den Status aktualisieren, um das Ergebnis zu bestätigen.',
   'Payout recorded.': 'Auszahlung erfasst.',
   'Payout not found.': 'Auszahlung nicht gefunden.',
-  'Please enter your PayPal email address.': 'Bitte gib deine PayPal-E-Mail-Adresse ein.',
   'Please save your bank details first.': 'Bitte speichere zuerst deine Bankverbindung.',
   'Payout method saved.': 'Auszahlungsart gespeichert.',
   // rating-based commission
@@ -397,7 +401,14 @@ const PL: Dict = {
   'No dates match the selected weekdays.': 'W wybranym okresie nie ma wybranych dni tygodnia.',
   'End time must be after start time.': 'Godzina zakończenia musi być po godzinie rozpoczęcia.',
   'Slot not found.': 'Nie znaleziono terminu.',
-  // profiles, holidays, messages, reviews, payouts, PayPal
+  // Mollie payments (online checkout, tips)
+  'There is no payable amount. Please contact us.': 'Brak kwoty do zapłaty. Skontaktuj się z nami.',
+  'This payment method is currently not available.': 'Ta metoda płatności jest obecnie niedostępna.',
+  'Online payment is not configured yet. Please contact us.': 'Płatność online nie jest jeszcze skonfigurowana. Skontaktuj się z nami.',
+  'Online payment is not configured yet. Please try again later.': 'Płatność online nie jest jeszcze skonfigurowana. Spróbuj ponownie później.',
+  'Tips are not available at the moment.': 'Napiwki są obecnie niedostępne.',
+  'Tip not found.': 'Nie znaleziono napiwku.',
+  // profiles, holidays, messages, reviews, payouts, legacy PayPal
   'You are on holiday on that day.': 'W tym dniu masz zaplanowany urlop.',
   'There are pets in this home and your profile says you do not work with pets.': 'W tym domu są zwierzęta – według Twojego profilu nie pracujesz ze zwierzętami.',
   'This job is outside your working hours.': 'To zlecenie jest poza Twoimi godzinami pracy.',
@@ -477,14 +488,11 @@ const PL: Dict = {
   'Use an https image URL.': 'Użyj adresu obrazu https.',
   'Enter an amount.': 'Wpisz kwotę.',
   // cleaner settlements / payout methods
-  'This cleaner has not set a PayPal address for payouts.': 'Ta osoba nie podała adresu PayPal do wypłat.',
-  'A zero or negative amount cannot be sent via PayPal. Settle it as a bank entry.': 'Kwoty zerowej lub ujemnej nie można wysłać przez PayPal. Rozlicz jako przelew bankowy.',
   'The earnings changed while settling. Please try again.': 'Zarobki zmieniły się podczas rozliczania. Spróbuj ponownie.',
   'The payout was refused by the provider. The earnings are released for a retry.': 'Dostawca płatności odrzucił wypłatę. Kwoty są ponownie dostępne do wypłaty.',
   'Payout initiated. Refresh to confirm the provider result.': 'Wypłata rozpoczęta. Odśwież status, aby potwierdzić wynik.',
   'Payout recorded.': 'Wypłata zapisana.',
   'Payout not found.': 'Nie znaleziono wypłaty.',
-  'Please enter your PayPal email address.': 'Podaj swój adres e-mail PayPal.',
   'Please save your bank details first.': 'Najpierw zapisz dane bankowe.',
   'Payout method saved.': 'Metoda wypłaty zapisana.',  // rating-based commission
   'The review has been sent to the office for checking.': 'Opinia została wysłana do biura w celu sprawdzenia.',

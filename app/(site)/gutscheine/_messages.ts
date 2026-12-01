@@ -102,7 +102,7 @@ const de = {
       ],
       [
         'Kann ich einen Gutschein teilweise einlösen?',
-        'Ja. Ist der Gutscheinwert höher als deine Buchung, bleibt das Restguthaben auf dem Gutschein und du kannst es bei der nächsten Buchung nutzen. Der Gutschein wird dabei mit dem Kundenkonto verknüpft, das ihn zuerst einlöst – das Restguthaben kann nur mit diesem Konto genutzt werden. Reicht er nicht, zahlst du den Rest einfach online mit PayPal.',
+        'Ja. Ist der Gutscheinwert höher als deine Buchung, bleibt das Restguthaben auf dem Gutschein und du kannst es bei der nächsten Buchung nutzen. Der Gutschein wird dabei mit dem Kundenkonto verknüpft, das ihn zuerst einlöst – das Restguthaben kann nur mit diesem Konto genutzt werden. Reicht er nicht, zahlst du den Rest einfach online über Mollie.',
       ],
       [
         'Wann bekommt die beschenkte Person den Gutschein?',
@@ -280,7 +280,7 @@ const en: GiftMessages = {
       ],
       [
         'Can I use a gift card in parts?',
-        'Yes. If the card is worth more than your booking, the remaining balance stays on the card for your next booking. The card is linked to the customer account that first uses it – the remaining balance can only be used with that account. If it does not cover everything, simply pay the rest online with PayPal.',
+        'Yes. If the card is worth more than your booking, the remaining balance stays on the card for your next booking. The card is linked to the customer account that first uses it – the remaining balance can only be used with that account. If it does not cover everything, simply pay the rest online via Mollie.',
       ],
       [
         'When does the recipient get the gift card?',
@@ -456,7 +456,7 @@ const pl: GiftMessages = {
       ],
       [
         'Czy mogę wykorzystać kartę częściowo?',
-        'Tak. Jeśli wartość karty jest wyższa niż rezerwacja, pozostałe saldo zostaje na karcie na kolejną rezerwację. Karta zostaje powiązana z kontem klienta, które użyje jej jako pierwsze – pozostałe saldo można wykorzystać tylko na tym koncie. Jeśli nie wystarczy, resztę zapłacisz online przez PayPal.',
+        'Tak. Jeśli wartość karty jest wyższa niż rezerwacja, pozostałe saldo zostaje na karcie na kolejną rezerwację. Karta zostaje powiązana z kontem klienta, które użyje jej jako pierwsze – pozostałe saldo można wykorzystać tylko na tym koncie. Jeśli nie wystarczy, resztę zapłacisz online przez Mollie.',
       ],
       [
         'Kiedy obdarowana osoba otrzyma kartę?',

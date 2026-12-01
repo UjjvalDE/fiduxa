@@ -78,7 +78,7 @@ const CONTENT: Record<Locale, () => Content> = {
               Abs. 4 BGB).
             </p>
             <p>
-              Erstattungen zahlen wir in der Praxis innerhalb von 7 Werktagen zurück – bei Online-Zahlungen über PayPal; mit einem Gutschein
+              Erstattungen zahlen wir in der Praxis innerhalb von 7 Werktagen zurück – bei Online-Zahlungen über Mollie auf das verwendete Zahlungsmittel; mit einem Gutschein
               bezahlte Beträge schreiben wir dem Gutschein wieder gut. Unabhängig von Ihrem Widerrufsrecht können Sie Buchungen nach unseren{' '}
               AGB stornieren.
             </p>
@@ -171,7 +171,7 @@ const CONTENT: Record<Locale, () => Content> = {
               withdrawal once we have fully performed the contract (Section 356 (4) BGB).
             </p>
             <p>
-              In practice, we pay refunds within 7 working days – for online payments via PayPal; amounts paid with a gift card are credited back
+              In practice, we pay refunds within 7 working days – for online payments via Mollie to the payment method used; amounts paid with a gift card are credited back
               to the gift card. Independently of your right of withdrawal, you can cancel bookings in accordance with our terms and conditions.
             </p>
           </>
@@ -264,7 +264,7 @@ const CONTENT: Record<Locale, () => Content> = {
               przez nas tracą Państwo prawo odstąpienia (§ 356 ust. 4 BGB).
             </p>
             <p>
-              W praktyce zwrotów dokonujemy w ciągu 7 dni roboczych – w przypadku płatności online przez PayPal; kwoty zapłacone bonem
+              W praktyce zwrotów dokonujemy w ciągu 7 dni roboczych – w przypadku płatności online przez Mollie na użytą metodę płatności; kwoty zapłacone bonem
               podarunkowym ponownie zapisujemy na bonie. Niezależnie od prawa odstąpienia mogą Państwo anulować rezerwacje zgodnie z naszym
               regulaminem (AGB).
             </p>

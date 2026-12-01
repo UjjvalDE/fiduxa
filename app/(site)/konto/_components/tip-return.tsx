@@ -1,10 +1,11 @@
 'use client';
 
-// PayPal return page for a tip: captures the order exactly once (the server
-// is idempotent – repeating only re-checks) and shows the confirmation.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Tip confirmation: /konto/buchungen/[id]/trinkgeld?provider=mollie
+// The Mollie return page (/zahlung/mollie) has already settled the tip, so this
+// page only loads the booking and shows the tip's state (polling briefly while
+// it is still being processed) – no payment call here.
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { CircleAlert, CircleCheck, Hourglass, LoaderCircle, RefreshCw } from 'lucide-react';
 
 import { ApiError, api } from '@/lib/api';
@@ -14,50 +15,67 @@ import type { CustomerTip } from '@/lib/types';
 import messages from './tip-messages';
 
 type View =
-  | { kind: 'confirming' }
-  | { kind: 'paid'; tip: CustomerTip | null }
+  | { kind: 'loading' }
+  | { kind: 'paid'; tip: CustomerTip }
   | { kind: 'pending' }
-  | { kind: 'error'; error: unknown; retry: boolean }
+  | { kind: 'error'; error: unknown }
   | { kind: 'missing' };
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
-const ORDER_ID = /^[A-Z0-9-]{5,64}$/i;
+const POLL_MS = 2_000;
+const POLL_MAX = 15; // ≈ 30 s
 
 export function TipReturn({ bookingId }: { bookingId: string }) {
   const t = useMessages(messages);
   const f = useFormat();
   const { locale } = useLocale();
-  const searchParams = useSearchParams();
-  const orderId = searchParams?.get('token') ?? '';
-  const valid = OBJECT_ID.test(bookingId) && ORDER_ID.test(orderId);
-  const [view, setView] = useState<View>(valid ? { kind: 'confirming' } : { kind: 'missing' });
-  // Strict mode runs effects twice in development – never capture twice
-  const started = useRef(false);
-
-  const capture = useCallback(() => {
-    setView({ kind: 'confirming' });
-    api
-      .post<{ outcome: string; tip: CustomerTip | null }>(
-        `/customer/bookings/${encodeURIComponent(bookingId)}/tip/capture`,
-        { orderId },
-        { idempotent: true, retries: 2, timeoutMs: 45_000 }
-      )
-      .then((res) => setView(res.outcome === 'pending' ? { kind: 'pending' } : { kind: 'paid', tip: res.tip }))
-      .catch((error: unknown) => setView({ kind: 'error', error, retry: error instanceof ApiError && (error.transient || error.status >= 500) }));
-  }, [bookingId, orderId]);
+  const valid = OBJECT_ID.test(bookingId);
+  const [view, setView] = useState<View>(valid ? { kind: 'loading' } : { kind: 'missing' });
+  const [round, setRound] = useState(0);
+  const attempts = useRef(0);
 
   useEffect(() => {
-    if (!valid || started.current) return;
-    started.current = true;
-    capture();
-  }, [valid, capture]);
+    if (!valid) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      try {
+        const res = await api.get<{ tip?: CustomerTip | null }>(`/customer/bookings/${encodeURIComponent(bookingId)}`);
+        if (stopped) return;
+        const tip = res.tip ?? null;
+        if (tip && tip.status !== 'pending_payment') {
+          setView({ kind: 'paid', tip });
+          return;
+        }
+      } catch (error) {
+        if (stopped) return;
+        if (!(error instanceof ApiError && error.transient)) {
+          setView({ kind: 'error', error });
+          return;
+        }
+      }
+      attempts.current += 1;
+      if (attempts.current >= POLL_MAX) {
+        setView({ kind: 'pending' });
+        return;
+      }
+      timer = setTimeout(load, POLL_MS);
+    };
+    attempts.current = 0;
+    setView({ kind: 'loading' });
+    void load();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [bookingId, valid, round]);
 
   const bookingHref = `/konto/buchungen/${encodeURIComponent(bookingId)}`;
 
   return (
     <div className="mx-auto max-w-xl">
       <section className="rounded-2xl border border-border bg-white p-6 text-center sm:p-8" aria-live="polite">
-        {view.kind === 'confirming' && (
+        {view.kind === 'loading' && (
           <div role="status">
             <LoaderCircle className="mx-auto h-10 w-10 animate-spin text-pine" aria-hidden="true" />
             <h1 className="mb-0 mt-4 text-2xl font-extrabold text-pine-dark">{t.confirmingTitle}</h1>
@@ -70,9 +88,15 @@ export function TipReturn({ bookingId }: { bookingId: string }) {
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-mint text-pine">
               <CircleCheck className="h-8 w-8" aria-hidden="true" />
             </span>
-            <h1 className="mb-0 mt-4 text-2xl font-extrabold text-pine-dark">{t.thanksTitle}</h1>
-            {view.tip && <p className="mb-0 mt-3 text-sm leading-relaxed text-charcoal">{t.thanksText(f.euro(view.tip.amountCents), '')}</p>}
-            <p className="mb-0 mt-2 text-sm text-muted-grey">{t.full}</p>
+            {view.tip.status === 'paid' ? (
+              <>
+                <h1 className="mb-0 mt-4 text-2xl font-extrabold text-pine-dark">{t.thanksTitle}</h1>
+                <p className="mb-0 mt-3 text-sm leading-relaxed text-charcoal">{t.thanksText(f.euro(view.tip.amountCents), '')}</p>
+                <p className="mb-0 mt-2 text-sm text-muted-grey">{t.full}</p>
+              </>
+            ) : (
+              <p className="mb-0 mt-4 text-sm text-muted-grey">{t.refunded(f.euro(view.tip.amountCents))}</p>
+            )}
             <div className="mt-7 flex justify-center">
               <Link href={bookingHref} className="button">
                 {t.toBooking}
@@ -88,7 +112,7 @@ export function TipReturn({ bookingId }: { bookingId: string }) {
             </span>
             <h1 className="mb-0 mt-4 text-2xl font-extrabold text-pine-dark">{t.pendingTitle}</h1>
             <p className="mb-0 mt-3 text-sm text-muted-grey">{t.pendingText}</p>
-            <div className="mt-7 flex justify-center">
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Link href={bookingHref} className="button button-quiet">
                 {t.toBooking}
               </Link>
@@ -106,8 +130,8 @@ export function TipReturn({ bookingId }: { bookingId: string }) {
               {view.kind === 'missing' ? t.missing : translateApiError(view.error, locale)}
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              {view.kind === 'error' && view.retry && (
-                <button type="button" className="button" onClick={capture}>
+              {view.kind === 'error' && (
+                <button type="button" className="button" onClick={() => setRound((n) => n + 1)}>
                   <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t.retry}
                 </button>
               )}

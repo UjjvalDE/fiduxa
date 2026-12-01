@@ -52,7 +52,9 @@ export function BookingPaymentCard({ booking, onChanged }: { booking: Booking; o
       t.payment.method,
       payment.method === 'invoice'
         ? t.payment.methodInvoice
-        : payment.method === 'stripe'
+        : payment.method === 'mollie'
+          ? t.payment.methodMollie
+          : payment.method === 'stripe'
           ? t.payment.methodStripe
           : payment.method === 'paypal'
             ? t.payment.methodPaypal

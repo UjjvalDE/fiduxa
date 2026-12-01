@@ -166,8 +166,8 @@ const CONTENT: Record<Locale, () => Content> = {
               Umsatzsteuer. Anfahrts- oder sonstige Zusatzkosten fallen nicht an.
             </p>
             <p>
-              (2) Der Preis ist bei der Buchung fällig und wird online über den Zahlungsdienstleister PayPal bezahlt; dabei gelten ergänzend die
-              Bedingungen von PayPal. Stellt Fiduxa ausnahmsweise eine Rechnung (§ 4 Abs. 3), ist diese ohne Abzug innerhalb der darin genannten
+              (2) Der Preis ist bei der Buchung fällig und wird online über den Zahlungsdienstleister Mollie B.V., Keizersgracht 126, 1015 CW
+              Amsterdam, Niederlande, bezahlt. Stellt Fiduxa ausnahmsweise eine Rechnung (§ 4 Abs. 3), ist diese ohne Abzug innerhalb der darin genannten
               Frist zu zahlen.
             </p>
             <p>
@@ -177,7 +177,7 @@ const CONTENT: Record<Locale, () => Content> = {
               ausgezahlt.
             </p>
             <p>
-              (4) Nach einer abgeschlossenen Reinigung kann der Kunde der Reinigungskraft freiwillig ein Trinkgeld über PayPal geben (derzeit
+              (4) Nach einer abgeschlossenen Reinigung kann der Kunde der Reinigungskraft freiwillig ein Trinkgeld online über Mollie geben (derzeit
               innerhalb von 60 Tagen). Das Trinkgeld geht zu 100 % an die Reinigungskraft; Fiduxa behält davon nichts ein.
             </p>
             <p>(5) Rechnungen erhält der Kunde elektronisch (PDF) per E-Mail und im Kundenkonto.</p>
@@ -237,8 +237,8 @@ const CONTENT: Record<Locale, () => Content> = {
               er erhält den vollen Betrag zurück.
             </p>
             <p>
-              (5) Erstattungen – nach einer Stornierung, einem Widerruf oder einer Beschwerde – erhält der Kunde innerhalb von 7 Werktagen über
-              PayPal zurück. Mit einem Gutschein bezahlte Beträge werden dem Gutschein wieder gutgeschrieben.
+              (5) Erstattungen – nach einer Stornierung, einem Widerruf oder einer Beschwerde – erhält der Kunde innerhalb von 7 Werktagen auf
+              das bei der Zahlung verwendete Zahlungsmittel zurück. Mit einem Gutschein bezahlte Beträge werden dem Gutschein wieder gutgeschrieben.
             </p>
             <p>(6) Das gesetzliche Widerrufsrecht von Verbrauchern (§ 14) bleibt unberührt.</p>
           </>
@@ -299,7 +299,7 @@ const CONTENT: Record<Locale, () => Content> = {
         body: (
           <>
             <p>
-              (1) Gutscheine können mit einem Kundenkonto gekauft und online über PayPal bezahlt werden. Sie werden sofort nach der Zahlung oder
+              (1) Gutscheine können mit einem Kundenkonto gekauft und online über Mollie bezahlt werden. Sie werden sofort nach der Zahlung oder
               am gewählten Tag per E-Mail an die angegebene Person versandt und sind außerdem im Kundenkonto abrufbar.
             </p>
             <p>
@@ -535,7 +535,7 @@ const CONTENT: Record<Locale, () => Content> = {
               additional costs.
             </p>
             <p>
-              (2) The price is due when booking and is paid online via the payment service provider PayPal; PayPal’s terms also apply. If Fiduxa
+              (2) The price is due when booking and is paid online via the payment service provider Mollie B.V., Keizersgracht 126, 1015 CW Amsterdam, the Netherlands. If Fiduxa
               exceptionally issues an invoice (§ 4 (3)), it must be paid without deduction within the period stated in it.
             </p>
             <p>
@@ -544,7 +544,7 @@ const CONTENT: Record<Locale, () => Content> = {
               possible; each customer can use a code once and codes are valid for a limited time. Discounts are not paid out in cash.
             </p>
             <p>
-              (4) After a completed cleaning, the customer can voluntarily give the cleaner a tip via PayPal (currently within 60 days). 100 % of
+              (4) After a completed cleaning, the customer can voluntarily give the cleaner a tip online via Mollie (currently within 60 days). 100 % of
               the tip goes to the cleaner; Fiduxa keeps nothing.
             </p>
             <p>(5) The customer receives invoices electronically (PDF) by email and in the customer account.</p>
@@ -602,7 +602,7 @@ const CONTENT: Record<Locale, () => Content> = {
               amount is refunded.
             </p>
             <p>
-              (5) Refunds – after a cancellation, a withdrawal or a complaint – are paid back to the customer via PayPal within 7 working days.
+              (5) Refunds – after a cancellation, a withdrawal or a complaint – are paid back to the customer’s original payment method within 7 working days.
               Amounts paid with a gift card are credited back to the gift card.
             </p>
             <p>(6) The statutory right of withdrawal of consumers (§ 14) remains unaffected.</p>
@@ -662,7 +662,7 @@ const CONTENT: Record<Locale, () => Content> = {
         body: (
           <>
             <p>
-              (1) Gift cards can be bought with a customer account and paid online via PayPal. They are sent by email to the person specified
+              (1) Gift cards can be bought with a customer account and paid online via Mollie. They are sent by email to the person specified
               immediately after payment or on the chosen day and are also available in the customer account.
             </p>
             <p>
@@ -902,7 +902,7 @@ const CONTENT: Record<Locale, () => Content> = {
               podatek VAT. Nie ma kosztów dojazdu ani innych dodatkowych opłat.
             </p>
             <p>
-              (2) Cena jest płatna przy rezerwacji online za pośrednictwem operatora płatności PayPal; dodatkowo obowiązują warunki PayPal. Jeśli
+              (2) Cena jest płatna przy rezerwacji online za pośrednictwem operatora płatności Mollie B.V., Keizersgracht 126, 1015 CW Amsterdam, Niderlandy. Jeśli
               Fiduxa wyjątkowo wystawi fakturę (§ 4 ust. 3), należy ją zapłacić bez potrąceń w podanym w niej terminie.
             </p>
             <p>
@@ -911,7 +911,7 @@ const CONTENT: Record<Locale, () => Content> = {
               osobę; każdy Klient może użyć kodu jeden raz, a kody są ważne przez ograniczony czas. Rabaty nie są wypłacane w gotówce.
             </p>
             <p>
-              (4) Po zakończonym sprzątaniu Klient może dobrowolnie przekazać osobie sprzątającej napiwek przez PayPal (obecnie w ciągu 60 dni).
+              (4) Po zakończonym sprzątaniu Klient może dobrowolnie przekazać osobie sprzątającej napiwek online przez Mollie (obecnie w ciągu 60 dni).
               Napiwek w 100 % trafia do osoby sprzątającej; Fiduxa nic z niego nie zatrzymuje.
             </p>
             <p>(5) Faktury Klient otrzymuje elektronicznie (PDF) e-mailem i na koncie klienta.</p>
@@ -971,7 +971,7 @@ const CONTENT: Record<Locale, () => Content> = {
               zwrot pełnej kwoty.
             </p>
             <p>
-              (5) Zwroty – po anulowaniu, odstąpieniu od umowy lub reklamacji – Klient otrzymuje przez PayPal w ciągu 7 dni roboczych. Kwoty
+              (5) Zwroty – po anulowaniu, odstąpieniu od umowy lub reklamacji – Klient otrzymuje na metodę płatności użytą przy zapłacie w ciągu 7 dni roboczych. Kwoty
               zapłacone bonem podarunkowym są ponownie zapisywane na bonie.
             </p>
             <p>(6) Ustawowe prawo odstąpienia od umowy przysługujące konsumentom (§ 14) pozostaje nienaruszone.</p>
@@ -1032,7 +1032,7 @@ const CONTENT: Record<Locale, () => Content> = {
         body: (
           <>
             <p>
-              (1) Bony podarunkowe można kupić, mając konto klienta, i zapłacić za nie online przez PayPal. Są wysyłane e-mailem do wskazanej osoby
+              (1) Bony podarunkowe można kupić, mając konto klienta, i zapłacić za nie online przez Mollie. Są wysyłane e-mailem do wskazanej osoby
               od razu po płatności lub w wybranym dniu i są również dostępne na koncie klienta.
             </p>
             <p>

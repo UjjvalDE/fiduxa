@@ -29,7 +29,8 @@ type SaveValue = {
   pricing: PlatformSettings['pricing'];
   extras: { id: string; minutes: number; priceCents: number; active: boolean }[];
   booking: PlatformSettings['booking'];
-  payments: Pick<PlatformSettings['payments'], 'cashEnabled' | 'paypalEnabled' | 'stripeEnabled'>;
+  /** stripeEnabled is legacy (not shown) but still sent back unchanged */
+  payments: { cashEnabled: boolean; mollieEnabled: boolean; stripeEnabled: boolean };
   workerPay: PlatformSettings['workerPay'];
   giftCards: NonNullable<PlatformSettings['giftCards']>;
   policies: PoliciesSettings;
@@ -821,7 +822,7 @@ type PaymentsDraft = SaveValue['payments'];
 function PaymentsSection({ settings, onSaved }: { settings: PlatformSettings; onSaved: (s: PlatformSettings) => void }) {
   const t = useMessages(settingsMessages);
   const p = settings.payments;
-  const savedValue: PaymentsDraft = { cashEnabled: p.cashEnabled, paypalEnabled: p.paypalEnabled, stripeEnabled: p.stripeEnabled };
+  const savedValue: PaymentsDraft = { cashEnabled: p.cashEnabled, mollieEnabled: p.mollieEnabled ?? true, stripeEnabled: p.stripeEnabled ?? false };
   const { draft, setDraft, formError, setFormError, discard } = useDraft(savedValue, () => ({ ...savedValue }));
   const { save, saving } = useSaveSection('payments', onSaved, t.payments.title);
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedValue);
@@ -837,8 +838,7 @@ function PaymentsSection({ settings, onSaved }: { settings: PlatformSettings; on
 
   const rows: { key: keyof PaymentsDraft; label: string; hint: string; configured: boolean }[] = [
     { key: 'cashEnabled', label: t.payments.cash, hint: t.payments.cashHint, configured: true },
-    { key: 'paypalEnabled', label: t.payments.paypal, hint: t.payments.paypalHint, configured: p.paypalConfigured },
-    { key: 'stripeEnabled', label: t.payments.stripe, hint: t.payments.stripeHint, configured: p.stripeConfigured },
+    { key: 'mollieEnabled', label: t.payments.mollie, hint: t.payments.mollieHint, configured: Boolean(p.mollieConfigured) },
   ];
   const effective = rows.some((r) => draft[r.key] && r.configured);
 
@@ -875,7 +875,7 @@ function PaymentsSection({ settings, onSaved }: { settings: PlatformSettings; on
       {/* Payment-method policy (Richtlinien) narrows what customers can choose */}
       <p className="text-sm text-muted-grey">
         {t.payments.policyNote(
-          ((settings as PlatformSettings & { policies?: PoliciesSettings }).policies?.paymentMethods?.enabled ?? ['paypal'])
+          normalizeMethods((settings as PlatformSettings & { policies?: PoliciesSettings }).policies?.paymentMethods?.enabled)
             .map((k) => t.policies.methodNames[k])
             .join(', ')
         )}
@@ -1430,7 +1430,7 @@ const DEFAULT_POLICIES: PoliciesSettings = {
   cancellation: { freeHours: 24, lateFeePct: 20, cleanerSharePct: 80, refundWorkingDays: 7 },
   cash: { maxTotalCents: 15000, minTier: 'bronze', suspendBelowCents: -10000 },
   payouts: { payoutDayOfMonth: 5 },
-  paymentMethods: { enabled: ['paypal'] },
+  paymentMethods: { enabled: ['mollie'] },
 };
 // Automatic assignment rules (round 3) – stored in policies.assignment
 const WEIGHT_KEYS = ['distance', 'skills', 'rating', 'reliability', 'preference', 'workload'] as const;
@@ -1469,7 +1469,13 @@ const DEFAULT_ASSIGNMENT: AssignmentRules = {
   confirmUrgentMinutes: 60,
   confirmLatestBeforeStartHours: 2,
 };
-const PAYMENT_METHOD_KEYS: PaymentMethodKey[] = ['paypal', 'stripe', 'cash'];
+const PAYMENT_METHOD_KEYS: PaymentMethodKey[] = ['mollie', 'cash'];
+/** Policy list from the server → selectable keys (legacy online keys count as Mollie) */
+function normalizeMethods(list: readonly string[] | undefined): PaymentMethodKey[] {
+  if (!list) return ['mollie'];
+  const keys = list.map((m) => (m === 'cash' ? 'cash' : 'mollie')) as PaymentMethodKey[];
+  return PAYMENT_METHOD_KEYS.filter((k) => keys.includes(k));
+}
 
 type PoliciesDraft = {
   freeHours: string;
@@ -1524,7 +1530,7 @@ function PoliciesSection({ settings, onSaved }: { settings: PlatformSettings; on
     minTier: saved.cash.minTier,
     suspendBelow: centsToInput(Math.abs(saved.cash.suspendBelowCents)),
     payoutDayOfMonth: String(saved.payouts.payoutDayOfMonth ?? 5),
-    methods: saved.paymentMethods?.enabled ?? ['paypal'],
+    methods: normalizeMethods(saved.paymentMethods?.enabled),
   });
   const { draft, setDraft, errors, setErrors, formError, setFormError, discard } = useDraft(saved, toDraft);
   const { save, saving } = useSaveSection('policies', onSaved, t.policies.title);

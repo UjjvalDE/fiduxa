@@ -1,13 +1,15 @@
 'use client';
 
-// Payment method choice (Stripe hosted checkout · PayPal · cash after the
-// cleaning), used by the booking checkout (/buchung, `bookingMethods` incl.
-// cash) and the payment page (/zahlung/[id], online `methods` only).
+// Payment method choice (Mollie hosted checkout · cash after the cleaning),
+// used by the booking checkout (/buchung, `bookingMethods` incl. cash), the
+// payment page (/zahlung/[id], online `methods` only) and the gift card shop.
+// Which payment options Mollie shows is configured in the Mollie dashboard –
+// we never list them here.
 //
 //   const config = usePaymentConfig();
 //   <PaymentMethodPicker methods={config.bookingMethods} value={method} onChange={setMethod} />
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, Check, CreditCard, LoaderCircle, Wallet } from 'lucide-react';
+import { Banknote, Check, LoaderCircle, ShieldCheck } from 'lucide-react';
 
 import { api } from '@/lib/api';
 import { translateApiError } from '@/lib/i18n/api-errors';
@@ -21,15 +23,10 @@ const messages = defineMessages({
     legend: 'Wie möchtest du bezahlen?',
     single: 'Zahlungsart',
     loading: 'Zahlungsarten werden geladen…',
-    stripe: {
-      title: 'Karte & mehr',
-      provider: 'über Stripe',
-      text: 'Kredit- oder Debitkarte, Apple Pay, Google Pay und weitere – deine Kartendaten gibst du nur bei Stripe ein.',
-    },
-    paypal: {
-      title: 'PayPal',
-      provider: 'PayPal-Konto',
-      text: 'Bequem mit deinem PayPal-Konto bezahlen. Du wirst zu PayPal weitergeleitet und kommst danach automatisch zurück.',
+    mollie: {
+      title: 'Online bezahlen',
+      provider: 'über Mollie',
+      text: 'Du bezahlst online über Mollie: Du wirst zur sicheren Bezahlseite weitergeleitet und kommst danach automatisch zurück.',
     },
     cash: {
       title: 'Bar bei der Reinigung',
@@ -37,18 +34,15 @@ const messages = defineMessages({
       text: 'Bezahle bequem nach der Reinigung bar bei deiner Reinigungskraft. Bitte halte den Betrag passend bereit.',
     },
     secure: {
-      stripe: 'Sichere Zahlung über Stripe – deine Kartendaten sehen wir nie.',
-      paypal: 'Sichere Zahlung über PayPal – deine Zugangsdaten sehen wir nie.',
+      mollie: 'Sichere Zahlung online über Mollie – deine Zahlungsdaten sehen wir nie.',
       cash: 'Keine Vorauszahlung – du bezahlst erst nach der Reinigung.',
     } as Record<PaymentMethod, string>,
     payWith: {
-      stripe: (total: string | null) => (total ? `Jetzt bezahlen · ${total}` : 'Jetzt bezahlen'),
-      paypal: (total: string | null) => (total ? `Mit PayPal bezahlen · ${total}` : 'Mit PayPal bezahlen'),
+      mollie: (total: string | null) => (total ? `Jetzt bezahlen · ${total}` : 'Jetzt bezahlen'),
       cash: (total: string | null) => (total ? `Verbindlich buchen – bar bezahlen · ${total}` : 'Verbindlich buchen – bar bezahlen'),
     },
     redirecting: {
-      stripe: 'Weiterleitung zu Stripe…',
-      paypal: 'Weiterleitung zu PayPal…',
+      mollie: 'Weiterleitung zu Mollie…',
       cash: 'Termin wird gebucht…',
     } as Record<PaymentMethod, string>,
   },
@@ -56,15 +50,10 @@ const messages = defineMessages({
     legend: 'How would you like to pay?',
     single: 'Payment method',
     loading: 'Loading payment methods…',
-    stripe: {
-      title: 'Card & more',
-      provider: 'via Stripe',
-      text: 'Credit or debit card, Apple Pay, Google Pay and more – you only enter your card details at Stripe.',
-    },
-    paypal: {
-      title: 'PayPal',
-      provider: 'PayPal account',
-      text: 'Pay conveniently with your PayPal account. You will be redirected to PayPal and brought back automatically.',
+    mollie: {
+      title: 'Pay online',
+      provider: 'via Mollie',
+      text: 'You pay online via Mollie: you are redirected to the secure payment page and brought back automatically.',
     },
     cash: {
       title: 'Cash at the cleaning',
@@ -72,18 +61,15 @@ const messages = defineMessages({
       text: 'Simply pay your cleaner in cash after the cleaning. Please have the exact amount ready.',
     },
     secure: {
-      stripe: 'Secure payment via Stripe – we never see your card details.',
-      paypal: 'Secure payment via PayPal – we never see your login details.',
+      mollie: 'Secure online payment via Mollie – we never see your payment details.',
       cash: 'No prepayment – you only pay after the cleaning.',
     },
     payWith: {
-      stripe: (total) => (total ? `Pay now · ${total}` : 'Pay now'),
-      paypal: (total) => (total ? `Pay with PayPal · ${total}` : 'Pay with PayPal'),
+      mollie: (total) => (total ? `Pay now · ${total}` : 'Pay now'),
       cash: (total) => (total ? `Book now – pay in cash · ${total}` : 'Book now – pay in cash'),
     },
     redirecting: {
-      stripe: 'Redirecting to Stripe…',
-      paypal: 'Redirecting to PayPal…',
+      mollie: 'Redirecting to Mollie…',
       cash: 'Booking your appointment…',
     },
   },
@@ -91,15 +77,10 @@ const messages = defineMessages({
     legend: 'Jak chcesz zapłacić?',
     single: 'Metoda płatności',
     loading: 'Ładowanie metod płatności…',
-    stripe: {
-      title: 'Karta i inne',
-      provider: 'przez Stripe',
-      text: 'Karta kredytowa lub debetowa, Apple Pay, Google Pay i inne – dane karty podajesz tylko w Stripe.',
-    },
-    paypal: {
-      title: 'PayPal',
-      provider: 'Konto PayPal',
-      text: 'Wygodnie zapłać kontem PayPal. Zostaniesz przekierowany do PayPal, a potem automatycznie wrócisz.',
+    mollie: {
+      title: 'Płatność online',
+      provider: 'przez Mollie',
+      text: 'Płacisz online przez Mollie: zostaniesz przekierowany na bezpieczną stronę płatności, a potem automatycznie wrócisz.',
     },
     cash: {
       title: 'Gotówka przy sprzątaniu',
@@ -107,18 +88,15 @@ const messages = defineMessages({
       text: 'Zapłać wygodnie gotówką osobie sprzątającej po sprzątaniu. Przygotuj proszę odliczoną kwotę.',
     },
     secure: {
-      stripe: 'Bezpieczna płatność przez Stripe – nigdy nie widzimy danych Twojej karty.',
-      paypal: 'Bezpieczna płatność przez PayPal – nigdy nie widzimy Twoich danych logowania.',
+      mollie: 'Bezpieczna płatność online przez Mollie – nigdy nie widzimy Twoich danych płatności.',
       cash: 'Bez przedpłaty – płacisz dopiero po sprzątaniu.',
     },
     payWith: {
-      stripe: (total) => (total ? `Zapłać teraz · ${total}` : 'Zapłać teraz'),
-      paypal: (total) => (total ? `Zapłać przez PayPal · ${total}` : 'Zapłać przez PayPal'),
+      mollie: (total) => (total ? `Zapłać teraz · ${total}` : 'Zapłać teraz'),
       cash: (total) => (total ? `Rezerwuję wiążąco – płacę gotówką · ${total}` : 'Rezerwuję wiążąco – płacę gotówką'),
     },
     redirecting: {
-      stripe: 'Przekierowanie do Stripe…',
-      paypal: 'Przekierowanie do PayPal…',
+      mollie: 'Przekierowanie do Mollie…',
       cash: 'Rezerwujemy termin…',
     },
   },
@@ -126,16 +104,20 @@ const messages = defineMessages({
 
 export const paymentMethodMessages = messages;
 
-const ONLINE: PaymentMethod[] = ['stripe', 'paypal'];
-const ALL: PaymentMethod[] = ['stripe', 'paypal', 'cash'];
+const ONLINE: PaymentMethod[] = ['mollie'];
+const ALL: PaymentMethod[] = ['mollie', 'cash'];
 
-/** Online methods redirect to a provider; cash is settled with the cleaner */
-export const isOnlineMethod = (method: PaymentMethod | null | undefined) => method === 'stripe' || method === 'paypal';
+/** Online methods redirect to Mollie; cash is settled with the cleaner */
+export const isOnlineMethod = (method: PaymentMethod | null | undefined) => method === 'mollie';
+
+/** Keep only methods this frontend can offer (old servers may still list legacy providers) */
+export const onlineMethods = (methods: readonly string[] | null | undefined): PaymentMethod[] =>
+  (methods ?? []).filter((m): m is PaymentMethod => ONLINE.includes(m as PaymentMethod));
 
 interface PaymentConfigResponse {
   onlinePaymentAvailable: boolean;
-  methods?: PaymentMethod[];
-  bookingMethods?: PaymentMethod[];
+  methods?: string[];
+  bookingMethods?: string[];
   cashEnabled?: boolean;
 }
 
@@ -176,25 +158,15 @@ export function usePaymentConfig(): PaymentConfigState {
   // Stable arrays (only change with the response) – safe as effect dependencies
   const { methods, bookingMethods, cashEnabled } = useMemo(() => {
     if (!data) return { methods: null, bookingMethods: null, cashEnabled: false };
-    const online = (data.methods ?? (data.onlinePaymentAvailable ? ['stripe'] : [])).filter((m) => ONLINE.includes(m));
+    const online = data.methods ? onlineMethods(data.methods) : data.onlinePaymentAvailable ? ONLINE : [];
     const cash = Boolean(data.cashEnabled ?? data.bookingMethods?.includes('cash'));
-    const all = (data.bookingMethods ?? [...online, ...(cash ? (['cash'] as PaymentMethod[]) : [])]).filter((m) => ALL.includes(m));
+    const all = (data.bookingMethods ?? [...online, ...(cash ? ['cash'] : [])]).filter((m): m is PaymentMethod => ALL.includes(m as PaymentMethod));
     return { methods: online, bookingMethods: all, cashEnabled: cash };
   }, [data]);
   return { methods, bookingMethods, cashEnabled, loading, error: error == null ? null : translateApiError(error, locale), reload };
 }
 
-/** Text-only PayPal wordmark (no brand assets): bold italic in two blues */
-function PayPalWordmark({ className }: { className?: string }) {
-  return (
-    <span className={cn('font-extrabold italic tracking-tight', className)} aria-hidden="true">
-      <span className="text-[#003087]">Pay</span>
-      <span className="text-[#0070e0]">Pal</span>
-    </span>
-  );
-}
-
-/** Radio cards for the available online payment methods */
+/** Radio cards for the available payment methods */
 export function PaymentMethodPicker({
   methods,
   value,
@@ -213,21 +185,22 @@ export function PaymentMethodPicker({
   disabled?: boolean;
 }) {
   const t = useMessages(messages);
-  // Only one method offered (currently PayPal only): no picker, just a clear,
-  // preselected summary – the pay button below starts the payment.
+  // Only one method offered: no picker, just a clear, preselected summary –
+  // the pay button below starts the payment.
   if (methods.length === 1) {
     const only = methods[0];
-    const isPayPal = only === 'paypal';
+    const Icon = only === 'cash' ? Banknote : ShieldCheck;
     return (
       <div className="m-0" aria-describedby={error && errorId ? errorId : undefined}>
         <p className="mb-3 mt-0 text-sm font-bold text-pine-dark">{t.single}</p>
-        <div className={cn('flex items-center gap-3 rounded-[14px] border-2 p-4', isPayPal ? 'border-[#0070e0] bg-[#f3f8ff]' : 'border-pine bg-mint')}>
-          <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-[10px]', isPayPal ? 'bg-[#ffc439] text-[#003087]' : 'bg-cream text-pine')} aria-hidden="true">
-            {isPayPal ? <Wallet className="h-5 w-5" /> : only === 'cash' ? <Banknote className="h-5 w-5" /> : <CreditCard className="h-5 w-5" />}
+        <div className="flex items-center gap-3 rounded-[14px] border-2 border-pine bg-mint p-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-cream text-pine" aria-hidden="true">
+            <Icon className="h-5 w-5" />
           </span>
           <span className="grid min-w-0">
-            {isPayPal ? <PayPalWordmark className="text-lg leading-tight" /> : <span className="text-[15px] font-bold leading-tight text-pine-dark">{t[only].title}</span>}
-            {isPayPal && <span className="sr-only">{t.paypal.title}</span>}
+            <span className="text-[15px] font-bold leading-tight text-pine-dark">
+              {t[only].title} <span className="font-semibold text-muted-grey">· {t[only].provider}</span>
+            </span>
             <span className="text-xs leading-relaxed text-muted-grey">{t[only].text}</span>
           </span>
         </div>
@@ -245,10 +218,8 @@ export function PaymentMethodPicker({
       <div className={cn('grid gap-3', methods.length > 1 && 'sm:grid-cols-2')}>
         {methods.map((method, index) => {
           const checked = value === method;
-          const isPayPal = method === 'paypal';
-          const isCash = method === 'cash';
           const text = t[method];
-          const Icon = isPayPal ? Wallet : isCash ? Banknote : CreditCard;
+          const Icon = method === 'cash' ? Banknote : ShieldCheck;
           return (
             <label
               key={method}
@@ -266,28 +237,15 @@ export function PaymentMethodPicker({
                 className={cn(
                   'flex h-full flex-col gap-2 rounded-[14px] border-2 bg-white p-4 text-left transition-colors',
                   'peer-focus-visible:ring-2 peer-focus-visible:ring-pine peer-focus-visible:ring-offset-2',
-                  checked ? (isPayPal ? 'border-[#0070e0] bg-[#f3f8ff]' : 'border-pine bg-mint') : 'border-border hover:border-sage'
+                  checked ? 'border-pine bg-mint' : 'border-border hover:border-sage'
                 )}
               >
                 <span className="flex items-center gap-3 pr-8">
-                  <span
-                    className={cn(
-                      'grid h-10 w-10 shrink-0 place-items-center rounded-[10px]',
-                      isPayPal ? 'bg-[#ffc439] text-[#003087]' : 'bg-cream text-pine'
-                    )}
-                    aria-hidden="true"
-                  >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-cream text-pine" aria-hidden="true">
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className="grid min-w-0">
-                    {isPayPal ? (
-                      <>
-                        <PayPalWordmark className="text-lg leading-tight" />
-                        <span className="sr-only">{text.title}</span>
-                      </>
-                    ) : (
-                      <span className="text-[15px] font-bold leading-tight text-pine-dark">{text.title}</span>
-                    )}
+                    <span className="text-[15px] font-bold leading-tight text-pine-dark">{text.title}</span>
                     <span className="text-xs text-muted-grey">{text.provider}</span>
                   </span>
                 </span>
@@ -295,10 +253,7 @@ export function PaymentMethodPicker({
               </span>
               {checked && (
                 <span
-                  className={cn(
-                    'pointer-events-none absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full text-white',
-                    isPayPal ? 'bg-[#0070e0]' : 'bg-pine'
-                  )}
+                  className="pointer-events-none absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-pine text-white"
                   aria-hidden="true"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={3} />
@@ -320,9 +275,3 @@ export function PaymentMethodsLoading() {
     </p>
   );
 }
-
-/** Pay button classes: PayPal gets its familiar yellow, Stripe the site's primary style */
-export const payButtonClass = (method: PaymentMethod | null) =>
-  method === 'paypal'
-    ? '!border-[#ffc439] !bg-[#ffc439] !text-[#003087] hover:!bg-[#f2b72f] focus-visible:!outline-[#003087]'
-    : '';

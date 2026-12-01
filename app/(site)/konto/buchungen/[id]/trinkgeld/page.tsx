@@ -9,7 +9,7 @@ export function generateMetadata(): Metadata {
   return { title: getMessages(messages).meta, robots: { index: false } };
 }
 
-// PayPal sends the customer back here after approving a tip: …/trinkgeld?token=<orderId>&PayerID=…
+// Tip confirmation after /zahlung/mollie settled the payment: …/trinkgeld?provider=mollie
 export default function TipReturnPage({ params }: { params: { id: string } }) {
   return (
     <Suspense>

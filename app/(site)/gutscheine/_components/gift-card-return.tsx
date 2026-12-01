@@ -1,13 +1,13 @@
 'use client';
 
-// Return page after paying a gift card.
-//   PayPal: POST /gift-cards/:id/paypal/capture { orderId } – exactly once
-//   Stripe: poll GET /gift-cards/:id until the webhook activated the card
-// 402 → retry (POST /gift-cards/:id/pay) · 409 → purchase expired (not charged)
+// Success page after paying a gift card: /gutscheine/bezahlt?card=<id>&provider=mollie
+// The Mollie return page (/zahlung/mollie) has already settled the payment, so
+// this page only loads GET /gift-cards/:id and shows the card (polling briefly
+// while it is still being processed). Cancelled → purchase expired (not charged).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CircleAlert, CircleCheck, Copy, Gift, LoaderCircle, RefreshCw, TimerOff } from 'lucide-react';
+import { CircleCheck, Copy, Gift, LoaderCircle, RefreshCw, TimerOff } from 'lucide-react';
 
 import { ApiError, api } from '@/lib/api';
 import { useLocale, useMessages } from '@/lib/i18n/client';
@@ -18,7 +18,6 @@ import messages from '../_messages';
 import { GiftCardVisual } from './gift-card-visual';
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
-const ORDER_ID = /^[A-Z0-9-]{5,64}$/i;
 const POLL_MS = 2000;
 const POLL_MAX = 30; // ≈ 1 minute
 
@@ -26,7 +25,7 @@ type View =
   | { kind: 'confirming' }
   | { kind: 'waiting'; slow: boolean }
   | { kind: 'success'; card: CustomerGiftCard }
-  | { kind: 'failed' | 'error'; error: unknown }
+  | { kind: 'error'; error: unknown }
   | { kind: 'expired' }
   | { kind: 'missing' };
 
@@ -38,14 +37,12 @@ export function GiftCardReturn() {
   const errorText = useErrorText();
   const params = useSearchParams();
   const cardId = params?.get('card') ?? '';
-  const provider = params?.get('provider') === 'paypal' ? 'paypal' : params?.get('provider') === 'stripe' ? 'stripe' : null;
-  const orderId = params?.get('token') ?? '';
-  const valid = OBJECT_ID.test(cardId) && (provider === 'stripe' || (provider === 'paypal' && ORDER_ID.test(orderId)));
+  const valid = OBJECT_ID.test(cardId);
 
   const [view, setView] = useState<View>(valid ? { kind: 'confirming' } : { kind: 'missing' });
   const [retrying, setRetrying] = useState(false);
   const [copied, setCopied] = useState(false);
-  // Strict mode runs effects twice in development – capture only once
+  // Strict mode runs effects twice in development – start polling only once
   const started = useRef(false);
   // Polling stops when the page is left (survives the strict-mode remount)
   const mounted = useRef(true);
@@ -61,19 +58,7 @@ export function GiftCardReturn() {
     started.current = true;
     const path = `/gift-cards/${encodeURIComponent(cardId)}`;
 
-    if (provider === 'paypal') {
-      api
-        .post<{ giftCard: CustomerGiftCard }>(`${path}/paypal/capture`, { orderId })
-        .then((res) => setView({ kind: 'success', card: res.giftCard }))
-        .catch((error: unknown) => {
-          const status = error instanceof ApiError ? error.status : 0;
-          const expired = status === 409 && !/verified/i.test(error instanceof Error ? error.message : '');
-          setView(expired ? { kind: 'expired' } : { kind: status === 402 ? 'failed' : 'error', error });
-        });
-      return;
-    }
-
-    // Stripe: the webhook activates the card – poll until it is paid
+    // Paid cards are active right away; a payment still processing at Mollie is polled for a while
     let attempts = 0;
     const poll = async () => {
       if (!mounted.current) return;
@@ -89,7 +74,7 @@ export function GiftCardReturn() {
           return;
         }
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) {
+        if (error instanceof ApiError && !error.transient) {
           setView({ kind: 'error', error });
           return;
         }
@@ -105,14 +90,14 @@ export function GiftCardReturn() {
   const retry = useCallback(async () => {
     setRetrying(true);
     try {
-      const res = await api.post<{ checkoutUrl: string }>(`/gift-cards/${encodeURIComponent(cardId)}/pay`, provider ? { method: provider } : {});
+      const res = await api.post<{ checkoutUrl: string }>(`/gift-cards/${encodeURIComponent(cardId)}/pay`, { method: 'mollie' });
       window.location.assign(res.checkoutUrl);
     } catch (error) {
       setRetrying(false);
       if (error instanceof ApiError && error.status === 409) setView({ kind: 'expired' });
       else setView({ kind: 'error', error });
     }
-  }, [cardId, provider]);
+  }, [cardId]);
 
   const copy = async (code: string) => {
     try {
@@ -182,27 +167,6 @@ export function GiftCardReturn() {
                 </Link>
                 <Link href="/gutscheine" className="button button-quiet">
                   {t.another}
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {view.kind === 'failed' && (
-            <div className="rounded-2xl border border-border bg-white p-6 text-center sm:p-10">
-              <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-50 text-amber-700">
-                <CircleAlert className="h-7 w-7" aria-hidden="true" />
-              </span>
-              <h1 className="!mx-auto !mb-0 !mt-4 !text-2xl !leading-tight">{t.failedTitle}</h1>
-              <p className="mx-auto mb-0 mt-3 max-w-md text-sm leading-relaxed text-red-700" role="alert">
-                {errorText(view.error)}
-              </p>
-              <p className="mx-auto mb-0 mt-2 max-w-md text-sm leading-relaxed text-muted-grey">{t.failedText}</p>
-              <div className="mt-7 flex flex-wrap justify-center gap-3">
-                <button type="button" onClick={retry} disabled={retrying} className="button">
-                  {retrying ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />} {t.retry}
-                </button>
-                <Link href="/konto/gutscheine" className="button button-quiet">
-                  {t.toAccount}
                 </Link>
               </div>
             </div>

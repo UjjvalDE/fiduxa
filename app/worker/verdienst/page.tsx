@@ -28,7 +28,7 @@ import cashMessages from '../_cash-messages';
 import portalMessages from '../_portal-messages';
 import { CashBadge, useJobTime } from '../_components/cash';
 import { BankForm } from '../_components/onboarding-forms';
-import { PayoutMethodForm } from '../_components/payout-method-form';
+import { PayoutMethodInfo } from '../_components/payout-method-info';
 import {
   NotAvailable,
   PageSkeleton,
@@ -114,7 +114,7 @@ function Earnings() {
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <PageSkeleton label={t.loading} />;
 
-  const { summary, bank, jobs, payouts, payoutMethod } = data;
+  const { summary, bank, jobs, payouts } = data;
   const editable = overview.data ? canEditProfile(overview.data) : false;
   const cashHeld = summary.cashHeldCents ?? 0;
   const hasCash = cashHeld > 0 || jobs.some((j) => (j.cashHeldCents ?? 0) > 0);
@@ -321,16 +321,7 @@ function Earnings() {
         </PortalCard>
 
         <PortalCard title={t.method.title} description={t.method.hint}>
-          <PayoutMethodForm
-            method={payoutMethod}
-            hasBank={Boolean(bank.iban)}
-            editable={editable}
-            payoutDayOfMonth={summary.payoutDayOfMonth}
-            onSaved={(saved) => {
-              update.payoutMethodSaved(saved);
-              setData((prev) => (prev ? { ...prev, payoutMethod: saved } : prev));
-            }}
-          />
+          <PayoutMethodInfo hasBank={Boolean(bank.iban)} payoutDayOfMonth={summary.payoutDayOfMonth} />
         </PortalCard>
       </div>
     </div>
