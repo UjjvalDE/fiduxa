@@ -1,6 +1,7 @@
 'use client';
 
-// Trustpilot score (official TrustBox "Micro Star" widget) in the footer.
+// Trustpilot TrustBox in the footer (free "Review Collector" by default; the
+// template comes from the server: TRUSTPILOT_TEMPLATE_ID, e.g. Micro Star).
 // Shown only when the API says so: real reviews on the homepage AND a
 // Trustpilot company id configured (GET /home/trust → trustpilot).
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { useLocale } from '@/lib/i18n/client';
 import type { HomeTrust } from '@/lib/types';
 
 const SCRIPT = 'https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js';
-const TEMPLATE_MICRO_STAR = '5419b732fbfb950b10de65e5';
+const TEMPLATE_REVIEW_COLLECTOR = '56278e9abfbbba0bdcd568bc';
 const LOCALES: Record<string, string> = { de: 'de-DE', en: 'en-GB', pl: 'pl-PL' };
 
 type TrustpilotGlobal = { loadFromElement: (el: HTMLElement, force?: boolean) => void };
@@ -53,11 +54,12 @@ export function TrustpilotBadge() {
   return (
     <div
       ref={ref}
-      className="trustpilot-widget min-h-[24px] w-full max-w-[260px]"
+      className="trustpilot-widget w-full max-w-[320px]"
+      style={{ minHeight: config.height ?? 52 }}
       data-locale={LOCALES[locale] ?? 'de-DE'}
-      data-template-id={TEMPLATE_MICRO_STAR}
+      data-template-id={config.templateId ?? TEMPLATE_REVIEW_COLLECTOR}
       data-businessunit-id={config.businessUnitId}
-      data-style-height="24px"
+      data-style-height={`${config.height ?? 52}px`}
       data-style-width="100%"
       data-theme="dark"
     >

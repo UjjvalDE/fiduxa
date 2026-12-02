@@ -27,10 +27,18 @@ export const trustpilotInviteBcc = async () => {
   return address;
 };
 
+const REVIEW_COLLECTOR = "56278e9abfbbba0bdcd568bc";
+
 /** Public widget config for the website, or null */
 export const trustpilotWidget = (realMode) => {
   const businessUnitId = String(process.env.TRUSTPILOT_BUSINESS_UNIT_ID || "").trim();
   if (!realMode || !/^[a-f0-9]{24}$/i.test(businessUnitId)) return null;
   const domain = String(process.env.TRUSTPILOT_DOMAIN || "fiduxa-cleaning.com").trim();
-  return { businessUnitId, profileUrl: `https://www.trustpilot.com/review/${domain}` };
+  // TrustBox template: free "Review Collector" button by default; a paid widget
+  // (e.g. Micro Star 5419b732fbfb950b10de65e5, height 24) via TRUSTPILOT_TEMPLATE_ID / _HEIGHT
+  const templateId = /^[a-f0-9]{24}$/i.test(String(process.env.TRUSTPILOT_TEMPLATE_ID || "").trim())
+    ? String(process.env.TRUSTPILOT_TEMPLATE_ID).trim()
+    : REVIEW_COLLECTOR;
+  const height = Number(process.env.TRUSTPILOT_TEMPLATE_HEIGHT) || (templateId === REVIEW_COLLECTOR ? 52 : 24);
+  return { businessUnitId, profileUrl: `https://www.trustpilot.com/review/${domain}`, templateId, height };
 };

@@ -1408,7 +1408,7 @@ export interface HomeTrust {
   cleanerShare: { minPct: number; maxPct: number } | null;
   cancellationCutoffHours: number;
   /** Trustpilot badge config – only while real reviews are shown and Trustpilot is configured */
-  trustpilot?: { businessUnitId: string; profileUrl: string } | null;
+  trustpilot?: { businessUnitId: string; profileUrl: string; templateId?: string; height?: number } | null;
 }
 
 export type WorkPermit = 'german' | 'eu' | 'settled' | 'residence_work' | 'blue_card' | 'asylum_permit' | 'none';
