@@ -216,6 +216,17 @@ function PaymentsList() {
                       {payment.failureReason && payment.status !== 'expired' && (
                         <div className="mt-1 text-xs text-red-700">{payment.failureReason}</div>
                       )}
+                      {/* Refunds: how much went back and how much was kept (e.g. a late-cancellation fee) */}
+                      {(payment.refundedCents ?? 0) > 0 && (
+                        <div className="mt-1 max-w-[16rem] text-xs text-muted-grey">
+                          <div className="font-semibold text-charcoal">
+                            {(payment.refundedCents ?? 0) >= payment.amountCents
+                              ? t.refundedFull(f.euro(payment.refundedCents))
+                              : t.refundedPart(f.euro(payment.refundedCents), f.euro(payment.amountCents - (payment.refundedCents ?? 0)))}
+                          </div>
+                          {payment.refunds?.length ? <div>{payment.refunds[payment.refunds.length - 1].reason}</div> : null}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-muted-grey">{f.dateTime(payment.createdAt)}</td>
                     <td className="px-4 py-3 text-muted-grey">{f.dateTime(payment.paidAt)}</td>
