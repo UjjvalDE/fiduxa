@@ -139,6 +139,8 @@ r = await quote(anna.token, { promoCode: annaCode });
 check("personal code cannot be used twice", r.body.quote?.codeResult?.reason === "already_used" && !r.body.quote.promotion, r.body.quote?.codeResult);
 r = await quote(anna.token, { contact: contact("anna@t.local") });
 check("second booking: no welcome any more", r.body.quote?.welcome?.eligible === false && !r.body.quote.promotion, r.body.quote?.welcome);
+r = await call("GET", "/users/me/welcome-code", null, anna.token);
+check("existing customer (has a real booking): welcome code card hidden", r.status === 200 && r.body.welcome === null, r.body.welcome);
 
 const ben = await register("Ben Zweitkonto", "ben@t.local", "+49 30 1111111");
 await verify("ben@t.local");

@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import Booking from "../models/booking.model.js";
 import { attachReferral } from "../services/referral.service.js";
 import { z } from "zod";
 
@@ -117,6 +118,11 @@ export const getMyWelcomeCode = async (req, res, next) => {
   try {
     if (req.user.role !== "consumer") return res.json({ success: true, welcome: null });
     if (!req.user.emailVerified) return res.json({ success: true, welcome: { status: "verify_email" } });
+    // Welcome offer = new customers only: hidden as soon as there is a real booking
+    // (the price engine already refuses it then – the card must not promise it)
+    if (await Booking.exists({ customer: req.user._id, status: { $in: ["confirmed", "in_progress", "completed"] } })) {
+      return res.json({ success: true, welcome: null });
+    }
     const result = await welcomeCodeFor(req.user);
     if (!result) return res.json({ success: true, welcome: null });
     const { promo, code } = result;
