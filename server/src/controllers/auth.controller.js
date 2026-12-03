@@ -1,4 +1,5 @@
 import { getSiteUrl } from "../utils/site-url.js";
+import { attachReferral, onEmailVerified } from "../services/referral.service.js";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -61,6 +62,9 @@ const registerSchema = z.object({
   phone: z.string().trim().max(30).optional(),
   password: passwordRule,
   locale: z.enum(["de", "en", "pl"]).optional().default("de"),
+  // Fiduxa Rewards invitation (from the /ref/CODE link or typed in) – optional
+  referralCode: z.string().trim().max(20).optional(),
+  referralVisitId: z.string().trim().max(40).optional(),
 });
 
 const loginSchema = z.object({
@@ -93,7 +97,7 @@ export const register = async (req, res) => {
       });
     }
 
-    const { name, email, phone, password, locale } = validation.data;
+    const { name, email, phone, password, locale, referralCode, referralVisitId } = validation.data;
 
     const normalizedEmail = email.toLowerCase();
 
@@ -128,6 +132,10 @@ export const register = async (req, res) => {
     });
 
     const token = issueSession(res, user);
+    // Fiduxa Rewards: link the invitation (never blocks the registration)
+    if (referralCode) {
+      await attachReferral({ user, code: referralCode, visitId: referralVisitId, source: referralVisitId ? "link" : "code_at_signup" });
+    }
     // Confirmation link (unlocks the welcome discount)
     await sendVerification(user);
 
@@ -379,6 +387,8 @@ export const verifyEmail = async (req, res, next) => {
 
     // Personal, single-use welcome code – shown only in this email and in the account
     const pct = firstTime ? await grantWelcomeOffer(user) : null;
+    // Fiduxa Rewards: an invited customer's referral moves on to "verified"
+    if (firstTime) await onEmailVerified(user).catch(() => {});
 
     return res.json({
       success: true,

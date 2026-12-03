@@ -64,6 +64,14 @@ export const confirmBooking = async (booking, { actorId, note, paid }) => {
   await finalizeBookingDiscounts(booking);
   await booking.save();
 
+  // Fiduxa Rewards: an invited friend's booking moves the referral on (never blocks)
+  try {
+    const { onBookingConfirmed } = await import("./referral.service.js");
+    await onBookingConfirmed(booking);
+  } catch (error) {
+    console.error(`Referral step failed for ${booking.reference}:`, error.message);
+  }
+
   // Weekly / biweekly / monthly: the booking starts a recurring plan (once per booking)
   try {
     await ensureSeriesForBooking(booking);

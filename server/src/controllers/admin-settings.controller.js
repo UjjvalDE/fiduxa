@@ -1,4 +1,5 @@
 import Review from "../models/review.model.js";
+import { earnForBooking } from "../services/rewards.service.js";
 import Payment from "../models/payment.model.js";
 import { clearTrustpilotCache } from "../services/trustpilot.service.js";
 import { mollieWebhookUrl } from "../services/mollie.service.js";
@@ -186,6 +187,28 @@ const settingsSchema = z
       .optional(),
     verification: z.object({ requiredDocuments: z.array(z.enum(DOCUMENT_KINDS)).max(DOCUMENT_KINDS.length) }).optional(),
     // [slot-E-settings-schema]
+    rewards: z
+      .object({
+        enabled: z.boolean(),
+        referralsEnabled: z.boolean(),
+        redemptionEnabled: z.boolean(),
+        pointsPerEuro: z.number().min(0).max(20),
+        pointValueCents: z.number().int().min(1).max(100),
+        minRedeemPoints: z.number().int().min(1).max(100000),
+        maxRedeemPct: z.number().int().min(1).max(100),
+        validityMonths: z.number().int().min(1).max(60),
+        minEligibleSpendCents: z.number().int().min(0).max(1000000),
+        eligibleServices: z.array(z.string().trim().min(1).max(60)).max(30),
+        referrerPoints: z.number().int().min(0).max(100000),
+        friendPoints: z.number().int().min(0).max(100000),
+        attributionDays: z.number().int().min(1).max(365),
+        maxReferralsPerCustomer: z.number().int().min(0).max(10000),
+        maxPointsPerCustomerPerYear: z.number().int().min(0).max(10000000),
+        expiryReminderDays: z.array(z.number().int().min(0).max(90)).max(5),
+        referralsPerDayReview: z.number().int().min(1).max(1000),
+        termsUrl: z.union([z.literal(""), z.string().trim().url().max(300)]),
+      })
+      .optional(),
     // [slot-F-settings-schema]
     giftCards: z
       .object({
@@ -283,6 +306,8 @@ export const recordBookingCash = async (req, res, next) => {
       byWorker: data.collectedBy === "worker" && Boolean(booking.assignedWorker),
     });
     await booking.save();
+    // Fiduxa Rewards: a completed cash cleaning earns points once the cash is recorded
+    await earnForBooking(booking.toObject()).catch(() => {});
     await recordAudit({
       actor: req.user._id,
       action: "booking.cash.recorded",

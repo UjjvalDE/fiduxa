@@ -3,6 +3,8 @@
 // log on the booking and notifications. Historical payment records are never
 // rewritten – price changes only adjust what is still open.
 import Booking from "../models/booking.model.js";
+import RewardReservation from "../models/reward-reservation.model.js";
+import { shrinkReservation } from "./rewards-ledger.service.js";
 import Promotion from "../models/promotion.model.js";
 import PromotionRedemption from "../models/promotion-redemption.model.js";
 import { createEstimate } from "./estimate.service.js";
@@ -11,7 +13,7 @@ import { moveBooking } from "./availability.service.js";
 import { findWorkerConflict } from "./job-dispatch.service.js";
 import { eligibilityProblem } from "./work-eligibility.service.js";
 import User from "../models/user.model.js";
-import { OPERATIONS, PRICING } from "../config/pricing.js";
+import { OPERATIONS, PRICING, REWARDS } from "../config/pricing.js";
 import { httpError, slotStartInstant } from "../utils/helpers.js";
 
 export const EDITABLE_STATUSES = ["payment_pending", "confirmed"];
@@ -86,8 +88,27 @@ export const repriceBooking = async (booking, fields = {}) => {
     await redemption.save();
   }
 
+  // Fiduxa Rewards points: keep them within the cap of the NEW price; points
+  // that no longer fit go back to the customer (only while still reserved –
+  // points of a paid booking stay used, the price delta is settled as usual).
+  let rewardsDiscountCents = booking.pricing?.rewardsDiscountCents ?? 0;
+  if ((booking.pricing?.rewardsPoints ?? 0) > 0) {
+    const resv = await RewardReservation.findOne({ booking: booking._id }).lean();
+    if (resv?.status === "reserved") {
+      const valueCents = resv.points > 0 ? resv.discountCents / resv.points : REWARDS.pointValueCents;
+      const capPoints = Math.floor(Math.floor((estimate.totalCents * REWARDS.maxRedeemPct) / 100) / valueCents);
+      const points = Math.min(resv.points, capPoints);
+      if (points < resv.points) {
+        const shrunk = await shrinkReservation(booking._id, { points, discountCents: Math.round(points * valueCents) });
+        booking.set("pricing.rewardsPoints", shrunk?.points ?? points);
+        rewardsDiscountCents = shrunk?.discountCents ?? Math.round(points * valueCents);
+        booking.set("pricing.rewardsDiscountCents", rewardsDiscountCents);
+      }
+    }
+  }
+
   const oldTotal = booking.pricing?.totalCents ?? booking.estimate?.totalCents ?? 0;
-  const totalCents = Math.max(0, estimate.totalCents - promotionDiscountCents);
+  const totalCents = Math.max(0, estimate.totalCents - promotionDiscountCents - rewardsDiscountCents);
   const vatRate = booking.pricing?.vatRate ?? PRICING.vatRate ?? 0.19;
   const vatCents = Math.round(totalCents - totalCents / (1 + vatRate));
 

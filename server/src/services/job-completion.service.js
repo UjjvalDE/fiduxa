@@ -9,6 +9,7 @@
 // Also the job-confirmation watch (evening reminder to the cleaner, admin
 // alert once the grace window is over) and the "did not happen" report.
 import Booking from "../models/booking.model.js";
+import { earnForBooking } from "./rewards.service.js";
 import { DAY_MS, formatGermanDate, httpError, slotLabel, slotStartInstant, todayInBerlin } from "../utils/helpers.js";
 import { OPERATIONS } from "../config/pricing.js";
 import { recordWorkerEarning } from "./payout.service.js";
@@ -199,6 +200,8 @@ export const completeJob = async (
     await recordCashPayment(booking, { amountCents: cashCollectedCents, actorId: actor?._id ?? actor, byWorker: source !== "admin" });
   }
   await booking.save();
+  // Fiduxa Rewards: points for the customer (only paid cleanings; never blocks completion)
+  await earnForBooking(booking.toObject()).catch((error) => console.error(`Rewards earning failed for ${booking.reference}:`, error.message));
   // Cash held vs. pay: warn the office when the cleaner crosses the suspension line
   if (takeCash && source !== "admin") await alertCashDebtIfNeeded(actor);
 

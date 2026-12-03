@@ -91,6 +91,8 @@ const PUBLIC = new Set([
   "GET /api/v1/bookings/cleaner-code/:code", "GET /api/v1/addresses/suggest",
   "GET /api/v1/payments/config", "GET /api/v1/gift-cards/config", "POST /api/v1/gift-cards/check",
   "POST /api/v1/worker/accept-invitation",
+  // Fiduxa Rewards: programme rules + referral link opened (no owner details, rate limited)
+  "GET /api/v1/rewards/program", "POST /api/v1/rewards/ref/visit",
 ]);
 // Anonymous allowed, personalised when logged in
 const OPTIONAL = new Set(["POST /api/v1/bookings/quote"]);

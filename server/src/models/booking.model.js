@@ -124,6 +124,9 @@ const bookingSchema = new mongoose.Schema(
       priceCents: Number,
       promotion: { type: mongoose.Schema.Types.Mixed, default: null },
       promotionDiscountCents: { type: Number, default: 0 },
+      // Fiduxa Rewards points used instead of a promotion (RewardReservation holds them)
+      rewardsPoints: { type: Number, default: 0 },
+      rewardsDiscountCents: { type: Number, default: 0 },
       totalCents: Number,
       vatRate: Number,
       vatCents: Number,
@@ -374,6 +377,10 @@ const bookingSchema = new mongoose.Schema(
       cashCollectedCents: { type: Number, min: 0 },
       cashCollectedAt: Date,
       cashCollectedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      // Cash proven by the office (received it itself, or confirmed it) – Fiduxa
+      // Rewards points of cash bookings stay pending until the cash is proven
+      cashVerifiedAt: Date,
+      cashVerifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     },
 
     // Open-job marketplace: confirmed bookings are offered to free cleaners
@@ -550,6 +557,7 @@ const bookingSchema = new mongoose.Schema(
       extraFeesCents: Number,
       recurringDiscountCents: Number,
       promotionDiscountCents: Number,
+      rewardsDiscountCents: Number,
       giftCardCents: Number,
       paidCents: Number,
       paymentMethod: String,

@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { attachReferral } from "../services/referral.service.js";
 import { z } from "zod";
 
 import User from "../models/user.model.js";
@@ -239,6 +240,9 @@ export const updateMyHousehold = async (req, res, next) => {
 // address and AGB + Datenschutz consent (same versions as the registration).
 const literalTrue = (message) => z.literal(true, { message });
 const completeProfileSchema = z.object({
+  // Fiduxa Rewards invitation remembered from a /ref link (social sign-up) – optional
+  referralCode: z.string().trim().max(20).optional(),
+  referralVisitId: z.string().trim().max(40).optional(),
   name: z.string().trim().min(2).max(100),
   phone: z.string().trim().refine(isValidPhone, "Please enter a valid phone number."),
   address: addressSchema.shape.address,
@@ -304,6 +308,9 @@ export const completeMyProfile = async (req, res, next) => {
     user.profileCompletionRequired = undefined;
     user.profileCompletedAt = now;
     await user.save();
+    if (data.referralCode) {
+      await attachReferral({ user, code: data.referralCode, visitId: data.referralVisitId, source: data.referralVisitId ? "link" : "code_at_signup" });
+    }
     await recordAudit({
       actor: user._id,
       action: "user.profile_completed",

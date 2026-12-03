@@ -22,6 +22,7 @@ import { workerJobRouter } from "./routes/worker-job.routes.js";
 import { catalogueRouter, publicFormRouter } from "./routes/public.routes.js";
 import { paymentRouter } from "./routes/payment.routes.js";
 import { giftCardRouter } from "./routes/gift-card.routes.js";
+import rewardsRouter from "./routes/rewards.routes.js";
 import { handlePayPalWebhook, handleStripeWebhook } from "./controllers/payment.controller.js";
 import { captureError, logger } from "./utils/logger.js";
 import { isDbTimeoutError, isDbUnavailableError } from "./config/mongoose-defaults.js";
@@ -189,6 +190,8 @@ app.use("/api/v1/auth/oauth", limiter(15, 60)); // social login round-trips
 app.use("/api/v1/auth/2fa/verify", limiter(15, 20)); // 2FA code guessing (package E)
 // Guessing gift card codes / coupons
 app.use("/api/v1/gift-cards/check", limiter(15, 20));
+app.use("/api/v1/rewards/ref", limiter(15, 60)); // referral links: no code guessing
+app.use("/api/v1/rewards/me/referral-code", limiter(60, 10));
 app.use("/api/v1/bookings/quote", limiter(15, 200));
 app.use("/api/v1/bookings/cleaner-code", limiter(15, 60)); // no code guessing
 app.use("/api/v1/auth/verify-email", limiter(60, 20));
@@ -207,6 +210,7 @@ app.use("/api/v1/customer", customerInvoiceRouter);
 app.use("/api/v1/customer/series", customerSeriesRouter);
 app.use("/api/v1/payments", paymentRouter);
 app.use("/api/v1/gift-cards", giftCardRouter);
+app.use("/api/v1/rewards", rewardsRouter);
 app.use("/api/v1/admin", adminRouter);
 app.use("/api/v1/worker/jobs", workerJobRouter);
 app.use("/api/v1/worker", workerOnboardingRouter);

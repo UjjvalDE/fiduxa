@@ -405,6 +405,15 @@ export const refundPaymentRecord = (payment, { amountCents, reason = "", by } = 
       },
       { returnDocument: "after" }
     );
+    // Fiduxa Rewards: points of the cleaning follow the refund (never blocks the refund)
+    if (updated?.purpose === "booking" && updated.booking) {
+      try {
+        const { syncPointsAfterRefund } = await import("./rewards.service.js");
+        await syncPointsAfterRefund(updated.booking);
+      } catch (error) {
+        console.error(`Rewards refund sync failed for payment ${updated._id}:`, error.message);
+      }
+    }
     // Keep the caller's document in step (it reads status / refundedCents next)
     if (updated) {
       const values = updated.toObject({ depopulate: true });

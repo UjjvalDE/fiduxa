@@ -118,6 +118,31 @@ export const GIFT_CARDS = {
   maxPerBooking: 3,
 };
 
+// Fiduxa Rewards – customer loyalty points + referrals. Defaults only: the admin
+// changes them under Rewards → Einstellungen (settings section "rewards").
+// Issued points keep the values they were issued with (never retroactive).
+// All three switches start OFF – production enables them step by step.
+export const REWARDS = {
+  enabled: false, // earning points + customer rewards page
+  referralsEnabled: false, // referral links and referral rewards
+  redemptionEnabled: false, // using points at checkout
+  pointsPerEuro: 1, // per full € actually paid for the cleaning service
+  pointValueCents: 5, // 1 point = €0.05 → 100 points = €5
+  minRedeemPoints: 100,
+  maxRedeemPct: 20, // of the cleaning price (after the recurring discount)
+  validityMonths: 12, // per earning entry, from when the points became available
+  minEligibleSpendCents: 0, // bookings paying less earn nothing
+  eligibleServices: [], // empty = every service
+  referrerPoints: 200,
+  friendPoints: 100,
+  attributionDays: 30, // referral link → registration window
+  maxReferralsPerCustomer: 50, // successful referrals per referrer (0 = unlimited)
+  maxPointsPerCustomerPerYear: 0, // cap on earned points per customer and calendar year (0 = none)
+  expiryReminderDays: [30, 7, 0],
+  referralsPerDayReview: 5, // more registrations per referrer and day → review flag
+  termsUrl: "", // approved programme terms – the link is hidden until set
+};
+
 // Tips for the cleaner after a completed job (PayPal). 100 % go to the cleaner –
 // no commission, no fee deducted (Fiduxa carries the PayPal fee). Not revenue.
 export const TIPS = {

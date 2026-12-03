@@ -86,7 +86,10 @@ export const recordWorkerEarning = async (booking) => {
   const grossCents = booking.pricing?.totalCents ?? booking.estimate?.totalCents ?? 0;
   // Cleaner discount code: commission on the undiscounted price, discount from the cleaner's share
   const cleanerDiscountCents = cleanerFundedDiscountCents(booking);
-  const commissionBaseCents = grossCents + cleanerDiscountCents;
+  // Fiduxa Rewards points are paid by Fiduxa, never by the cleaner: the commission
+  // base is the price before the points discount (cleaner pay unchanged by points)
+  const rewardsDiscountCents = booking.pricing?.rewardsDiscountCents ?? 0;
+  const commissionBaseCents = grossCents + cleanerDiscountCents + rewardsDiscountCents;
 
   let amountCents;
   let commissionFields;

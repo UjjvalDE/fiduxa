@@ -73,6 +73,8 @@ const estimateSchema = z.object(propertySchema);
 const discountInputs = {
   promoCode: z.string().trim().max(40).optional(),
   giftCardCodes: z.array(z.string().trim().max(40)).max(5).optional().default([]),
+  // Fiduxa Rewards: pay part with points instead of a promotion (server decides how many)
+  usePoints: z.boolean().optional().default(false),
 };
 
 const quoteSchema = z.object({
@@ -246,6 +248,7 @@ export const createBookingRequest = async (req, res, next) => {
       promoCode: data.promoCode,
       giftCardCodes: data.giftCardCodes,
       contact,
+      usePoints: data.usePoints,
     };
 
     const bookingId = new mongoose.Types.ObjectId();
@@ -487,6 +490,7 @@ export const getQuote = async (req, res, next) => {
       promoCode: data.promoCode,
       giftCardCodes: data.giftCardCodes,
       contact: data.contact,
+      usePoints: data.usePoints,
     });
     return res.json({ success: true, quote: publicQuote(quote) });
   } catch (error) {

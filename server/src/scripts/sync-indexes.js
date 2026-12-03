@@ -15,6 +15,8 @@ const modelFiles = [
   "user", "booking", "availability-slot", "payment", "promotion", "promotion-redemption", "personal-code",
   "gift-card", "gift-card-transaction", "review", "booking-message", "payout", "audit-log", "business-request",
   "contact-message", "settings", "reservation-lock", "counter",
+  // Fiduxa Rewards
+  "reward-account", "reward-transaction", "reward-reservation", "referral", "referral-visit", "reward-campaign", "reward-flag",
 ];
 for (const f of modelFiles) {
   try {

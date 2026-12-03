@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { adminRewardsRouter } from "./admin-rewards.routes.js";
 import { getFinanceOverview } from "../controllers/admin-finance.controller.js";
 import {
   downloadApplicationCv,
@@ -257,6 +258,8 @@ adminRouter.patch("/contact-messages/:id", updateContactMessage);
 // Payments
 adminRouter.get("/payments", listPayments);
 adminRouter.post("/payments/:id/refund", refundPayment);
+// Fiduxa Rewards & Referrals
+adminRouter.use("/rewards", adminRewardsRouter);
 
 // Audit log
 adminRouter.get("/audit-logs", getAuditLogs);
