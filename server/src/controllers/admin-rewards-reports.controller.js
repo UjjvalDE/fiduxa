@@ -27,14 +27,30 @@ const sumBy = async (Model, match, field) => {
   return row?.n ?? 0;
 };
 
-/** Payments for cleanings of referred customers (net of refunds) */
+/** Payments for cleanings of referred customers made AFTER they were referred (net of refunds) */
 const referredRevenue = async (from, to, unit = null) => {
-  const referred = await Referral.distinct("referred", { status: { $ne: "rejected" } });
-  if (!referred.length) return unit ? [] : 0;
-  const match = { purpose: "booking", customer: { $in: referred }, status: { $in: ["paid", "partially_refunded", "refunded"] }, paidAt: { $gte: from, $lte: to } };
-  const net = { $subtract: ["$amountCents", { $ifNull: ["$refundedCents", 0] }] };
-  if (!unit) return sumBy(Payment, match, net);
-  return Payment.aggregate([{ $match: match }, { $group: { _id: { $dateToString: { format: unit, date: "$paidAt", timezone: TZ } }, n: { $sum: net } } }]);
+  const referrals = await Referral.find({ status: { $ne: "rejected" } }).select("referred registeredAt").lean();
+  if (!referrals.length) return unit ? [] : 0;
+  const since = new Map(referrals.map((r) => [String(r.referred), r.registeredAt]));
+  const payments = await Payment.find({
+    purpose: "booking",
+    customer: { $in: referrals.map((r) => r.referred) },
+    status: { $in: ["paid", "partially_refunded", "refunded"] },
+    paidAt: { $gte: from, $lte: to },
+  })
+    .select("customer paidAt amountCents refundedCents")
+    .lean();
+  const counted = payments.filter((p) => p.paidAt >= since.get(String(p.customer)));
+  const net = (p) => Math.max(0, (p.amountCents ?? 0) - (p.refundedCents ?? 0));
+  if (!unit) return counted.reduce((n, p) => n + net(p), 0);
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  const buckets = new Map();
+  for (const p of counted) {
+    const day = fmt.format(p.paidAt); // YYYY-MM-DD
+    const key = unit === "%Y-%m" ? day.slice(0, 7) : day;
+    buckets.set(key, (buckets.get(key) ?? 0) + net(p));
+  }
+  return [...buckets].map(([_id, n]) => ({ _id, n }));
 };
 
 const series = async (from, to, unit) => {
