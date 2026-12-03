@@ -1,8 +1,9 @@
 // Cleaner profile helpers: availability / holidays, public stats, public card.
 import Booking from "../models/booking.model.js";
 import Review from "../models/review.model.js";
-import { slotStartInstant, slotStartTime } from "../utils/helpers.js";
+import { slotStartTime } from "../utils/helpers.js";
 import { isAutoMode } from "./assignment-mode.js";
+import { reliabilityScore, upheldComplaintJobs } from "./reliability.service.js";
 
 const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm || "0:0").split(":").map(Number);
@@ -100,9 +101,9 @@ export const MISMATCH_MESSAGES = {
 
 const round1 = (n) => Math.round(n * 10) / 10;
 
-/** Ratings, reliability and punctuality of a cleaner */
+/** Ratings and reliability of a cleaner */
 export const getWorkerStats = async (workerId) => {
-  const [ratingAgg, completed, released] = await Promise.all([
+  const [ratingAgg, completed, released, complaintsBy] = await Promise.all([
     Review.aggregate([
       { $match: { worker: workerId, hidden: false } },
       {
@@ -117,22 +118,18 @@ export const getWorkerStats = async (workerId) => {
       },
     ]),
     Booking.find({ assignedWorker: workerId, status: "completed" })
-      .select("preferredDate slot job.startedAt customer")
+      .select("customer")
       .lean(),
     Booking.countDocuments({ "jobOffer.releasedBy": workerId }),
+    upheldComplaintJobs([workerId]),
   ]);
 
   const r = ratingAgg[0];
-  const timed = completed.filter((b) => b.job?.startedAt);
-  const onTime = timed.filter(
-    (b) => new Date(b.job.startedAt).getTime() <= slotStartInstant(b.preferredDate, b.slot).getTime() + 15 * 60 * 1000
-  ).length;
+  const complaints = complaintsBy.get(String(workerId)) ?? 0;
 
   const customerCounts = new Map();
   for (const b of completed) customerCounts.set(String(b.customer), (customerCounts.get(String(b.customer)) ?? 0) + 1);
   const repeatCustomers = [...customerCounts.values()].filter((n) => n > 1).length;
-
-  const commitments = completed.length + released;
 
   return {
     ratingAvg: r ? round1(r.avg) : null,
@@ -146,10 +143,10 @@ export const getWorkerStats = async (workerId) => {
       : null,
     jobsCompleted: completed.length,
     jobsHandedBack: released,
-    // Share of accepted jobs that were actually done (null until there is data)
-    reliabilityPct: commitments > 0 ? Math.round((completed.length / commitments) * 100) : null,
-    // Started at most 15 minutes after the slot start
-    punctualityPct: timed.length > 0 ? Math.round((onTime / timed.length) * 100) : null,
+    // Jobs with an upheld complaint (resolved, not rejected)
+    complaintsUpheld: complaints,
+    // Jobs without a cancellation by the cleaner and without an upheld complaint (see reliabilityScore)
+    reliabilityPct: reliabilityScore({ completed: completed.length, cancelled: released, complaints }),
     repeatCustomers,
   };
 };

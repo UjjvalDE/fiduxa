@@ -11,7 +11,7 @@ import Review from "../models/review.model.js";
 import User from "../models/user.model.js";
 import { COMMISSION_TIER_ORDER, WORKER_PAY } from "../config/pricing.js";
 import { recordAudit } from "./audit.service.js";
-import { activeStrikes, reliabilityView } from "./reliability.service.js"; // [E]
+import { activeStrikes, reliabilityScore, reliabilityView, upheldComplaintJobs } from "./reliability.service.js"; // [E]
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const clamp01 = (n) => Math.min(1, Math.max(0, n));
@@ -22,10 +22,11 @@ const clamp01 = (n) => Math.min(1, Math.max(0, n));
  *   cleaning is not a delivered cleaning).
  * - verifiedReviews / ratingAvg: visible (non-hidden) reviews only – rejected
  *   disputes keep counting, approved disputes are hidden and do not.
- * - reliabilityPct: completed / (completed + handed back), null until data.
+ * - reliabilityPct: jobs without a cleaner cancellation or upheld complaint
+ *   (reliabilityScore) – shown and used in the trust score, NOT for tiers.
  */
 export const commissionCounters = async (workerId) => {
-  const [ratingAgg, completed, refunded, released] = await Promise.all([
+  const [ratingAgg, completed, refunded, released, complaintsBy] = await Promise.all([
     Review.aggregate([
       { $match: { worker: workerId, hidden: false } },
       { $group: { _id: null, avg: { $avg: "$rating" }, count: { $sum: 1 } } },
@@ -33,23 +34,24 @@ export const commissionCounters = async (workerId) => {
     Booking.countDocuments({ assignedWorker: workerId, status: "completed" }),
     Booking.countDocuments({ assignedWorker: workerId, status: "completed", "payment.status": "refunded" }),
     Booking.countDocuments({ "jobOffer.releasedBy": workerId }),
+    upheldComplaintJobs([workerId]),
   ]);
   const r = ratingAgg[0];
   const jobsCompleted = Math.max(0, completed - refunded);
-  const commitments = jobsCompleted + released;
   return {
     jobsCompleted,
     verifiedReviews: r?.count ?? 0,
     // Exact average for eligibility checks (display rounds to 1 decimal)
     ratingAvg: r ? r.avg : null,
-    reliabilityPct: commitments > 0 ? Math.round((jobsCompleted / commitments) * 100) : null,
+    // Same score as on the profile (all completed jobs – a refund after a complaint is counted via the complaint)
+    reliabilityPct: reliabilityScore({ completed, cancelled: released, complaints: complaintsBy.get(String(workerId)) ?? 0 }),
   };
 };
 
 /** Batch version of commissionCounters – one aggregation per metric for N workers. */
 export const commissionCountersBatch = async (workerIds) => {
   const ids = workerIds.map((id) => (typeof id === "string" ? new mongoose.Types.ObjectId(id) : id));
-  const [ratings, completed, refunded, released] = await Promise.all([
+  const [ratings, completed, refunded, released, complaintsBy] = await Promise.all([
     Review.aggregate([
       { $match: { worker: { $in: ids }, hidden: false } },
       { $group: { _id: "$worker", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
@@ -66,6 +68,7 @@ export const commissionCountersBatch = async (workerIds) => {
       { $match: { "jobOffer.releasedBy": { $in: ids } } },
       { $group: { _id: "$jobOffer.releasedBy", count: { $sum: 1 } } },
     ]),
+    upheldComplaintJobs(ids),
   ]);
   const by = (rows) => new Map(rows.map((r) => [String(r._id), r]));
   const ratingBy = by(ratings);
@@ -76,13 +79,17 @@ export const commissionCountersBatch = async (workerIds) => {
   for (const id of ids) {
     const key = String(id);
     const r = ratingBy.get(key);
-    const jobsCompleted = Math.max(0, (completedBy.get(key)?.count ?? 0) - (refundedBy.get(key)?.count ?? 0));
-    const commitments = jobsCompleted + (releasedBy.get(key)?.count ?? 0);
+    const completedAll = completedBy.get(key)?.count ?? 0;
+    const jobsCompleted = Math.max(0, completedAll - (refundedBy.get(key)?.count ?? 0));
     result.set(key, {
       jobsCompleted,
       verifiedReviews: r?.count ?? 0,
       ratingAvg: r ? r.avg : null,
-      reliabilityPct: commitments > 0 ? Math.round((jobsCompleted / commitments) * 100) : null,
+      reliabilityPct: reliabilityScore({
+        completed: completedAll,
+        cancelled: releasedBy.get(key)?.count ?? 0,
+        complaints: complaintsBy.get(key) ?? 0,
+      }),
     });
   }
   return result;

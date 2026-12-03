@@ -529,9 +529,12 @@ export interface WorkerStats {
   ratingCount: number;
   ratingDetails: { punctuality: number | null; quality: number | null; friendliness: number | null } | null;
   jobsCompleted: number;
+  /** Cancelled by the cleaner: handed back, emergency, no-show */
   jobsHandedBack: number;
+  /** Jobs with an upheld (resolved) complaint */
+  complaintsUpheld?: number;
+  /** Jobs without a cancellation by the cleaner and without an upheld complaint */
   reliabilityPct: number | null;
-  punctualityPct: number | null;
   repeatCustomers: number;
 }
 

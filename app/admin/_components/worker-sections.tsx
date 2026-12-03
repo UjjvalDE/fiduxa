@@ -84,9 +84,9 @@ export function WorkerStatsTiles({ stats }: { stats: WorkerStats | null | undefi
         )}
       </Tile>
       <Tile label={t.reliability} value={pct(stats.reliabilityPct)} hint={p.reliabilityHint} />
-      <Tile label={t.punctuality} value={pct(stats.punctualityPct)} hint={p.punctualityHint} />
       <Tile label={t.jobsCompleted} value={f.number(stats.jobsCompleted)} />
       <Tile label={t.jobsHandedBack} value={f.number(stats.jobsHandedBack)} hint={t.jobsHandedBackHint} />
+      <Tile label={t.complaintsUpheld} value={f.number(stats.complaintsUpheld ?? 0)} hint={t.complaintsUpheldHint} />
       <Tile label={t.repeatCustomers} value={f.number(stats.repeatCustomers)} hint={t.repeatCustomersHint} />
     </div>
   );

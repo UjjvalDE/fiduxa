@@ -14,7 +14,6 @@ import {
   Lightbulb,
   ShieldCheck,
   Star,
-  Timer,
   UserRound,
   Wallet,
 } from 'lucide-react';
@@ -212,8 +211,6 @@ function useHints(data: WorkerOverview): Hint[] {
 
   if (stats) {
     if (stats.reliabilityPct != null && stats.reliabilityPct < 90) hints.push({ text: t.hints.reliabilityLow(stats.reliabilityPct) });
-    else if (stats.punctualityPct != null && stats.punctualityPct < 85)
-      hints.push({ text: t.hints.punctualityLow(stats.punctualityPct) });
 
     const rating = stats.ratingAvg != null && stats.ratingCount > 0 ? stats.ratingAvg : null;
     const r = rating != null ? f.number(rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '';
@@ -345,7 +342,7 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
             {t.toPerformance} <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <StatTile
             icon={Star}
             label={t.rating}
@@ -362,7 +359,6 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
             hint={stats?.ratingCount ? pm.ratingsCount(stats.ratingCount) : undefined}
           />
           <StatTile icon={ShieldCheck} label={pm.reliability} value={pct(stats?.reliabilityPct)} hint={pm.reliabilityHint} />
-          <StatTile icon={Timer} label={pm.punctuality} value={pct(stats?.punctualityPct)} hint={pm.punctualityHint} />
           <StatTile icon={CheckCircle2} label={t.jobsCompleted} value={f.number(stats?.jobsCompleted ?? 0)} />
         </div>
       </section>

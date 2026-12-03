@@ -261,7 +261,6 @@ export function CleanerProfileView({ id }: { id: string }) {
               </div>
               <div className="mt-3 grid gap-3">
                 <PercentTile label={tp.reliability} value={stats.reliabilityPct} hint={tp.reliabilityHint} icon={BadgeCheck} noData={t.profile.noData} />
-                <PercentTile label={tp.punctuality} value={stats.punctualityPct} hint={tp.punctualityHint} icon={Clock} noData={t.profile.noData} />
                 <div className="grid grid-cols-2 gap-3">
                   <NumberTile label={t.profile.jobsLabel} value={stats.jobsCompleted} icon={Sparkles} />
                   <NumberTile label={tp.repeatCustomers} value={stats.repeatCustomers} icon={Repeat} />

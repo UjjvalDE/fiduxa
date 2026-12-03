@@ -2,6 +2,7 @@
 // RELIABILITY.strikeLimit strikes within RELIABILITY.strikeWindowDays pause the
 // cleaner (workerStatus stays "approved", reliability.pausedAt is set) until an
 // admin lifts the pause. Paused cleaners see no open jobs and get no offers.
+import Complaint from "../models/complaint.model.js";
 import User from "../models/user.model.js";
 import { RELIABILITY } from "../config/pricing.js";
 import { DAY_MS, escapeHtml } from "../utils/helpers.js";
@@ -9,6 +10,32 @@ import { recordAudit } from "./audit.service.js";
 import { emailLayout, sendRawEmail, trySend } from "./email.service.js";
 
 const STRIKES_FOR = { late_release: () => RELIABILITY.strikesPerLateRelease ?? 1, no_show: () => RELIABILITY.strikesPerNoShow ?? 2, other: () => 1 };
+
+/**
+ * Reliability score in % (shown to cleaners, customers and admins; part of the
+ * internal trust score – NOT used for commission tiers):
+ *   jobs without a problem / jobs taken on
+ * - taken on  = completed jobs + jobs the cleaner cancelled (handed back,
+ *               "can't make it" emergency, no-show → booking.jobOffer.releasedBy)
+ * - problems  = those cancellations + jobs with an upheld complaint
+ *               (status "resolved"; rejected and still open complaints don't count)
+ * null until there is any data.
+ */
+export const reliabilityScore = ({ completed = 0, cancelled = 0, complaints = 0 }) => {
+  const takenOn = completed + cancelled;
+  if (takenOn <= 0) return null;
+  return Math.round((Math.max(0, completed - complaints) / takenOn) * 100);
+};
+
+/** Upheld complaints per cleaner, counted per job (two complaints on one job = one problem) */
+export const upheldComplaintJobs = async (workerIds) => {
+  const rows = await Complaint.aggregate([
+    { $match: { worker: { $in: workerIds }, status: "resolved" } },
+    { $group: { _id: { worker: "$worker", booking: "$booking" } } },
+    { $group: { _id: "$_id.worker", count: { $sum: 1 } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r.count]));
+};
 
 /** Strikes that still count (inside the rolling window) */
 export const activeStrikes = (user, now = Date.now()) => {

@@ -361,6 +361,37 @@ r = await call("GET", "/worker/performance", null, custT);
 check("customer cannot read cleaner performance → 403", r.status === 403, r.status);
 
 server.close();
+// ---------- Reliability score: cleaner cancellations + upheld complaints ----------
+{
+  const { reliabilityScore } = await import(ROOT + "/src/services/reliability.service.js");
+  const { getWorkerStats } = await import(ROOT + "/src/services/worker-profile.service.js");
+  const { default: Complaint } = await import(ROOT + "/src/models/complaint.model.js");
+  check("reliability formula: 20 done → 100 %", reliabilityScore({ completed: 20, cancelled: 0, complaints: 0 }) === 100);
+  check("reliability formula: 18 done + 2 cancelled → 90 %", reliabilityScore({ completed: 18, cancelled: 2, complaints: 0 }) === 90);
+  check("reliability formula: 20 done, 1 upheld complaint → 95 %", reliabilityScore({ completed: 20, cancelled: 0, complaints: 1 }) === 95);
+  check("reliability formula: no data → null", reliabilityScore({}) === null);
+
+  const completedAll = await Booking.countDocuments({ assignedWorker: anna._id, status: "completed" });
+  const cancelledByAnna = await Booking.countDocuments({ "jobOffer.releasedBy": anna._id });
+  const before = (await commissionCounters(anna._id)).reliabilityPct;
+  check("reliability before complaints matches the formula", before === reliabilityScore({ completed: completedAll, cancelled: cancelledByAnna, complaints: 0 }), { before, completedAll, cancelledByAnna });
+
+  const jobADoc = await Booking.findById(jobA).select("customer").lean();
+  const base = { booking: jobA, customer: jobADoc.customer, worker: anna._id, category: "quality", description: "Küche war nicht sauber." };
+  await Complaint.create([{ ...base, status: "rejected" }, { ...base, status: "open" }, { ...base, status: "in_review" }]);
+  const afterUndecided = (await commissionCounters(anna._id)).reliabilityPct;
+  check("rejected / open / in-review complaints do not lower reliability", afterUndecided === before, { before, afterUndecided });
+
+  await Complaint.create([{ ...base, status: "resolved" }, { ...base, status: "resolved" }]);
+  const expected = reliabilityScore({ completed: completedAll, cancelled: cancelledByAnna, complaints: 1 });
+  const afterUpheld = (await commissionCounters(anna._id)).reliabilityPct;
+  check("upheld complaints lower reliability, counted once per job", afterUpheld === expected && afterUpheld < before, { before, afterUpheld, expected });
+
+  const stats = await getWorkerStats(anna._id);
+  check("profile stats show the same score and no punctuality %", stats.reliabilityPct === afterUpheld && stats.complaintsUpheld === 1 && !("punctualityPct" in stats), stats);
+  await Complaint.deleteMany({ booking: jobA, description: base.description });
+}
+
 const { failures } = summary();
 console.log(failures ? `${failures} check(s) FAILED` : "ALL PASSED");
 process.exit(failures ? 1 : 0);

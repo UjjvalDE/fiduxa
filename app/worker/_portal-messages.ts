@@ -73,9 +73,7 @@ const de = {
         `Bewertung ${rating}. Schau dir die Checkliste bei jedem Einsatz genau an – Gründlichkeit zahlt sich aus.`,
       noRatings: 'Deine ersten Bewertungen kommen nach den ersten Einsätzen. Pünktlich und gründlich – dann läuft es.',
       reliabilityLow: (pct: number) =>
-        `Deine Zuverlässigkeit liegt bei ${pct} %. Gib angenommene Aufträge möglichst nicht zurück – das merken Kundinnen und Kunden.`,
-      punctualityLow: (pct: number) =>
-        `Pünktlichkeit ${pct} %. Plan etwas mehr Fahrzeit ein, damit du pünktlich anfangen kannst.`,
+        `Deine Zuverlässigkeit liegt bei ${pct} %. Sag Einsätze möglichst nicht ab und arbeite gründlich – Absagen und berechtigte Beschwerden senken den Wert.`,
       allGood: 'Dein Profil ist komplett und deine Zahlen sind top. Danke für deine tolle Arbeit!',
     },
     hintAction: { photo: 'Foto hochladen', profile: 'Profil bearbeiten' },
@@ -333,9 +331,7 @@ const en: PortalMessages = {
       ratingLow: (rating) => `Rating ${rating}. Go through the checklist carefully on every job – thoroughness pays off.`,
       noRatings: 'Your first reviews will come after your first jobs. Be on time and thorough – and you are on track.',
       reliabilityLow: (pct) =>
-        `Your reliability is ${pct}%. Try not to hand back jobs you have accepted – customers notice.`,
-      punctualityLow: (pct) =>
-        `Punctuality ${pct}%. Plan a little more travel time so you can start on time.`,
+        `Your reliability is ${pct}%. Avoid cancelling jobs and work thoroughly – cancellations and upheld complaints lower it.`,
       allGood: 'Your profile is complete and your numbers are great. Thank you for your excellent work!',
     },
     hintAction: { photo: 'Upload photo', profile: 'Edit profile' },
@@ -589,9 +585,7 @@ const pl: PortalMessages = {
       ratingLow: (rating) => `Ocena ${rating}. Przy każdym zleceniu dokładnie przejdź listę kontrolną – dokładność się opłaca.`,
       noRatings: 'Pierwsze opinie pojawią się po pierwszych zleceniach. Punktualnie i dokładnie – i wszystko pójdzie dobrze.',
       reliabilityLow: (pct) =>
-        `Twoja niezawodność wynosi ${pct}%. Staraj się nie oddawać przyjętych zleceń – klienci to zauważają.`,
-      punctualityLow: (pct) =>
-        `Punktualność ${pct}%. Zaplanuj więcej czasu na dojazd, aby zacząć punktualnie.`,
+        `Twoja niezawodność wynosi ${pct}%. Unikaj odwoływania zleceń i pracuj dokładnie – odwołania i uzasadnione reklamacje obniżają ten wynik.`,
       allGood: 'Twój profil jest kompletny, a liczby świetne. Dziękujemy za Twoją pracę!',
     },
     hintAction: { photo: 'Dodaj zdjęcie', profile: 'Edytuj profil' },
