@@ -2,7 +2,7 @@
 // options, cleaner pay). They override the defaults in config/pricing.js by
 // mutating those shared objects in place, so every module sees the new values.
 import Settings from "../models/settings.model.js";
-import { FINANCE, GIFT_CARDS, INVOICING, OPERATIONS, PAYMENT_OPTIONS, PRICING, WORKER_PAY } from "../config/pricing.js";
+import { FINANCE, GIFT_CARDS, INVOICING, OPERATIONS, PAYMENT_OPTIONS, PRICING, REWARDS, WORKER_PAY } from "../config/pricing.js";
 import { RELIABILITY, RELIABILITY_DEFAULTS, SECURITY, SECURITY_DEFAULTS, VERIFICATION, VERIFICATION_DEFAULTS } from "../config/pricing.js"; // [E]
 import { EXTRAS } from "../data/catalogue.js";
 import { isPayPalConfigured, isPayPalLive } from "./paypal.service.js";
@@ -18,6 +18,7 @@ const DEFAULTS = {
   payments: { ...PAYMENT_OPTIONS },
   workerPay: clone(WORKER_PAY),
   giftCards: clone(GIFT_CARDS),
+  rewards: clone(REWARDS),
   finance: clone(FINANCE),
   extras: EXTRAS.map((e) => ({ id: e.id, minutes: e.minutes, priceCents: e.priceCents, active: true })),
 };
@@ -85,6 +86,7 @@ export const applySettings = (doc) => {
     ? [...s.verification.requiredDocuments]
     : [...VERIFICATION_DEFAULTS.requiredDocuments];
   // [slot-E-settings-apply]
+  Object.assign(REWARDS, clone(DEFAULTS.rewards), defined(s.rewards));
   // [slot-F-settings-apply]
   const overrides = new Map((s.extras ?? []).map((e) => [e.id, e]));
   for (const extra of EXTRAS) {
@@ -169,13 +171,14 @@ export const settingsView = () => ({
   security: { ...SECURITY },
   verification: { requiredDocuments: [...VERIFICATION.requiredDocuments] },
   // [slot-E-settings-view]
+  rewards: clone(REWARDS),
   // [slot-F-settings-view]
 });
 
 /** Save the admin's settings (sections replace the stored ones) and apply them */
 export const saveSettings = async (data, adminId) => {
   const set = { updatedBy: adminId };
-  for (const section of ["pricing", "booking", "payments", "workerPay", "extras", "giftCards", "finance", "recurring", "invoicing", "reliability", "security", "verification", "policies" /* [slot-sections] */]) {
+  for (const section of ["pricing", "booking", "payments", "workerPay", "extras", "giftCards", "rewards", "finance", "recurring", "invoicing", "reliability", "security", "verification", "policies" /* [slot-sections] */]) {
     if (data[section] !== undefined) set[section] = data[section];
   }
   // Older admin clients send the booking section without bookingTypes: keep the current choice

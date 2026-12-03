@@ -64,6 +64,27 @@ const settingsSchema = new mongoose.Schema(
       stripeEnabled: { type: Boolean },
     },
 
+    rewards: {
+      enabled: { type: Boolean },
+      referralsEnabled: { type: Boolean },
+      redemptionEnabled: { type: Boolean },
+      pointsPerEuro: { type: Number, min: 0, max: 20 },
+      pointValueCents: { type: Number, min: 1, max: 100 },
+      minRedeemPoints: { type: Number, min: 1, max: 100000 },
+      maxRedeemPct: { type: Number, min: 1, max: 100 },
+      validityMonths: { type: Number, min: 1, max: 60 },
+      minEligibleSpendCents: { type: Number, min: 0, max: 1000000 },
+      eligibleServices: { type: [String], default: undefined },
+      referrerPoints: { type: Number, min: 0, max: 100000 },
+      friendPoints: { type: Number, min: 0, max: 100000 },
+      attributionDays: { type: Number, min: 1, max: 365 },
+      maxReferralsPerCustomer: { type: Number, min: 0, max: 10000 },
+      maxPointsPerCustomerPerYear: { type: Number, min: 0, max: 10000000 },
+      expiryReminderDays: { type: [Number], default: undefined },
+      referralsPerDayReview: { type: Number, min: 1, max: 1000 },
+      termsUrl: { type: String, trim: true, maxlength: 300 },
+    },
+
     giftCards: {
       enabled: { type: Boolean },
       presetAmountsCents: { type: [Number], default: undefined },
