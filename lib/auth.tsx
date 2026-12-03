@@ -25,11 +25,22 @@ export const completeProfileHref = (pathname: string | null, search = '') => {
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 
+/** POST /auth/register – referralCode/referralVisitId link a Fiduxa Rewards invitation */
+export interface RegisterData {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  locale?: Locale;
+  referralCode?: string;
+  referralVisitId?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   status: AuthStatus;
   login: (email: string, password: string) => Promise<User>;
-  register: (data: { name: string; email: string; phone?: string; password: string; locale?: Locale }) => Promise<User>;
+  register: (data: RegisterData) => Promise<User>;
   /** Store a token received elsewhere (e.g. after a password change) */
   setToken: (token: string) => Promise<void>;
   logout: () => void;
@@ -96,7 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   }, []);
 
-  const register = useCallback(async (data: { name: string; email: string; phone?: string; password: string; locale?: Locale }) => {
+  const register = useCallback(async (data: RegisterData) => {
     const res = await api.post<AuthResponse>('/auth/register', data);
     setStoredToken(res.token);
     setUser(res.user);

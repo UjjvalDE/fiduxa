@@ -2,11 +2,11 @@
 
 // Transparent price breakdown from the server (never computed in the browser):
 //   Reinigung (X Std. × rate) · Zusatzleistungen · recurring discount ·
-//   promotion · Gesamt inkl. MwSt. (+ contained VAT) · gift cards · Zu zahlen
+//   promotion or Fiduxa Rewards points · Gesamt inkl. MwSt. (+ contained VAT) · gift cards · Zu zahlen
 //
 //   <QuoteBreakdown quote={quote} />                       // POST /bookings/quote
 //   <PricingBreakdown pricing={booking.pricing} estimate={booking.estimate} />
-import { Gift } from 'lucide-react';
+import { Award, Gift } from 'lucide-react';
 
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/config';
@@ -33,6 +33,9 @@ interface BreakdownModel {
   recurringDiscountCents: number;
   promotion: PromotionInfo | null;
   promotionDiscountCents: number;
+  /** Fiduxa Rewards points discount (and the points used, when known) */
+  rewardsDiscountCents: number;
+  rewardsPoints?: number;
   totalCents: number;
   vatRate: number;
   vatCents: number;
@@ -57,6 +60,8 @@ const fromQuote = (quote: Quote): BreakdownModel => ({
   recurringDiscountCents: quote.lines.recurringDiscountCents,
   promotion: quote.promotion,
   promotionDiscountCents: quote.lines.promotionDiscountCents,
+  rewardsDiscountCents: quote.lines.rewardsDiscountCents ?? 0,
+  rewardsPoints: quote.rewards?.applied ? quote.rewards.points : undefined,
   totalCents: quote.lines.totalCents,
   vatRate: quote.lines.vatRate,
   vatCents: quote.lines.vatCents,
@@ -75,6 +80,8 @@ const fromPricing = (pricing: BookingPricing, estimate?: Estimate | null): Break
   recurringDiscountCents: pricing.recurringDiscountCents,
   promotion: pricing.promotion,
   promotionDiscountCents: pricing.promotionDiscountCents,
+  rewardsDiscountCents: pricing.rewardsDiscountCents ?? 0,
+  rewardsPoints: pricing.rewardsPoints || undefined,
   totalCents: pricing.totalCents,
   vatRate: pricing.vatRate,
   vatCents: pricing.vatCents,
@@ -124,6 +131,15 @@ function Breakdown({ model, compact = false }: { model: BreakdownModel; compact?
       {model.recurringDiscountCents > 0 && row(b.recurring, `− ${f.euro(model.recurringDiscountCents)}`, '[&_dd]:text-pine [&_dt]:text-pine')}
       {model.promotion && model.promotionDiscountCents > 0 &&
         row(promotionLabel(model.promotion, t, locale), `− ${f.euro(model.promotionDiscountCents)}`, 'font-semibold [&_dd]:text-pine [&_dt]:text-pine')}
+      {model.rewardsDiscountCents > 0 &&
+        row(
+          <span className="inline-flex items-center gap-1.5">
+            <Award className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {b.rewards}
+          </span>,
+          `− ${f.euro(model.rewardsDiscountCents)}`,
+          'font-semibold [&_dd]:text-pine [&_dt]:text-pine',
+          model.rewardsPoints ? b.rewardsPoints(f.number(model.rewardsPoints)) : undefined
+        )}
 
       <div className={cn('mt-2 border-t border-border pt-2', !showPayable && 'pt-3')}>
         <div className="flex items-baseline justify-between gap-3">

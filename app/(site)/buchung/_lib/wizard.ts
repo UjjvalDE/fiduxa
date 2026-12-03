@@ -54,6 +54,8 @@ export interface Draft {
   durationTouched: boolean;
   /** Pets in the home (null = not answered yet) */
   pets: boolean | null;
+  /** Pay part with Fiduxa Rewards points instead of the promotion (the server decides what applies) */
+  usePoints: boolean;
 }
 
 export interface Contact {
@@ -82,6 +84,7 @@ export const EMPTY_DRAFT: Draft = {
   durationMinutes: null,
   durationTouched: false,
   pets: null,
+  usePoints: false,
 };
 
 export const EMPTY_CONTACT: Contact = { name: '', email: '', phone: '', address: '', accessNotes: '', notes: '' };
@@ -205,6 +208,7 @@ export function loadDraft(): Draft | null {
           : null,
       durationTouched: data.durationTouched === true && typeof data.durationMinutes === 'number',
       pets: typeof data.pets === 'boolean' ? data.pets : null,
+      usePoints: data.usePoints === true,
     };
   } catch {
     return null;

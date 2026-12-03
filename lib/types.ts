@@ -1006,6 +1006,8 @@ export interface Quote {
     /** after recurring discount, before promotion */
     priceCents: number;
     promotionDiscountCents: number;
+    /** Fiduxa Rewards points discount (0 unless the customer chose points) */
+    rewardsDiscountCents?: number;
     /** final price incl. VAT */
     totalCents: number;
     vatRate: number;
@@ -1060,6 +1062,35 @@ export interface Quote {
     remainingAfterCents?: number;
     expiresAt?: string | null;
   }[];
+  /** Fiduxa Rewards: points as an alternative to the promotion (never both) */
+  rewards?: QuoteRewards;
+}
+
+/** Why points cannot be used for this booking */
+export type RewardsReason = 'disabled' | 'login' | 'suspended' | 'service' | 'no_points' | 'below_minimum' | 'price_too_low';
+
+/** Quote → rewards (all values computed by the server) */
+export interface QuoteRewards {
+  enabled: boolean;
+  eligible: boolean;
+  reason: RewardsReason | null;
+  availablePoints: number;
+  minPoints: number;
+  maxPct: number;
+  pointValueCents: number;
+  /** points that would be used */
+  points: number;
+  /** discount those points give */
+  discountCents: number;
+  /** usePoints was sent */
+  requested: boolean;
+  /** points are applied in this quote (promotion dropped) */
+  applied: boolean;
+  /** the promotion the customer would get instead */
+  promotionAlternativeCents: number;
+  better: 'points' | 'promotion' | 'equal' | null;
+  /** price_too_low: most points this price allows */
+  maxPointsForPrice?: number;
 }
 
 /** Stored on bookings created with the quote engine */
@@ -1069,6 +1100,9 @@ export interface BookingPricing {
   priceCents: number;
   promotion: { id: string; kind: PromotionKind; name: string; code: string | null; discountType: DiscountType; discountValue: number; discountCents: number } | null;
   promotionDiscountCents: number;
+  /** Fiduxa Rewards points used for this booking */
+  rewardsPoints?: number;
+  rewardsDiscountCents?: number;
   totalCents: number;
   vatRate: number;
   vatCents: number;
@@ -1903,4 +1937,108 @@ export interface WorkerTipStats {
     payoutPaidAt: string | null;
     status: PayoutStatus;
   }[];
+}
+
+/* ---------- Fiduxa Rewards (customer) ---------- */
+
+/** GET /rewards/program (public) */
+export interface RewardsProgram {
+  enabled: boolean;
+  referralsEnabled: boolean;
+  redemptionEnabled: boolean;
+  pointsPerEuro: number;
+  pointValueCents: number;
+  minRedeemPoints: number;
+  maxRedeemPct: number;
+  validityMonths: number;
+  referrerPoints: number;
+  friendPoints: number;
+  attributionDays: number;
+  termsUrl: string | null;
+}
+
+export type RewardTransactionType =
+  | 'earn'
+  | 'referral_referrer'
+  | 'referral_friend'
+  | 'campaign_bonus'
+  | 'redeem'
+  | 'restore'
+  | 'reverse'
+  | 'expire'
+  | 'adjust_credit'
+  | 'adjust_debit';
+
+export type RewardTransactionStatus = 'pending' | 'available' | 'posted' | 'void' | (string & {});
+export type RewardHoldReason = 'cash' | 'suspended' | 'review' | (string & {});
+export type RewardsFilter = 'all' | 'earned' | 'redeemed' | 'pending' | 'expired';
+
+/** One ledger entry as the customer sees it */
+export interface RewardTransaction {
+  id: string;
+  type: RewardTransactionType;
+  /** + earned / − used */
+  points: number;
+  status: RewardTransactionStatus;
+  holdReason: RewardHoldReason | null;
+  bookingRef: string | null;
+  booking: string | null;
+  description: string;
+  remainingPoints: number | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface RewardAccountSummary {
+  status: 'active' | 'suspended' | (string & {});
+  availablePoints: number;
+  availableValueCents: number;
+  pendingPoints: number;
+  reservedPoints: number;
+  lifetimeEarnedPoints: number;
+  lifetimeRedeemedPoints: number;
+  lifetimeExpiredPoints: number;
+}
+
+/** GET /rewards/me */
+export interface MyRewards {
+  program: RewardsProgram;
+  account: RewardAccountSummary;
+  expiringSoon: { points: number; lots: { points: number; expiresAt: string }[] };
+  recent: RewardTransaction[];
+  referral: { code: string; link: string } | null;
+}
+
+/** GET /rewards/me/transactions */
+export interface RewardTransactionsPage {
+  transactions: RewardTransaction[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}
+
+export type ReferralStatus = 'registered' | 'verified' | 'booked' | 'completed' | 'rewarded' | 'rejected' | (string & {});
+
+/** GET /rewards/me/referrals */
+export interface MyReferrals {
+  totals: { invited: number; registered: number; successful: number; pending: number; points: number };
+  referrals: {
+    id: string;
+    /** privacy name, e.g. "Maria K." */
+    friend: string;
+    registeredAt: string | null;
+    status: ReferralStatus;
+    /** 0 registered … 4 rewarded, −1 not eligible */
+    step: number;
+    rewardedAt: string | null;
+    pointsEarned: number;
+    notEligibleReason: string | null;
+  }[];
+}
+
+/** POST /rewards/ref/visit */
+export interface ReferralVisitResponse {
+  valid: boolean;
+  visitId?: string;
+  code?: string;
+  friendPoints?: number;
+  attributionDays?: number;
 }

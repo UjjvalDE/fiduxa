@@ -39,7 +39,7 @@ export function RegisterView() {
       ) : (
         <>
           <SocialLogin from="register" next={next} />
-          <RegisterForm onSuccess={() => toast.success(t.register.welcome)} />
+          <RegisterForm showReferralField initialReferralCode={params.get('ref')} onSuccess={() => toast.success(t.register.welcome)} />
         </>
       )}
     </AuthShell>

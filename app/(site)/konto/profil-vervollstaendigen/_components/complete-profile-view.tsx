@@ -18,6 +18,8 @@ import { ErrorBox, FormField, inputClass } from '../../../buchung/_components/fo
 import { SubmitButton } from '../../../buchung/_components/auth-forms';
 import { safeNext } from '../../../buchung/_lib/messages';
 import messages from '../_messages';
+import { clearReferral, referralSignupFields } from '../../../_shared/referral-storage';
+import { useRewardsProgram } from '../../../_shared/use-rewards-program';
 
 const BERLIN_PLZ = /^1[0-4]\d{3}$/;
 const validPlz = (v: string) => BERLIN_PLZ.test(v) && Number(v) >= 10115 && Number(v) <= 14199;
@@ -42,6 +44,7 @@ export function CompleteProfileView() {
   const t = useMessages(messages);
   const { locale } = useLocale();
   const { refresh } = useAuth();
+  const program = useRewardsProgram();
   const router = useRouter();
   const params = useSearchParams();
   const rawNext = safeNext(params.get('next'));
@@ -122,7 +125,10 @@ export function CompleteProfileView() {
         acceptTerms: true,
         acceptPrivacy: true,
         marketingOptIn: marketing,
+        // Fiduxa Rewards: invitation link opened before the social sign-up
+        ...referralSignupFields(program?.attributionDays),
       });
+      clearReferral();
       await refresh();
       toast.success(t.saved);
       router.replace(next);
