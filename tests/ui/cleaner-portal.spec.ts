@@ -16,8 +16,9 @@ test('worker home shows jobs or the empty state', async ({ page }) => {
     const empty = page.getByText('Gerade keine offenen Aufträge');
     await expect(card.or(empty).first()).toBeVisible();
   } else {
-    await expect(page.getByRole('heading', { name: 'Dein nächster Einsatz' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Heute/ })).toBeVisible();
+    // (a feedback pop-up may be open and hide the page from role queries)
+    await expect(page.locator('#next-title')).toHaveText('Dein nächster Einsatz');
+    await expect(page.locator('#jobs-title')).toBeVisible();
   }
 });
 
