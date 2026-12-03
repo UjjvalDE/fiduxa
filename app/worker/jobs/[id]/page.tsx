@@ -23,6 +23,7 @@ import {
   Repeat,
   StickyNote,
   Undo2,
+  UserRound,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -954,6 +955,8 @@ function CompleteButton({ finishFrom, onComplete, onUnlock }: { finishFrom: stri
 function JobDetail({ id }: { id: string }) {
   const { data, error, errorStatus, reload, setData } = useApi<{ job: WorkerJobWithSlot }>(`/worker/jobs/${id}`);
   const t = useMessages(messages).job;
+  const tc = useMessages(messages).card;
+  const tOpen = useMessages(messages).open;
   const p = useMessages(portalMessages).jobExtra;
   const c = useMessages(common);
   const cat = useMessages(catalogue);
@@ -1142,8 +1145,77 @@ function JobDetail({ id }: { id: string }) {
             <ListChecks className="h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
             {t.approxSummary(f.hours(job.estimate?.durationMinutes), job.areaM2, conditionLabel)}
           </li>
+          {job.pay && (
+            <li className="flex items-center gap-3">
+              <Wallet className="h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+              <span>
+                {tc.earnLabel}: <strong className="text-pine-dark">{f.euro(job.pay.amountCents)}</strong>{' '}
+                <span className="text-sm text-muted-grey">
+                  (
+                  {job.pay.final
+                    ? tc.earnFinal
+                    : job.pay.basis === 'commission' && job.pay.commissionPct != null
+                      ? tOpen.payAfterCommission(job.pay.commissionPct)
+                      : tc.earnPreview}
+                  )
+                </span>
+              </span>
+            </li>
+          )}
         </ul>
+
+        {/* Customer & address right at the top: needed to get there and to call */}
+        <div className="mt-4 border-t border-border pt-4" aria-labelledby="job-address">
+          <h2 id="job-address" className="sr-only">
+            {t.address}
+          </h2>
+          <p className="flex items-center gap-3 text-base font-semibold text-charcoal">
+            <UserRound className="h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+            {customer.name}
+          </p>
+          <p className="mt-2 flex items-start gap-3 text-base text-charcoal">
+            <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+            <span className="min-w-0 break-words">
+              {customer.address}, {customer.postcode} Berlin
+            </span>
+          </p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <Button asChild variant="outline" className="h-12 text-base">
+              <a href={mapsUrl(customer.address, customer.postcode)} target="_blank" rel="noopener noreferrer">
+                <Navigation className="mr-2 h-5 w-5" aria-hidden="true" />
+                {t.route}
+                <span className="sr-only">{t.newWindow}</span>
+              </a>
+            </Button>
+            {customer.phone && (
+              <Button asChild variant="outline" className="h-12 text-base">
+                <a href={`tel:${customer.phone}`} aria-label={t.call(customer.phone)}>
+                  <Phone className="mr-2 h-5 w-5" aria-hidden="true" />
+                  {customer.phone}
+                </a>
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
+
+      {(customer.accessNotes || job.notes) && (
+        <Section title={t.notes} icon={KeyRound} id="job-notes">
+          {customer.accessNotes && (
+            <div className="mb-3">
+              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.access}</h3>
+              <p className="mt-1 whitespace-pre-line text-base text-charcoal">{customer.accessNotes}</p>
+            </div>
+          )}
+          {job.notes && (
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.customerNotes}</h3>
+              <p className="mt-1 whitespace-pre-line text-base text-charcoal">{job.notes}</p>
+            </div>
+          )}
+        </Section>
+      )}
+
 
       {job.recurring && <RecurringCard recurring={job.recurring} />}
 
@@ -1283,45 +1355,6 @@ function JobDetail({ id }: { id: string }) {
         <p role="status" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {t.cancelledBanner}
         </p>
-      )}
-
-      <Section title={t.address} icon={MapPin} id="job-address">
-        <p className="text-base font-medium text-charcoal">{customer.name}</p>
-        <p className="text-base text-charcoal">
-          {customer.address}, {customer.postcode} Berlin
-        </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <Button asChild variant="outline" className="h-12 text-base">
-            <a href={mapsUrl(customer.address, customer.postcode)} target="_blank" rel="noopener noreferrer">
-              <Navigation className="mr-2 h-5 w-5" aria-hidden="true" />
-              {t.route}
-              <span className="sr-only">{t.newWindow}</span>
-            </a>
-          </Button>
-          <Button asChild variant="outline" className="h-12 text-base">
-            <a href={`tel:${customer.phone}`} aria-label={t.call(customer.phone)}>
-              <Phone className="mr-2 h-5 w-5" aria-hidden="true" />
-              {customer.phone}
-            </a>
-          </Button>
-        </div>
-      </Section>
-
-      {(customer.accessNotes || job.notes) && (
-        <Section title={t.notes} icon={KeyRound} id="job-notes">
-          {customer.accessNotes && (
-            <div className="mb-3">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.access}</h3>
-              <p className="mt-1 whitespace-pre-line text-base text-charcoal">{customer.accessNotes}</p>
-            </div>
-          )}
-          {job.notes && (
-            <div>
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-grey">{t.customerNotes}</h3>
-              <p className="mt-1 whitespace-pre-line text-base text-charcoal">{job.notes}</p>
-            </div>
-          )}
-        </Section>
       )}
 
       {job.status !== 'in_progress' && todoSection}
