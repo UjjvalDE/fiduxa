@@ -38,7 +38,7 @@ const { todayInBerlin, DAY_MS } = await import(ROOT + "/src/utils/helpers.js");
 const { expireStaleHolds, ensureDefaultWindows, bumpAvailability } = await import(ROOT + "/src/services/availability.service.js");
 const { alertUnassignedJobs } = await import(ROOT + "/src/services/job-dispatch.service.js");
 const { expireStaleExtraTimeRequests, decideExtension } = await import(ROOT + "/src/services/extra-time.service.js");
-const { OPERATIONS } = await import(ROOT + "/src/config/pricing.js");
+const { OPERATIONS, RECURRING } = await import(ROOT + "/src/config/pricing.js");
 
 await connectDB();
 await User.db.dropDatabase();
@@ -298,6 +298,7 @@ if (series) {
   const oq = occurrenceQuote(series.template);
   check("occurrence price = first booking price before promotions (same recurring discount)", oq.lines.totalCents === doc.pricing.priceCents && oq.lines.recurringDiscountCents === doc.pricing.recurringDiscountCents,
     { occ: oq.lines.totalCents, first: doc.pricing.priceCents });
+  RECURRING.generateDaysAhead = 14; // these checks use the plan lead time of 14 days (default is now 5)
   await generateDueOccurrences();
   const occ = await Booking.findOne({ series: series._id, seriesIndex: 1 });
   check("next occurrence generated one week later at the same time", occ && occ.preferredDate.getTime() === dateOf(11).getTime() && occ.slot === "14:00", occ && { d: occ.preferredDate, s: occ.slot });
@@ -382,6 +383,7 @@ check("two parallel 'on the way' taps → both 200, exactly one customer mail", 
       template: { ...src.template, paymentMethod: "invoice", startTime }, nextDate: dateOf(nextOffset), status: "active",
     });
   process.env.PAYMENT_REQUIRE_ONLINE = "1";
+  RECURRING.generateDaysAhead = 14; // these checks use the plan lead time of 14 days (default is now 5)
   const s1 = await mk(13, "16:00");
   await generateDueOccurrences();
   const o1 = await Booking.findOne({ series: s1._id });

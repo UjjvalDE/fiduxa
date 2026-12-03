@@ -22,7 +22,7 @@ const { default: Settings } = await import(ROOT + "/src/models/settings.model.js
 const { default: AuditLog } = await import(ROOT + "/src/models/audit-log.model.js");
 const { loadSettings } = await import(ROOT + "/src/services/settings.service.js");
 const { generateDueOccurrences } = await import(ROOT + "/src/jobs/recurring.js");
-const { OPERATIONS } = await import(ROOT + "/src/config/pricing.js");
+const { OPERATIONS, RECURRING } = await import(ROOT + "/src/config/pricing.js");
 const { todayInBerlin, DAY_MS } = await import(ROOT + "/src/utils/helpers.js");
 
 await connectDB();
@@ -123,6 +123,7 @@ r = await call("POST", "/admin/bookings", { ...manual, frequency: "monthly" }, a
 check("one-time only: manual office booking with a recurring frequency → 422", notOffered(r), r.body);
 
 // Running plan keeps working
+RECURRING.generateDaysAhead = 14; // these checks use the plan lead time of 14 days (default is now 5)
 r = await generateDueOccurrences();
 const occ = await Booking.findOne({ series: plan._id, seriesIndex: 1 });
 check("existing weekly plan still generates its next occurrence", occ && occ.status === "confirmed" && occ.frequency === "weekly", { r, occ: occ && occ.status });
