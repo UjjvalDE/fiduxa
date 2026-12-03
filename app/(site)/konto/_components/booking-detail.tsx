@@ -7,12 +7,14 @@ import {
   ArrowRight,
   BadgeCheck,
   Banknote,
+  CalendarDays,
   CalendarPlus,
   Circle,
   CircleCheck,
   CircleX,
   CreditCard,
   LoaderCircle,
+  MapPin,
   MessageSquare,
   PawPrint,
   Repeat,
@@ -232,11 +234,20 @@ export function BookingDetail({ id }: { id: string }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="!m-0 !text-2xl !leading-tight sm:!text-3xl">{tc.services[booking.serviceId] ?? booking.serviceId}</h1>
-            {awaiting ? <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.awaiting.badge}</span> : <StatusBadge kind="booking" status={booking.status} />}
-            {isWaitingForCleaner(booking) && (
+            {awaiting ? (
+              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.awaiting.badge}</span>
+            ) : isWaitingForCleaner(booking) ? (
+              // One clear badge instead of a green "confirmed" next to an amber "waiting"
               <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.cleaner.waitingBadge}</span>
+            ) : (
+              <StatusBadge kind="booking" status={booking.status} />
             )}
-            {booking.payment && !isLegacy && booking.status !== 'expired' && <StatusBadge kind="payment" status={booking.payment.status} />}
+            {booking.payment && !isLegacy && booking.status !== 'expired' && (
+            // "Offen" alone is ambiguous – say that it is about the payment
+            <span className="inline-flex items-center gap-1 text-xs text-muted-grey">
+              {t.payment.title}: <StatusBadge kind="payment" status={booking.payment.status} />
+            </span>
+          )}
             {(booking as BookingWithSeries).series && (
               <Link
                 href="/konto/putzplan"
@@ -246,6 +257,35 @@ export function BookingDetail({ id }: { id: string }) {
               </Link>
             )}
           </div>
+          <ul className="m-0 mt-3 grid list-none gap-1.5 p-0 text-base text-charcoal">
+            {booking.preferredDate && (
+              <li className="flex items-start gap-2">
+                <CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+                <span>
+                  <strong className="text-pine-dark">{f.dateLong(booking.preferredDate)}</strong>
+                  {' · '}
+                  <span className="tabular-nums">{slotRange(f, booking.slot, booking.slotEnd, booking.estimate?.durationMinutes)}</span>
+                </span>
+              </li>
+            )}
+            {booking.customerDetails?.address && (
+              <li className="flex items-start gap-2">
+                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  {booking.customerDetails.address}, {booking.customerDetails.postcode} {t.detail.city}
+                </span>
+              </li>
+            )}
+            {worker && ['confirmed', 'in_progress', 'completed'].includes(booking.status) && (
+              <li className="flex items-start gap-2">
+                <UserRound className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden="true" />
+                <span>
+                  <span className="text-muted-grey">{t.cleaner.title}:</span>{' '}
+                  <strong className="text-pine-dark">{detail.cleaner?.firstName ?? firstName(worker.name)}</strong>
+                </span>
+              </li>
+            )}
+          </ul>
           <p className="mb-0 mt-2 text-sm text-muted-grey">
             {t.detail.reference} <strong className="text-pine-dark">{booking.reference}</strong> · {t.detail.bookedAt(f.dateTime(booking.createdAt))}
           </p>
@@ -288,9 +328,21 @@ export function BookingDetail({ id }: { id: string }) {
 
       {payNow && <PayNowCard booking={booking} onHoldExpired={onHoldExpired} />}
       {expired && <ExpiredCard />}
+      {/* No cleaner free: the customer has to pick another slot – show it before the details */}
+      {!worker && booking.status === 'confirmed' && booking.assignment?.state === 'needs_attention' && (
+        <section role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-900">
+          <p className="m-0 font-bold">{t.cleaner.needsAttentionTitle}</p>
+          <p className="mb-3 mt-1">{t.cleaner.needsAttentionText}</p>
+          <Link href={`/konto/buchungen/${encodeURIComponent(String(booking._id))}/termin-waehlen`} className="button button-small">
+            {t.cleaner.needsAttentionCta}
+          </Link>
+        </section>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 content-start gap-5">
+          {/* Things to decide first (price change), then review/tip after the cleaning */}
+          <CustomerAdjustments booking={booking} onChanged={load} />
           <ReviewSection
             bookingId={booking._id}
             cleanerName={detail.cleaner?.firstName ?? (worker ? firstName(worker.name) : '')}
@@ -309,9 +361,6 @@ export function BookingDetail({ id }: { id: string }) {
             canTip={Boolean(detail.canTip)}
             options={detail.tipOptions ?? null}
           />
-          {booking.status !== 'cancelled' && booking.status !== 'expired' && booking.status !== 'payment_pending' && <ComplaintSection bookingId={booking._id} />}
-          <CustomerAdjustments booking={booking} onChanged={load} />
-          <ExtensionRequest bookingId={booking._id} extension={detail.extension} onChanged={load} />
           <ShiftTimeCard shift={detail.shiftTime} audience="customer" />
           <Card title={t.detail.appointmentTitle}>
             <dl className="m-0 grid gap-4 sm:grid-cols-2">
@@ -383,6 +432,9 @@ export function BookingDetail({ id }: { id: string }) {
             )}
           </Card>
 
+          <ExtensionRequest bookingId={booking._id} extension={detail.extension} onChanged={load} />
+          {booking.status !== 'cancelled' && booking.status !== 'expired' && booking.status !== 'payment_pending' && <ComplaintSection bookingId={booking._id} />}
+
           <div id="nachrichten" className="scroll-mt-28">
             <MessageThread path={`/customer/bookings/${encodeURIComponent(booking._id)}/messages`} viewer="consumer" onRead={onMessagesRead} />
           </div>
@@ -391,15 +443,6 @@ export function BookingDetail({ id }: { id: string }) {
         <div className="grid content-start gap-5">
           {worker && ['confirmed', 'in_progress', 'completed'].includes(booking.status) && (
             <AssignedCleanerCard booking={booking} name={firstName(worker.name)} cleaner={detail.cleaner} />
-          )}
-          {!worker && booking.status === 'confirmed' && booking.assignment?.state === 'needs_attention' && (
-            <section role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-900">
-              <p className="m-0 font-bold">{t.cleaner.needsAttentionTitle}</p>
-              <p className="mb-3 mt-1">{t.cleaner.needsAttentionText}</p>
-              <Link href={`/konto/buchungen/${encodeURIComponent(String(booking._id))}/termin-waehlen`} className="button button-small">
-                {t.cleaner.needsAttentionCta}
-              </Link>
-            </section>
           )}
           {!worker && booking.status === 'confirmed' && booking.assignment?.state !== 'needs_attention' && (
             <section
