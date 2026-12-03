@@ -258,6 +258,82 @@ function AttentionSection({ s, t }: { s: DashboardStats; t: DashboardMessages })
   );
 }
 
+const INACTIVE = ['cancelled', 'expired', 'rejected'];
+
+/** Today's schedule (existing bookings list endpoint) – unassigned jobs are flagged in text */
+function TodaySection({ t }: { t: DashboardMessages }) {
+  const c = useMessages(common);
+  const f = useFormat();
+  const today = berlinToday();
+  const href = `/admin/buchungen?from=${today}&to=${today}&sort=date`;
+  const state = useApi<{ bookings: Booking[]; pagination: Pagination }>(`/admin/bookings?from=${today}&to=${today}&sort=date&limit=30`);
+  const jobs = state.data?.bookings.filter((b) => !INACTIVE.includes(b.status)) ?? [];
+
+  return (
+    <SectionCard
+      id="heute"
+      title={t.today.title}
+      description={t.today.description}
+      className="mb-6"
+      actions={
+        <Link
+          href={href}
+          className="inline-flex items-center gap-1 rounded text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t.today.all} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      }
+    >
+      {state.error && !state.data ? (
+        <ErrorState message={state.error} onRetry={state.reload} />
+      ) : !state.data ? (
+        <ListSkeleton rows={3} />
+      ) : jobs.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-muted-grey">
+          <CalendarCheck className="h-4 w-4 text-pine" aria-hidden="true" />
+          {t.today.empty}
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {jobs.map((b) => {
+            const worker = b.assignedWorker && typeof b.assignedWorker === 'object' ? b.assignedWorker : null;
+            return (
+              <li key={b._id}>
+                <Link
+                  href={`/admin/buchungen/${b._id}`}
+                  className="flex flex-col gap-1 rounded-lg px-2 py-3 hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:gap-4"
+                >
+                  <span className="w-28 shrink-0 font-semibold tabular-nums text-pine-dark">{f.slot(b.slot, b.slotEnd)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-charcoal">{b.customerDetails.name}</span>
+                    <span className="block truncate text-sm text-muted-grey">
+                      {c.services[b.serviceId] ?? b.serviceId} · {b.customerDetails.postcode}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-2 text-sm">
+                    {worker ? (
+                      <span className="inline-flex items-center gap-1 text-charcoal">
+                        <UserCheck className="h-4 w-4 text-pine" aria-hidden="true" />
+                        {worker.name}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t.today.unassigned}
+                      </span>
+                    )}
+                    <StatusBadge kind="booking" status={b.status} />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SectionCard>
+  );
+}
+
 export default function AdminDashboardPage() {
   const t = useMessages(dashboardMessages);
   const c = useMessages(common);
@@ -272,6 +348,8 @@ export default function AdminDashboardPage() {
       {stats.data && <AttentionSection s={stats.data.stats} t={t} />}
 
       <StuckJobsSection />
+
+      <TodaySection t={t} />
 
       {stats.error && !stats.data ? (
         <ErrorState message={stats.error} onRetry={stats.reload} className="mb-8" />

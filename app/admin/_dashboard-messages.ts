@@ -35,6 +35,13 @@ const de = {
     business: 'Neue Gewerbeanfragen',
     messages: 'Neue Nachrichten',
   },
+  today: {
+    title: 'Heute',
+    description: 'Alle Einsätze von heute nach Uhrzeit',
+    empty: 'Heute sind keine Einsätze geplant.',
+    unassigned: 'Nicht zugewiesen',
+    all: 'Alle von heute',
+  },
   attention: {
     title: 'Braucht Aufmerksamkeit',
     allClear: 'Alles erledigt – gerade ist nichts offen.',
@@ -87,6 +94,13 @@ const en: DashboardMessages = {
     business: 'New business requests',
     messages: 'New messages',
   },
+  today: {
+    title: 'Today',
+    description: 'All of today’s jobs by start time',
+    empty: 'No jobs are planned for today.',
+    unassigned: 'Not assigned',
+    all: 'All of today',
+  },
   attention: {
     title: 'Needs attention',
     allClear: 'All done – nothing is open right now.',
@@ -136,6 +150,13 @@ const pl: DashboardMessages = {
     workersPending: 'Osoby sprzątające w weryfikacji',
     business: 'Nowe zapytania firmowe',
     messages: 'Nowe wiadomości',
+  },
+  today: {
+    title: 'Dziś',
+    description: 'Wszystkie dzisiejsze zlecenia według godziny',
+    empty: 'Na dziś nie zaplanowano zleceń.',
+    unassigned: 'Nieprzypisane',
+    all: 'Wszystkie z dziś',
   },
   attention: {
     title: 'Wymaga uwagi',

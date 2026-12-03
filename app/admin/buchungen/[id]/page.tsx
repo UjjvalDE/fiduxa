@@ -186,8 +186,15 @@ export default function AdminBookingDetailPage({ params }: { params: { id: strin
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+      {/* Phones: status + assignment first (they were below the whole booking);
+          desktop: unchanged – main column left, actions on top of the right column */}
+      <div className="grid gap-4 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+        <div className="space-y-4 lg:col-start-3 lg:row-start-1">
+          <StatusActions booking={b} onChanged={reload} />
+          <AssignWorker booking={b} onChanged={reload} />
+        </div>
+
+        <div className="space-y-4 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <SectionCard id="kunde" title={t.detail.customerSection}>
             <InfoList
               items={[
@@ -292,9 +299,7 @@ export default function AdminBookingDetailPage({ params }: { params: { id: strin
           <MessageThread path={`/admin/bookings/${b._id}/messages`} viewer="admin" />
         </div>
 
-        <div className="space-y-4">
-          <StatusActions booking={b} onChanged={reload} />
-          <AssignWorker booking={b} onChanged={reload} />
+        <div className="space-y-4 lg:col-start-3 lg:row-start-2">
           <BookingPricingCard booking={b} />
           <BookingPaymentCard booking={b} onChanged={reload} />
           <PriceAdjustmentsCard booking={b} onChanged={reload} />
