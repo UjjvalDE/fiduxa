@@ -3,7 +3,7 @@ import { defineMessages } from '@/lib/i18n/config';
 
 const de = {
   title: 'Übersicht',
-  description: 'Was heute ansteht und wo Handlungsbedarf besteht.',
+  description: 'Dein Geschäft auf einen Blick – Neues und offene Aufgaben findest du unter „Neuigkeiten“.',
   loadingKpis: 'Kennzahlen werden geladen',
   groups: {
     bookings: 'Buchungen & Einsätze',
@@ -62,7 +62,7 @@ export type DashboardMessages = typeof de;
 
 const en: DashboardMessages = {
   title: 'Overview',
-  description: 'What is happening today and what needs attention.',
+  description: 'Your business at a glance – new events and open to-dos are in “Updates”.',
   loadingKpis: 'Loading key figures',
   groups: {
     bookings: 'Bookings & jobs',
@@ -119,7 +119,7 @@ const en: DashboardMessages = {
 
 const pl: DashboardMessages = {
   title: 'Przegląd',
-  description: 'Co dzieje się dzisiaj i co wymaga uwagi.',
+  description: 'Twoja firma w skrócie – nowości i otwarte zadania znajdziesz w „Nowościach”.',
   loadingKpis: 'Ładowanie wskaźników',
   groups: {
     bookings: 'Rezerwacje i zlecenia',

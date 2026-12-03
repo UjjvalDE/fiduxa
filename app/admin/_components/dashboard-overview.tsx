@@ -1,7 +1,8 @@
 'use client';
 
 // Visual admin overview: welcome card, four KPI cards with 30-day trends,
-// completion meter, monthly revenue vs commission and month/year meters.
+// completion meter next to the Berlin booking map, monthly revenue vs
+// commission and month/year meters.
 // Chart colors come from the validated categorical palette (one per entity);
 // text always uses ink tokens, trends carry an arrow + label (never color alone).
 import Link from 'next/link';
@@ -13,6 +14,7 @@ import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 
 import messages from '../_overview-messages';
+import { BookingMap } from './booking-map';
 import { useApi } from './use-api';
 
 export interface DashboardOverview {
@@ -62,10 +64,12 @@ export function DashboardOverviewSection() {
         <WelcomeCard data={data} />
         <KpiCards data={data} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-6">
+      {/* Completion and the Berlin map side by side, same card size */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CompletionCard data={data} />
-        <RevenueCard data={data} />
+        <BookingMap />
       </div>
+      <RevenueCard data={data} />
     </div>
   );
 }
@@ -252,7 +256,7 @@ function CompletionCard({ data }: { data: DashboardOverview }) {
     { label: t.expired, value: c.expiredPct },
   ];
   return (
-    <section className="rounded-2xl border border-border bg-white p-5 shadow-sm xl:col-span-2" aria-labelledby="completion-title">
+    <section className="rounded-2xl border border-border bg-white p-5 shadow-sm" aria-labelledby="completion-title">
       <h2 id="completion-title" className="text-lg font-bold text-pine-dark">{t.completionTitle}</h2>
       <p className="text-sm text-muted-grey">{t.completionSub}</p>
       <div className="mt-5 flex justify-center">
@@ -300,7 +304,7 @@ function RevenueCard({ data }: { data: DashboardOverview }) {
   const ratio = (v: number | null) => (v == null ? null : `${v.toLocaleString(f.locale, { maximumFractionDigits: 1 })} %`);
 
   return (
-    <section className="rounded-2xl border border-border bg-white p-5 shadow-sm xl:col-span-4" aria-labelledby="revenue-title">
+    <section className="rounded-2xl border border-border bg-white p-5 shadow-sm" aria-labelledby="revenue-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="revenue-title" className="text-lg font-bold text-pine-dark">{t.revenueTitle}</h2>

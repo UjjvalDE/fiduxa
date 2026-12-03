@@ -1,14 +1,16 @@
 'use client';
 
-// Admin overview: where in Berlin the bookings come from. Every Berlin
-// postcode is a faint dot cloud (= the shape of the city); postcodes with
-// bookings glow, bigger = more bookings, the busiest one is orange. Thin lines
-// connect neighbouring booking areas. Data: GET /admin/dashboard/booking-map.
+// Admin overview card: where in Berlin the bookings come from. The city is a
+// soft, blurred silhouette (drawn from all Berlin postcode centres); postcodes
+// with bookings glow on top, bigger = more bookings, the busiest one is orange.
+// Thin lines connect neighbouring booking areas. Sized like the other chart
+// cards. Data: GET /admin/dashboard/booking-map.
 import { useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { defineMessages } from '@/lib/i18n/config';
 import { useFormat, useMessages } from '@/lib/i18n/client';
+import { cn } from '@/lib/utils';
 import { ErrorState } from './states';
 import { useApi } from './use-api';
 
@@ -65,7 +67,7 @@ const messages = defineMessages({
 
 const W = 760;
 const H = 600;
-const PAD = 28;
+const PAD = 40;
 const COS_LAT = Math.cos((52.52 * Math.PI) / 180);
 const CYAN = '#6fd3ee';
 const ORANGE = '#f47b4b';
@@ -76,7 +78,7 @@ const rand = (seed: number) => {
   return x - Math.floor(x);
 };
 
-export function BookingMap() {
+export function BookingMap({ className }: { className?: string }) {
   const t = useMessages(messages);
   const f = useFormat();
   const [days, setDays] = useState(90);
@@ -92,18 +94,20 @@ export function BookingMap() {
     const offX = (W - (maxX - minX) * scale) / 2;
     const offY = (H - (maxY - minY) * scale) / 2;
     const project = (lat: number, lon: number) => ({ x: offX + (lon * COS_LAT - minX) * scale, y: offY + (maxY - lat) * scale });
-    // Faint cloud: a few dots around every postcode centre
-    const cloud = pts.flatMap((p) => {
-      const c = project(p.lat, p.lon);
+    // City silhouette: one soft disc per postcode centre, blurred together
+    const land = pts.map((p) => project(p.lat, p.lon));
+    // A few faint "street light" dots for texture
+    const cloud = pts.flatMap((p, n) => {
+      const c = land[n];
       const seed = Number(p.postcode);
-      return Array.from({ length: 7 }, (_, k) => ({
-        x: c.x + (rand(seed + k * 7.1) - 0.5) * 30,
-        y: c.y + (rand(seed + k * 3.3 + 1) - 0.5) * 30,
-        r: 1 + rand(seed + k) * 2.2,
+      return Array.from({ length: 4 }, (_, k) => ({
+        x: c.x + (rand(seed + k * 7.1) - 0.5) * 34,
+        y: c.y + (rand(seed + k * 3.3 + 1) - 0.5) * 34,
+        r: 0.8 + rand(seed + k) * 1.8,
       }));
     });
     const max = Math.max(1, ...data.areas.map((a) => a.count));
-    const areas = data.areas.map((a, i) => ({ ...a, ...project(a.lat, a.lon), r: 5 + Math.sqrt(a.count / max) * 15, top: i === 0 }));
+    const areas = data.areas.map((a, i) => ({ ...a, ...project(a.lat, a.lon), r: 6 + Math.sqrt(a.count / max) * 16, top: i === 0 }));
     // Constellation lines: each booking area to its nearest booking neighbour
     const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
     const seen = new Set<string>();
@@ -124,25 +128,25 @@ export function BookingMap() {
       seen.add(key);
       lines.push({ x1: a.x, y1: a.y, x2: best.x, y2: best.y });
     }
-    return { cloud, areas, lines };
+    return { land, cloud, areas, lines };
   }, [data]);
 
   return (
-    <section aria-labelledby="booking-map-title" className="mb-6 overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-5">
-        <div>
-          <h2 id="booking-map-title" className="flex items-center gap-2 text-base font-semibold text-pine-dark">
+    <section aria-labelledby="booking-map-title" className={cn('flex flex-col rounded-2xl border border-border bg-white p-5 shadow-sm', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 id="booking-map-title" className="flex items-center gap-2 text-lg font-bold text-pine-dark">
             <MapPin className="h-5 w-5 text-pine" aria-hidden="true" />
             {t.title}
           </h2>
-          <p className="mt-0.5 text-sm text-muted-grey">{t.description}</p>
+          <p className="text-sm text-muted-grey">{t.description}</p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted-grey">
-          {t.period}
+        <label className="flex shrink-0 items-center gap-2 text-sm text-muted-grey">
+          <span className="sr-only">{t.period}</span>
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="min-h-[40px] rounded-lg border border-border bg-white px-3 text-sm text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-[40px] rounded-lg border border-border bg-white px-2.5 text-sm text-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {[30, 90, 365].map((d) => (
               <option key={d} value={d}>
@@ -154,14 +158,26 @@ export function BookingMap() {
       </div>
 
       {error && !data ? (
-        <div className="px-5 pb-5">
+        <div className="mt-4">
           <ErrorState message={error} onRetry={reload} />
         </div>
       ) : (
-        <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_260px]">
-          <div className="relative bg-[#070b3a]">
-            <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={t.mapLabel(geo?.areas.length ?? 0)}>
+        <>
+          <div className="relative mt-4 min-h-[240px] flex-1 overflow-hidden rounded-xl" style={{ background: '#070b3a' }}>
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              preserveAspectRatio="xMidYMid meet"
+              className="absolute inset-0 block h-full w-full"
+              role="img"
+              aria-label={t.mapLabel(geo?.areas.length ?? 0)}
+            >
               <defs>
+                <filter id="map-land-blur" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="24" />
+                </filter>
+                <filter id="map-land-core" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="14" />
+                </filter>
                 <filter id="map-glow" x="-50%" y="-50%" width="200%" height="200%">
                   <feGaussianBlur stdDeviation="4" result="blur" />
                   <feMerge>
@@ -169,25 +185,27 @@ export function BookingMap() {
                     <feMergeNode in="SourceGraphic" />
                   </feMerge>
                 </filter>
-                <radialGradient id="map-vignette" cx="50%" cy="50%" r="65%">
-                  <stop offset="0%" stopColor="#141a5c" />
-                  <stop offset="100%" stopColor="#070b3a" />
-                </radialGradient>
               </defs>
-              <rect width={W} height={H} fill="url(#map-vignette)" />
+              {/* Blurred Berlin: wide soft halo + brighter core */}
+              <g filter="url(#map-land-blur)" opacity={0.95}>
+                {geo?.land.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={46} fill="#1c2a7c" />)}
+              </g>
+              <g filter="url(#map-land-core)" opacity={0.45}>
+                {geo?.land.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={28} fill="#3448a8" />)}
+              </g>
               {geo?.cloud.map((d, i) => (
-                <circle key={i} cx={d.x} cy={d.y} r={d.r} fill="#8fa3d6" opacity={0.28} />
+                <circle key={i} cx={d.x} cy={d.y} r={d.r} fill="#a9b8e8" opacity={0.25} />
               ))}
               {geo?.lines.map((l, i) => (
-                <line key={i} {...l} stroke={CYAN} strokeOpacity={0.35} strokeWidth={1.2} />
+                <line key={i} {...l} stroke={CYAN} strokeOpacity={0.4} strokeWidth={1.6} />
               ))}
               {geo?.areas
                 .slice()
                 .reverse()
                 .map((a) => (
                   <g key={a.postcode} filter="url(#map-glow)">
-                    <circle cx={a.x} cy={a.y} r={a.r + 3} fill={a.top ? ORANGE : CYAN} opacity={0.25} />
-                    <circle cx={a.x} cy={a.y} r={a.r} fill={a.top ? ORANGE : CYAN} stroke="#e8f8ff" strokeOpacity={0.7} strokeWidth={1.5}>
+                    <circle cx={a.x} cy={a.y} r={a.r + 4} fill={a.top ? ORANGE : CYAN} opacity={0.25} />
+                    <circle cx={a.x} cy={a.y} r={a.r} fill={a.top ? ORANGE : CYAN} stroke="#e8f8ff" strokeOpacity={0.7} strokeWidth={2}>
                       <title>{`${a.postcode} ${a.borough} · ${t.bookings(a.count)}`}</title>
                     </circle>
                   </g>
@@ -195,55 +213,59 @@ export function BookingMap() {
             </svg>
             {!data && <div className="absolute inset-0 animate-pulse bg-white/5" aria-hidden="true" />}
             {data && data.areas.length === 0 && (
-              <p className="absolute inset-x-0 bottom-6 text-center text-sm font-medium text-white/80">{t.empty}</p>
+              <p className="absolute inset-x-0 bottom-10 text-center text-sm font-medium" style={{ color: 'rgba(230,236,255,.85)' }}>
+                {t.empty}
+              </p>
             )}
             {/* Legend */}
-            <div className="absolute bottom-3 left-3 flex items-center gap-3 rounded-lg bg-black/40 px-3 py-1.5 text-[11px] font-semibold" style={{ color: "#e6ecff" }}>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-2 w-2 rounded-full" style={{ background: CYAN }} /> {t.legendLow}
+            <div className="absolute bottom-2 left-2 flex items-center gap-2.5 rounded-md bg-black/40 px-2 py-1 text-[10px] font-semibold" style={{ color: '#e6ecff' }}>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: CYAN }} /> {t.legendLow}
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: CYAN }} /> {t.legendHigh}
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-3 w-3 rounded-full" style={{ background: CYAN }} /> {t.legendHigh}
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: ORANGE }} /> {t.legendTop}
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-3 w-3 rounded-full" style={{ background: ORANGE }} /> {t.legendTop}
               </span>
             </div>
-            <span className="absolute bottom-3 right-3 text-[10px]" style={{ color: "rgba(230,236,255,.6)" }}>{data?.attribution}</span>
+            <span className="absolute right-2 top-2 text-[9px]" style={{ color: 'rgba(230,236,255,.55)' }}>
+              {data?.attribution}
+            </span>
           </div>
 
           {/* Top areas – also the text alternative to the map */}
-          <div className="border-t border-border p-5 lg:border-l lg:border-t-0">
-            <h3 className="text-sm font-semibold text-pine-dark">{t.top}</h3>
-            {data && (
-              <p className="mt-0.5 text-xs text-muted-grey">
-                {t.total(data.total)}
-                {data.outside > 0 && ` · ${t.outside(data.outside)}`}
-              </p>
-            )}
-            <ol className="mt-3 space-y-2">
-              {(data?.areas ?? []).slice(0, 8).map((a, i) => (
-                <li key={a.postcode} className="flex items-center gap-3 text-sm">
+          <div className="mt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h3 className="text-sm font-semibold text-charcoal">{t.top}</h3>
+              {data && (
+                <p className="text-xs text-muted-grey">
+                  {t.total(data.total)}
+                  {data.outside > 0 && ` · ${t.outside(data.outside)}`}
+                </p>
+              )}
+            </div>
+            <ol className="mt-2 space-y-1.5">
+              {(data?.areas ?? []).slice(0, 3).map((a, i) => (
+                <li key={a.postcode} className="flex items-center gap-2.5 text-sm">
                   <span
-                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white"
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white"
                     style={{ background: i === 0 ? ORANGE : '#2b8fb0' }}
                     aria-hidden="true"
                   >
                     {i + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-charcoal">
-                      {a.postcode} <span className="font-normal text-muted-grey">{a.borough}</span>
-                    </span>
-                    <span className="block text-xs text-muted-grey">
-                      {t.bookings(a.count)} · {f.euro(a.revenueCents)}
-                    </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-semibold text-charcoal">{a.postcode}</span> <span className="text-muted-grey">{a.borough}</span>
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-grey">
+                    {t.bookings(a.count)} · {f.euro(a.revenueCents)}
                   </span>
                 </li>
               ))}
             </ol>
           </div>
-        </div>
+        </>
       )}
     </section>
   );
