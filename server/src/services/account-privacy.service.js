@@ -5,6 +5,11 @@
 // every personal detail on them is replaced, the account is deactivated and
 // all sessions are invalidated (tokenVersion++).
 import bcrypt from "bcryptjs";
+import RewardAccount from "../models/reward-account.model.js";
+import RewardReservation from "../models/reward-reservation.model.js";
+import RewardTransaction from "../models/reward-transaction.model.js";
+import Referral from "../models/referral.model.js";
+import { releaseReservation } from "./rewards-ledger.service.js";
 import { randomBytes } from "node:crypto";
 
 import Booking from "../models/booking.model.js";
@@ -129,6 +134,8 @@ export const exportUserData = async (user) => {
     giftCards: giftCards.map((g) => ({ ...g, code: g.status === "pending_payment" ? undefined : g.code })),
     personalCodes,
     complaints,
+    // Fiduxa Rewards: balances, every points entry, invitations (friends only by first name + initial)
+    rewards: await rewardsExport(id),
     ...(user.role === "worker" && { assignedJobs, payouts }),
   };
 };
@@ -214,6 +221,14 @@ export const anonymiseUser = async (user, { actorId, reason = "", self = false }
 
   // 4. Personal codes (welcome offer) are revoked
   const codes = (await PersonalCode.updateMany({ customer: id, status: { $in: ["issued", "reserved"] } }, { $set: { status: "revoked" } })).modifiedCount;
+
+  // 4b. Fiduxa Rewards: no more earning/redeeming, referral code removed, open
+  //     reservations released. The points ledger stays (bookkeeping), without
+  //     personal data – it only references the anonymised account.
+  await RewardAccount.updateOne({ customer: id }, { $set: { status: "suspended", suspendedReason: "Account deleted", suspendedAt: new Date(), referralCode: null, notes: [] } });
+  for (const resv of await RewardReservation.find({ customer: id, status: "reserved" }).select("booking").lean()) {
+    await releaseReservation(resv.booking, { reason: "Account deleted" });
+  }
 
   // 5. Gift cards bought by the user: sender data removed (the card itself stays valid for the recipient)
   await GiftCard.updateMany({ purchaser: id }, { $set: { senderName: DELETED_CUSTOMER, senderEmail: "", message: "" } });
@@ -326,4 +341,24 @@ export const purgeSettledPayoutDetails = async () => {
     purged += 1;
   }
   return purged;
+};
+
+/** Fiduxa Rewards part of the data export (GDPR Art. 15/20) */
+const rewardsExport = async (id) => {
+  const [account, transactions, invited, invitedBy] = await Promise.all([
+    RewardAccount.findOne({ customer: id }).select("-notes -__v").lean(),
+    RewardTransaction.find({ customer: id }).select("type points status bookingRef description expiresAt remainingPoints createdAt").sort({ createdAt: 1 }).lean(),
+    Referral.find({ referrer: id }).select("status registeredAt rewardedAt referrerRewardPoints referred").populate("referred", "name").lean(),
+    Referral.findOne({ referred: id }).select("status code registeredAt rewardedAt friendRewardPoints").lean(),
+  ]);
+  const short = (name) => {
+    const p = String(name || "").trim().split(/\s+/);
+    return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0] || "";
+  };
+  return {
+    account,
+    transactions,
+    invitations: invited.map((r) => ({ friend: short(r.referred?.name), status: r.status, registeredAt: r.registeredAt, rewardedAt: r.rewardedAt, points: r.referrerRewardPoints })),
+    invitedBy,
+  };
 };
