@@ -16,7 +16,7 @@ import {
 import { messageHandlers } from "../controllers/booking-message.controller.js";
 import { createReview } from "../controllers/review.controller.js";
 import { captureMyTip, startMyTip } from "../controllers/tip.controller.js";
-import { getMySeries, listMySeries, skipMyOccurrence, updateMySeries } from "../controllers/recurring-series.controller.js";
+import { getMySeries, listMySeries, skipMyOccurrence, updateMySeries, getMyNextOptions, bookMyNextAppointment } from "../controllers/recurring-series.controller.js";
 import { dismissMyFeedback, getMyPendingFeedback } from "../controllers/job-feedback.controller.js";
 import { createMyComplaint, listMyBookingComplaints } from "../controllers/complaint.controller.js";
 
@@ -59,3 +59,5 @@ customerSeriesRouter.get("/", listMySeries);
 customerSeriesRouter.get("/:id", getMySeries);
 customerSeriesRouter.patch("/:id", updateMySeries);
 customerSeriesRouter.post("/:id/skip", skipMyOccurrence);
+customerSeriesRouter.get("/:id/next-options", getMyNextOptions);
+customerSeriesRouter.post("/:id/next", bookMyNextAppointment);

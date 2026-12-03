@@ -2,6 +2,7 @@
 
 // Review of a completed booking (#bewertung – review emails link here).
 import { useRef, useState } from 'react';
+import { NextAppointmentPicker } from './next-appointment-picker';
 import { CircleCheck, LoaderCircle, Star } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -29,6 +30,7 @@ export function ReviewSection({
   canReview,
   plannedDurationMinutes,
   recurring,
+  seriesId,
   cash,
   onSaved,
   tipOffered,
@@ -43,6 +45,8 @@ export function ReviewSection({
   plannedDurationMinutes?: number | null;
   /** Recurring booking → ask who should clean next time */
   recurring?: boolean;
+  /** Cleaning plan of this booking → after rating, offer the next appointment */
+  seriesId?: string | null;
   /** Cash booking: amount the cleaner reported (null = not recorded yet) */
   cash?: { reportedCents: number | null } | null;
   onSaved: (review: CustomerReview) => void;
@@ -77,6 +81,8 @@ export function ReviewSection({
               </div>
             </div>
           )}
+          {/* Cleaning plan: right after rating, pick (and pay) the next appointment */}
+          {justSaved && seriesId && <NextAppointmentPicker seriesId={seriesId} className="mt-4" />}
           <SavedReview review={review} />
         </>
       ) : (

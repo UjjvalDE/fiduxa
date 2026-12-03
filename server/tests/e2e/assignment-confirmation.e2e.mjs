@@ -47,6 +47,9 @@ await connectDB();
 await User.db.dropDatabase();
 for (const M of Object.values(User.db.models)) await M.syncIndexes();
 await loadSettings();
+// This suite tests the generator mechanics with the former 14-day lead time
+// (default is now 5 days – customers pick the next appointment themselves, see plan-next-appointment.e2e.mjs)
+RECURRING.generateDaysAhead = 14;
 const server = app.listen(0);
 const call = apiClient(`http://127.0.0.1:${server.address().port}/api/v1`);
 const { check, summary } = createChecker();
@@ -235,6 +238,7 @@ series = await BookingSeries.findById(series._id);
 check("Ben accepts → assigned; 'agreed to the plan' recorded on the series", r.status === 200 && series.agreements.some((a) => String(a.worker) === String(ben._id)), series.agreements);
 r = await call("PATCH", `/admin/series/${series._id}`, { preferredWorker: String(ben._id) }, adminT);
 check("Ben is the plan's fixed cleaner; admin view shows he agreed", r.status === 200 && r.body.series.preferredWorkerAgreed === true, r.body.series);
+RECURRING.generateDaysAhead = 14; // settings were saved meanwhile (default is now 5)
 let gen = await generateDueOccurrences();
 const occ1 = await Booking.findOne({ series: series._id, seriesIndex: 1 });
 check("next occurrence → straight to Ben, no confirmation, no board",

@@ -210,7 +210,10 @@ export const COMMISSION_LIMITS = { minPct: 10, maxPct: 25 };
 // [slot-A-config]
 // Recurring plans (Putzplan): how far ahead occurrences are created, how long
 // the preferred cleaner sees a new occurrence exclusively, pay-link hold (online)
-export const RECURRING = { generateDaysAhead: 14, priorityHours: 24, onlineHoldDays: 7 };
+// generateDaysAhead = safety net: customers pick + pay their next appointment themselves
+// (after the cleaning); only if nothing is booked this many days before the next
+// plan date is that date reserved automatically with a payment link.
+export const RECURRING = { generateDaysAhead: 5, priorityHours: 24, onlineHoldDays: 7 };
 export const RECURRING_DEFAULTS = Object.freeze({ ...RECURRING });
 // Reachable as OPERATIONS.recurring from settings.service.js (non-enumerable:
 // never copied by the spreads / Object.assign that apply the admin settings)

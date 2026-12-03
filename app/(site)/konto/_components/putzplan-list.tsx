@@ -3,8 +3,10 @@
 // "Mein Putzplan": GET /customer/series – every recurring plan with its next
 // date, cleaner and upcoming occurrences; pause / resume / end / skip with confirm.
 import { useCallback, useEffect, useId, useState } from 'react';
+import { defineMessages } from '@/lib/i18n/config';
+import { NextAppointmentPicker } from './next-appointment-picker';
 import Link from 'next/link';
-import { CirclePause, CirclePlay, CircleStop, LoaderCircle, Repeat, SkipForward, UserRound } from 'lucide-react';
+import { CalendarClock, CirclePause, CirclePlay, CircleStop, LoaderCircle, Repeat, SkipForward, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { api } from '@/lib/api';
@@ -133,7 +135,15 @@ function Occurrence({ item, onSkip }: { item: SeriesOccurrence; onSkip: (item: S
   );
 }
 
+const nextMessages = defineMessages({
+  de: { choose: 'Nächsten Termin wählen', move: 'Termin verschieben', close: 'Schließen' },
+  en: { choose: 'Choose next appointment', move: 'Move appointment', close: 'Close' },
+  pl: { choose: 'Wybierz następny termin', move: 'Przesuń termin', close: 'Zamknij' },
+});
+
 function SeriesCard({ series, onChanged }: { series: BookingSeries; onChanged: (next: BookingSeries) => void }) {
+  const tn = useMessages(nextMessages);
+  const [picking, setPicking] = useState(false);
   const t = useMessages(messages);
   const tc = useMessages(common);
   const f = useFormat();
@@ -193,6 +203,11 @@ function SeriesCard({ series, onChanged }: { series: BookingSeries; onChanged: (
           <div className="flex flex-wrap gap-2">
             {series.status === 'active' && (
               <>
+                {/* Pick / move the next appointment (same cleaner first, pay to confirm) */}
+                <button type="button" onClick={() => setPicking((v) => !v)} aria-expanded={picking} className="button button-small min-h-[40px]">
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />{' '}
+                  {picking ? tn.close : series.upcoming.some((o) => o.status === 'confirmed') ? tn.move : tn.choose}
+                </button>
                 <button type="button" onClick={() => setDialog({ skip: nextDate.slice(0, 10) })} className="button button-quiet button-small min-h-[40px]">
                   <SkipForward className="h-4 w-4" aria-hidden="true" /> {t.actions.skipNext}
                 </button>
@@ -212,6 +227,7 @@ function SeriesCard({ series, onChanged }: { series: BookingSeries; onChanged: (
           </div>
         )}
       </div>
+      {picking && series.status === 'active' && <NextAppointmentPicker seriesId={series._id} />}
 
       <dl className="m-0 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
         <div>

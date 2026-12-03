@@ -350,6 +350,7 @@ export function BookingDetail({ id }: { id: string }) {
             canReview={detail.canReview}
             plannedDurationMinutes={booking.estimate?.durationMinutes ?? null}
             recurring={booking.frequency !== 'one-time'}
+            seriesId={(booking as BookingWithSeries).series ? String((booking as BookingWithSeries).series) : null}
             cash={booking.payment?.method === 'cash' ? { reportedCents: booking.payment.cashCollectedCents ?? null } : null}
             onSaved={(review) => setDetail((d) => ({ ...d, review, canReview: false }))}
             tipOffered={Boolean(detail.canTip && detail.tipOptions?.enabled)}

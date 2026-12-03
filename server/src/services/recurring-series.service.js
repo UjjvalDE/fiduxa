@@ -172,9 +172,10 @@ const noteProblem = async (series, date, reason, message = "") => {
  * when nothing could be created (problem recorded on the series).
  * Must run inside the series lock.
  */
-const createOccurrence = async (series, date, now) => {
+const createOccurrence = async (series, date, now, { startTime: chosenStart = null, requestedWorker = null, holdUntil = null, notify = true } = {}) => {
   const t = series.template;
   const index = (series.counters?.generated ?? 0) + 1;
+  const start = chosenStart ?? t.startTime;
 
   // Idempotent: the position or the day already exists → only advance
   const duplicate = await Booking.findOne({
@@ -184,10 +185,18 @@ const createOccurrence = async (series, date, now) => {
   if (duplicate) return { booking: null, advance: true };
 
   // The window of that day whose start matches the plan's start time
-  const job = { serviceId: t.serviceId, extras: [...(t.extras ?? [])].sort(), postcode: t.customerDetails?.postcode ?? null, pets: Boolean(t.pets) };
+  const job = {
+    serviceId: t.serviceId,
+    extras: [...(t.extras ?? [])].sort(),
+    postcode: t.customerDetails?.postcode ?? null,
+    pets: Boolean(t.pets),
+    // Customer chose "same cleaner": only times when THAT cleaner is free (as with cleaner codes)
+    ...(requestedWorker && { requestedWorker: String(requestedWorker) }),
+  };
   const options = await getSlotsForDate(date, t.durationMinutes, job);
-  const option = options.find((o) => o.startTime === t.startTime);
+  const option = options.find((o) => o.startTime === start);
   if (!option) {
+    if (chosenStart) return { booking: null, advance: false, taken: true }; // customer pick: no admin alert
     const hasWindow = await AvailabilitySlot.exists({ date, active: true, capacity: { $gt: 0 } });
     await noteProblem(series, date, hasWindow ? "no_capacity" : "no_window", `${t.startTime} Uhr, ${t.durationMinutes} Min.`);
     return { booking: null, advance: false };
@@ -226,8 +235,13 @@ const createOccurrence = async (series, date, now) => {
     RECURRING.priorityHours > 0 &&
     (await preferredWorkerCanTake(series.preferredWorker, { _id: null, preferredDate: date, slot: t.startTime, pets: t.pets, estimate: { durationMinutes: estimate.durationMinutes } }));
 
+  // Payment deadline: at most onlineHoldDays, and always 24 h before the start
+  // (the cleaner must know in time); a customer paying right now gets the normal checkout hold
+  const startsAt = slotStartInstant(date, start) ?? date;
+  const holdExpiresAt = holdUntil ?? new Date(Math.max(now.getTime() + 60 * 60 * 1000, Math.min(now.getTime() + RECURRING.onlineHoldDays * DAY_MS, startsAt.getTime() - 24 * 3600e3)));
+
   const booking = await reserveAndCreate(
-    { slotId: option.windowId, date, startTime: t.startTime, durationMinutes: estimate.durationMinutes, job: { ...job, customer: series.customer, series: series._id } },
+    { slotId: option.windowId, date, startTime: start, durationMinutes: estimate.durationMinutes, job: { ...job, customer: series.customer, series: series._id } },
     async (slot, { startTime, endTime }) => {
       const doc = new Booking({
         reference,
@@ -249,9 +263,10 @@ const createOccurrence = async (series, date, now) => {
         locale: t.locale,
         series: series._id,
         seriesIndex: index,
+        ...(requestedWorker && { requestedWorker }),
         consents: { earlyStartRequestedAt: series.createdAt ?? now },
         payment: { status: "unpaid", method, amountCents: payable, currency: "EUR" },
-        holdExpiresAt: online ? new Date(now.getTime() + RECURRING.onlineHoldDays * DAY_MS) : null,
+        holdExpiresAt: online ? holdExpiresAt : null,
         jobOffer: priority ? { priorityWorker: series.preferredWorker, priorityUntil: new Date(now.getTime() + RECURRING.priorityHours * 3600e3) } : {},
         ...(series.testData && { testData: series.testData }),
       });
@@ -261,6 +276,7 @@ const createOccurrence = async (series, date, now) => {
     }
   );
   if (!booking) {
+    if (chosenStart) return { booking: null, advance: false, taken: true };
     await noteProblem(series, date, "no_capacity", `${t.startTime} Uhr belegt`);
     return { booking: null, advance: false };
   }
@@ -279,9 +295,11 @@ const createOccurrence = async (series, date, now) => {
     } catch (error) {
       console.error(`Recurring checkout failed for ${booking.reference}:`, error.message);
     }
-    booking.holdExpiresAt = new Date(now.getTime() + RECURRING.onlineHoldDays * DAY_MS);
+    // (the checkout may have extended the hold – keep the plan's deadline)
+    booking.holdExpiresAt = holdExpiresAt;
     await booking.save();
-    await trySend("Series payment", () => sendSeriesPaymentEmail({ booking, url }));
+    if (notify) await trySend("Series payment", () => sendSeriesPaymentEmail({ booking, url }));
+    return { booking, advance: true, url };
   }
   return { booking, advance: true };
 };
@@ -510,7 +528,8 @@ export const seriesView = async (series, { admin = false } = {}) => {
       series.preferredWorker && (series.agreements ?? []).some((a) => String(a.worker) === String(series.preferredWorker._id ?? series.preferredWorker))
     ),
     ...(admin && { agreements: (series.agreements ?? []).map((a) => ({ worker: a.worker, at: a.at, booking: a.booking })) }),
-    nextDate: series.nextDate,
+    // Never a date in the past: the next date of the plan's rhythm from today
+    nextDate: series.status === "active" ? nextDateAfter(series, addDays(todayInBerlin(), -1)) : series.nextDate,
     pausedUntil: series.pausedUntil,
     counters: { generated: series.counters?.generated ?? 0, completed },
     createdFrom: series.createdFrom,
@@ -535,6 +554,132 @@ export const seriesView = async (series, { admin = false } = {}) => {
     updatedAt: series.updatedAt,
   };
 };
+
+// ---------------------------------------------------------------------------
+// Customer picks (and pays) the next appointment – e.g. right after rating the
+// last cleaning. Same cleaner first; other cleaners only when they have no
+// free time around the plan date. The appointment is confirmed only once
+// paid (normal checkout). The hourly job is just the safety net.
+// ---------------------------------------------------------------------------
+const PICK_WINDOW_DAYS = 3; // ± days around the plan date
+const OTHER_TIMES_PER_DAY = 3;
+
+/** "Same cleaner" of a plan: the fixed cleaner, else whoever did the last cleaning */
+export const planCleaner = async (series) => {
+  if (series.preferredWorker) return series.preferredWorker._id ?? series.preferredWorker;
+  const last = await Booking.findOne({ series: series._id, status: "completed", assignedWorker: { $ne: null } })
+    .sort({ preferredDate: -1 })
+    .select("assignedWorker")
+    .lean();
+  return last?.assignedWorker ?? null;
+};
+
+/** Booked (paid/confirmed) or reserved (unpaid) next appointment of the plan, if any */
+const nextOccurrence = (series) =>
+  Booking.findOne({ series: series._id, status: { $in: FUTURE_STATUSES }, preferredDate: { $gt: todayInBerlin() } }).sort({ preferredDate: 1 }).lean();
+
+/**
+ * Free start times around the next plan date.
+ * Returns { planDate, cleaner, priceCents, durationMinutes, days: [{ date, times: [{ startTime, sameCleaner }] }], next }
+ */
+export const nextAppointmentOptions = async (series) => {
+  const t = series.template;
+  const today = todayInBerlin();
+  const next = await nextOccurrence(series);
+  const step = INTERVAL_DAYS[t.frequency] ?? 7;
+  // The date to plan around: the plan's rhythm after the last (or the reserved) appointment
+  const planDate = next && next.status === "payment_pending" ? parseCalendarDate(next.preferredDate) : nextDateAfter(series, today);
+  const cleanerId = await planCleaner(series);
+  const cleaner = cleanerId ? await User.findById(cleanerId).select("name").lean() : null;
+  const baseJob = { serviceId: t.serviceId, extras: [...(t.extras ?? [])].sort(), postcode: t.customerDetails?.postcode ?? null, pets: Boolean(t.pets) };
+
+  const dates = [];
+  for (let d = -PICK_WINDOW_DAYS; d <= PICK_WINDOW_DAYS; d++) {
+    const date = addDays(planDate, d);
+    if (date.getTime() > today.getTime()) dates.push(date);
+  }
+  const days = [];
+  let sameFound = false;
+  for (const date of dates) {
+    const same = cleaner ? await getSlotsForDate(date, t.durationMinutes, { ...baseJob, requestedWorker: String(cleaner._id) }) : [];
+    if (same.length) sameFound = true;
+    days.push({ date, same: same.map((o) => o.startTime) });
+  }
+  // No time with the same cleaner around the plan date → other cleaners too
+  for (const day of days) {
+    const others = !sameFound ? (await getSlotsForDate(day.date, t.durationMinutes, baseJob)).map((o) => o.startTime) : [];
+    // Plan time first, then the rest in time order
+    const order = (a, b) => (a === t.startTime ? -1 : b === t.startTime ? 1 : a.localeCompare(b));
+    day.times = [
+      ...day.same.sort(order).map((startTime) => ({ startTime, sameCleaner: true })),
+      ...others.sort(order).slice(0, OTHER_TIMES_PER_DAY).map((startTime) => ({ startTime, sameCleaner: false })),
+    ];
+    delete day.same;
+  }
+  let priceCents = null;
+  try {
+    priceCents = occurrenceQuote(t).lines.payableCents;
+  } catch {
+    /* priced again when booking */
+  }
+  return {
+    planDate,
+    planStartTime: t.startTime,
+    stepDays: step,
+    cleaner: cleaner ? { _id: cleaner._id, firstName: String(cleaner.name || "").split(" ")[0] } : null,
+    priceCents,
+    durationMinutes: t.durationMinutes,
+    paymentMethod: t.paymentMethod,
+    days: days.filter((d) => d.times.length).map((d) => ({ date: d.date, times: d.times })),
+    next: next ? { _id: next._id, reference: next.reference, preferredDate: next.preferredDate, slot: next.slot, status: next.status, paymentStatus: next.payment?.status ?? "unpaid" } : null,
+  };
+};
+
+/**
+ * Book the customer's chosen next appointment. An unpaid reserved one is
+ * replaced; a paid/confirmed one must be moved on its booking page instead.
+ * Returns { booking, url } – url = payment page (online plans).
+ */
+export const bookNextOccurrence = async (series, { date, startTime, sameCleaner = true, actorId, now = new Date() }) =>
+  withLock(`series:${series._id}`, async () => {
+    const fresh = await BookingSeries.findById(series._id);
+    if (!fresh || fresh.status !== "active") throw httpError(409, "This cleaning plan is not active.");
+    const day = parseCalendarDate(date);
+    if (!day) throw httpError(422, "Please choose a date.");
+
+    // Only what we offer: date/time from the current options (same rules, same cleaner logic)
+    const options = await nextAppointmentOptions(fresh);
+    const offered = options.days.find((d) => d.date.getTime() === day.getTime())?.times.find((x) => x.startTime === startTime && x.sameCleaner === Boolean(sameCleaner));
+    if (!offered) throw Object.assign(httpError(409, "This time is no longer available. Please choose another one."), { code: "SLOT_TAKEN" });
+    if (options.next && options.next.status === "confirmed") {
+      throw Object.assign(httpError(409, "Your next appointment is already booked – you can move it on its booking page."), { code: "NEXT_ALREADY_BOOKED", bookingId: String(options.next._id) });
+    }
+    // Replace an unpaid reservation (frees its slot)
+    if (options.next && options.next.status === "payment_pending") {
+      const old = await Booking.findById(options.next._id);
+      if (old) await cancelBooking(old, { actorId, reason: "Replaced by the customer's choice of the next appointment" });
+    }
+
+    const cleanerId = sameCleaner ? await planCleaner(fresh) : null;
+    const isCash = fresh.template.paymentMethod === "cash";
+    const { booking, url, taken } = await createOccurrence(fresh, day, now, {
+      startTime,
+      requestedWorker: cleanerId,
+      // The customer pays right now → the normal checkout hold
+      holdUntil: isCash ? null : new Date(now.getTime() + OPERATIONS.holdMinutes * 60 * 1000),
+      notify: false,
+    });
+    if (!booking) {
+      throw Object.assign(httpError(409, taken ? "This time is no longer available. Please choose another one." : "The appointment could not be created. Please try another time."), { code: "SLOT_TAKEN" });
+    }
+    // The plan's rhythm continues from the chosen date; the safety net waits for the next one
+    fresh.counters.generated = (fresh.counters?.generated ?? 0) + 1;
+    fresh.lastGeneratedDate = day;
+    fresh.lastProblem = null;
+    fresh.nextDate = addDays(day, INTERVAL_DAYS[fresh.template.frequency] ?? 7);
+    await fresh.save();
+    return { booking, url: url ?? null };
+  });
 
 export const isSeriesId = (id) => mongoose.isValidObjectId(id);
 

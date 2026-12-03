@@ -311,6 +311,11 @@ const DE: Dict = {
   'A tip can only be refunded in full.': 'Trinkgeld kann nur vollständig erstattet werden.',
   'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Dieses Trinkgeld ist Teil einer laufenden Auszahlung. Bitte versuche es nach Abschluss der Auszahlung erneut.',
   // [slot-F-de]
+  // Cleaning plan – next appointment
+  'This time is no longer available. Please choose another one.': 'Diese Zeit ist leider nicht mehr frei. Bitte wähle eine andere.',
+  'Your next appointment is already booked – you can move it on its booking page.': 'Dein nächster Termin ist schon gebucht – du kannst ihn auf seiner Buchungsseite verschieben.',
+  'This cleaning plan is not active.': 'Dieser Putzplan ist nicht aktiv.',
+  'The appointment could not be created. Please try another time.': 'Der Termin konnte nicht angelegt werden. Bitte versuche eine andere Zeit.',
   // Fiduxa Rewards
   'Fiduxa Rewards is not available yet.': 'Fiduxa Rewards ist noch nicht verfügbar.',
   'You do not have enough points available anymore. Please check the price again.':
@@ -617,6 +622,11 @@ const PL: Dict = {
   'A tip can only be refunded in full.': 'Napiwek można zwrócić tylko w całości.',
   'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Ten napiwek jest częścią trwającej wypłaty. Spróbuj ponownie po jej zakończeniu.',
   // [slot-F-pl]
+  // Cleaning plan – next appointment
+  'This time is no longer available. Please choose another one.': 'Ten termin nie jest już wolny. Wybierz inny.',
+  'Your next appointment is already booked – you can move it on its booking page.': 'Twój następny termin jest już zarezerwowany – możesz go przesunąć na stronie rezerwacji.',
+  'This cleaning plan is not active.': 'Ten plan sprzątania nie jest aktywny.',
+  'The appointment could not be created. Please try another time.': 'Nie udało się utworzyć terminu. Spróbuj innego czasu.',
   // Fiduxa Rewards
   'Fiduxa Rewards is not available yet.': 'Fiduxa Rewards nie jest jeszcze dostępny.',
   'You do not have enough points available anymore. Please check the price again.':

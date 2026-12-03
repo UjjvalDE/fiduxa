@@ -11,8 +11,7 @@ import {
   pauseSeries,
   resumeSeries,
   seriesView,
-  skipOccurrence,
-} from "../services/recurring-series.service.js";
+  skipOccurrence, bookNextOccurrence, nextAppointmentOptions } from "../services/recurring-series.service.js";
 
 const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Please provide a valid date (YYYY-MM-DD).");
 
@@ -208,6 +207,42 @@ export const adminUpdateSeries = async (req, res, next) => {
       series: await seriesView(series, { admin: true }),
     });
   } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/v1/customer/series/:id/next-options – free times for the next appointment
+export const getMyNextOptions = async (req, res, next) => {
+  try {
+    const series = await findOwnSeries(req, res);
+    if (!series) return;
+    if (series.status !== "active") return res.status(409).json({ success: false, code: "SERIES_NOT_ACTIVE", message: "This cleaning plan is not active." });
+    return res.json({ success: true, options: await nextAppointmentOptions(series) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/v1/customer/series/:id/next { date, startTime, sameCleaner } → { bookingId, payUrl }
+export const bookMyNextAppointment = async (req, res, next) => {
+  try {
+    const series = await findOwnSeries(req, res);
+    if (!series) return;
+    const data = z
+      .object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        startTime: z.string().regex(/^\d{2}:\d{2}$/),
+        sameCleaner: z.boolean().default(true),
+      })
+      .parse(req.body);
+    const { booking, url } = await bookNextOccurrence(series, { ...data, actorId: req.user._id });
+    return res.status(201).json({
+      success: true,
+      booking: { id: booking._id, reference: booking.reference, status: booking.status, preferredDate: booking.preferredDate, slot: booking.slot },
+      payUrl: url,
+    });
+  } catch (error) {
+    if (error.bookingId) return res.status(error.statusCode ?? 409).json({ success: false, code: error.code, message: error.message, bookingId: error.bookingId });
     next(error);
   }
 };

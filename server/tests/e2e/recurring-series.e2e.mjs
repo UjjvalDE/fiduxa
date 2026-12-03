@@ -40,6 +40,9 @@ for (const M of Object.values(User.db.models)) await M.syncIndexes();
 // for now (POLICIES.paymentMethods.enabled = ["paypal"]); they are re-enabled for this test DB only.
 await (await import(ROOT + "/src/models/settings.model.js")).default.updateOne({ key: "platform" }, { $set: { "policies.cash.minTier": "new", "policies.paymentMethods.enabled": ["paypal", "stripe", "cash"] } }, { upsert: true });
 await loadSettings();
+// This suite tests the generator mechanics with the former 14-day lead time
+// (default is now 5 days – customers pick the next appointment themselves, see plan-next-appointment.e2e.mjs)
+RECURRING.generateDaysAhead = 14;
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}/api/v1`;
 const call = apiClient(base);

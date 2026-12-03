@@ -7,7 +7,7 @@ const de = {
   chip: 'Teil deines Putzplans',
   title: 'Mein Putzplan',
   intro:
-    'Deine regelmäßigen Reinigungen auf einen Blick. Die nächsten Termine legen wir automatisch etwa zwei Wochen im Voraus an – pausieren, überspringen oder beenden kannst du jederzeit kostenlos bis zur normalen Stornofrist.',
+    'Deine regelmäßigen Reinigungen auf einen Blick. Nach jeder Reinigung wählst du den nächsten Termin – am liebsten mit deiner Reinigungskraft – und bezahlst ihn direkt; erst dann ist er bestätigt. Hast du 5 Tage vor dem Plan-Termin noch nichts gebucht, reservieren wir ihn dir automatisch und schicken dir einen Zahlungslink. Pausieren, überspringen oder beenden kannst du jederzeit kostenlos bis zur normalen Stornofrist.',
   loading: 'Putzplan wird geladen…',
   emptyTitle: 'Noch kein Putzplan',
   emptyText: 'Buch eine Reinigung wöchentlich, alle 2 oder alle 4 Wochen – dann entsteht daraus automatisch dein Putzplan.',
@@ -22,7 +22,7 @@ const de = {
   payment: {
     cash: 'Bar nach der Reinigung',
     invoice: 'Auf Rechnung',
-    online: 'Online pro Termin (Zahlungslink per E-Mail)',
+    online: 'Online pro Termin – vor dem Termin bezahlt',
   } as Record<SeriesPaymentMethod, string>,
   labels: {
     next: 'Nächster Termin',
@@ -38,7 +38,7 @@ const de = {
     pausedOpen: 'Pausiert, bis du den Plan fortsetzt.',
     endedAt: (date: string) => `Beendet am ${date}`,
     upcoming: 'Anstehende Termine',
-    noUpcoming: 'Die nächsten Termine werden automatisch angelegt.',
+    noUpcoming: 'Noch kein nächster Termin gebucht – wähle ihn oben über „Nächsten Termin wählen“.',
     payNow: 'Jetzt bezahlen',
     details: 'Details',
     cutoffPassed: 'Stornofrist vorbei',
@@ -74,7 +74,7 @@ const en: typeof de = {
   chip: 'Part of your cleaning plan',
   title: 'My cleaning plan',
   intro:
-    'Your regular cleanings at a glance. We schedule the next appointments automatically about two weeks ahead – you can pause, skip or end at any time, free of charge until the usual cancellation cutoff.',
+    'Your regular cleanings at a glance. After each cleaning you choose the next appointment – ideally with your cleaner – and pay for it right away; only then is it confirmed. If nothing is booked 5 days before the plan date, we reserve it for you automatically and email a payment link. You can pause, skip or end at any time, free of charge until the usual cancellation cutoff.',
   loading: 'Loading your cleaning plan…',
   emptyTitle: 'No cleaning plan yet',
   emptyText: 'Book a cleaning weekly, every 2 or every 4 weeks – it automatically becomes your cleaning plan.',
@@ -89,7 +89,7 @@ const en: typeof de = {
   payment: {
     cash: 'Cash after the cleaning',
     invoice: 'By invoice',
-    online: 'Online per appointment (payment link by email)',
+    online: 'Online per appointment – paid before the cleaning',
   },
   labels: {
     next: 'Next appointment',
@@ -105,7 +105,7 @@ const en: typeof de = {
     pausedOpen: 'Paused until you resume the plan.',
     endedAt: (date: string) => `Ended on ${date}`,
     upcoming: 'Upcoming appointments',
-    noUpcoming: 'The next appointments are created automatically.',
+    noUpcoming: 'No next appointment booked yet – choose it above with “Choose next appointment”.',
     payNow: 'Pay now',
     details: 'Details',
     cutoffPassed: 'Cancellation cutoff passed',
@@ -141,7 +141,7 @@ const pl: typeof de = {
   chip: 'Część Twojego planu sprzątania',
   title: 'Mój plan sprzątania',
   intro:
-    'Twoje regularne sprzątania w jednym miejscu. Kolejne terminy planujemy automatycznie około dwa tygodnie wcześniej – możesz wstrzymać, pominąć lub zakończyć plan w każdej chwili, bezpłatnie do zwykłego terminu anulowania.',
+    'Twoje regularne sprzątania w jednym miejscu. Po każdym sprzątaniu wybierasz następny termin – najlepiej z tą samą osobą sprzątającą – i od razu go opłacasz; dopiero wtedy jest potwierdzony. Jeśli 5 dni przed terminem z planu nic nie jest zarezerwowane, rezerwujemy go automatycznie i wysyłamy link do płatności. Możesz wstrzymać, pominąć lub zakończyć plan w każdej chwili, bezpłatnie do zwykłego terminu anulowania.',
   loading: 'Ładowanie planu sprzątania…',
   emptyTitle: 'Nie masz jeszcze planu sprzątania',
   emptyText: 'Zarezerwuj sprzątanie co tydzień, co 2 lub co 4 tygodnie – automatycznie powstanie z tego Twój plan.',
@@ -156,7 +156,7 @@ const pl: typeof de = {
   payment: {
     cash: 'Gotówką po sprzątaniu',
     invoice: 'Na fakturę',
-    online: 'Online za każdy termin (link do płatności e-mailem)',
+    online: 'Online za każdy termin – płatność przed sprzątaniem',
   },
   labels: {
     next: 'Następny termin',
@@ -172,7 +172,7 @@ const pl: typeof de = {
     pausedOpen: 'Wstrzymany do czasu wznowienia planu.',
     endedAt: (date: string) => `Zakończony ${date}`,
     upcoming: 'Nadchodzące terminy',
-    noUpcoming: 'Kolejne terminy są tworzone automatycznie.',
+    noUpcoming: 'Nie zarezerwowano jeszcze następnego terminu – wybierz go powyżej przez „Wybierz następny termin”.',
     payNow: 'Zapłać teraz',
     details: 'Szczegóły',
     cutoffPassed: 'Termin anulowania minął',

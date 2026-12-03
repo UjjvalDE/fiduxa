@@ -5,7 +5,7 @@ import type { SeriesPaymentMethod, SeriesStatus } from '@/lib/types';
 const de = {
   title: 'Putzpläne',
   description:
-    'Regelmäßige Reinigungen der Kundinnen und Kunden. Termine werden automatisch etwa zwei Wochen im Voraus angelegt; die Wunsch-Reinigungskraft bekommt jeden neuen Termin 24 Stunden exklusiv.',
+    'Regelmäßige Reinigungen der Kundinnen und Kunden. Kundinnen und Kunden wählen nach jeder Reinigung den nächsten Termin (gleiche Reinigungskraft zuerst) und bezahlen ihn; ohne Buchung wird der Plan-Termin 5 Tage vorher automatisch reserviert (Zahlungslink, Frist 24 h vor Beginn). Die Wunsch-Reinigungskraft bekommt jeden neuen Termin 24 Stunden exklusiv.',
   tabsLabel: 'Putzpläne filtern',
   tabAll: 'Alle',
   loading: 'Putzpläne werden geladen',
@@ -54,7 +54,7 @@ const de = {
 const en: typeof de = {
   title: 'Cleaning plans',
   description:
-    'Customers’ recurring cleanings. Appointments are created automatically about two weeks ahead; the preferred cleaner gets every new appointment exclusively for 24 hours.',
+    'Customers’ recurring cleanings. Customers choose the next appointment after each cleaning (same cleaner first) and pay for it; if nothing is booked, the plan date is reserved automatically 5 days before (payment link, due 24 h before the start). The preferred cleaner gets every new appointment exclusively for 24 hours.',
   tabsLabel: 'Filter cleaning plans',
   tabAll: 'All',
   loading: 'Loading cleaning plans',
@@ -102,7 +102,7 @@ const en: typeof de = {
 const pl: typeof de = {
   title: 'Plany sprzątania',
   description:
-    'Regularne sprzątania klientów. Terminy są tworzone automatycznie około dwa tygodnie wcześniej; preferowana osoba sprzątająca otrzymuje każdy nowy termin na wyłączność przez 24 godziny.',
+    'Regularne sprzątania klientów. Klienci po każdym sprzątaniu wybierają następny termin (najpierw ta sama osoba sprzątająca) i go opłacają; bez rezerwacji termin z planu jest rezerwowany automatycznie 5 dni wcześniej (link do płatności, termin 24 h przed rozpoczęciem). Preferowana osoba sprzątająca otrzymuje każdy nowy termin na wyłączność przez 24 godziny.',
   tabsLabel: 'Filtruj plany sprzątania',
   tabAll: 'Wszystkie',
   loading: 'Ładowanie planów sprzątania',
