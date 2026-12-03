@@ -7,6 +7,7 @@ import {
   Award,
   BadgePercent,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -17,6 +18,7 @@ import {
   Wallet,
 } from 'lucide-react';
 
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/componets/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/componets/ui/sheet';
 import { useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/i18n/client';
@@ -60,28 +62,35 @@ function useNavItems(): Item[] | null {
 const isActive = (pathname: string, href: string) =>
   href === '/worker' ? pathname === '/worker' || pathname.startsWith('/worker/jobs') : pathname.startsWith(href);
 
-/** Tab row under the header (≥ sm) */
+/** Main sections + the rest under "Mehr" – the same split on desktop and phone */
+const splitItems = (items: Item[]) => {
+  const fits = items.length <= MAX_FIXED_TABS;
+  const primary = fits ? items : items.filter((i) => PHONE_PRIMARY.includes(i.href)).slice(0, MAX_FIXED_TABS - 1);
+  return { primary, rest: fits ? [] : items.filter((i) => !primary.includes(i)) };
+};
+
+/** Tab row under the header (≥ sm): main sections as tabs, the rest in a "Mehr ▾" menu */
 export function WorkerNavTabs() {
   const items = useNavItems();
   const pathname = usePathname() ?? '';
   const t = useMessages(portalMessages).nav;
   if (!items || items.length < 2) return null;
+  const { primary, rest } = splitItems(items);
+  const moreActive = rest.some((i) => isActive(pathname, i.href));
+  const tabClass = (active: boolean) =>
+    cn(
+      'relative flex min-h-[48px] items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      active ? 'border-pine text-pine-dark' : 'border-transparent text-muted-grey hover:text-pine-dark'
+    );
   return (
     <nav aria-label={t.label} className="hidden border-t border-border sm:block">
-      <ul className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-1 px-4">
-        {items.map((item) => {
+      <ul className="mx-auto flex max-w-6xl justify-center gap-x-2 px-4">
+        {primary.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;
           return (
             <li key={item.href}>
-              <Link
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'relative flex min-h-[44px] items-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 text-sm font-medium xl:gap-2 xl:px-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  active ? 'border-pine text-pine-dark' : 'border-transparent text-muted-grey hover:text-pine-dark'
-                )}
-              >
+              <Link href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {item.label}
                 {item.badge && (
@@ -94,6 +103,36 @@ export function WorkerNavTabs() {
             </li>
           );
         })}
+        {rest.length > 0 && (
+          <li>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger className={tabClass(moreActive)}>
+                <Menu className="h-4 w-4" aria-hidden="true" />
+                {moreActive ? rest.find((i) => isActive(pathname, i.href))?.label : t.more}
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={6} className="w-56 rounded-xl p-1.5">
+                {rest.map((item) => {
+                  const active = isActive(pathname, item.href);
+                  const Icon = item.icon;
+                  return (
+                    <DropdownMenuItem key={item.href} asChild className="cursor-pointer rounded-lg p-0">
+                      <Link
+                        href={item.href}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn('flex min-h-[44px] w-full items-center gap-3 px-3 text-sm font-semibold', active ? 'bg-mint text-pine-dark' : 'text-charcoal')}
+                      >
+                        <Icon className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
+                        <span className="flex-1">{item.label}</span>
+                        {item.badge && <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        )}
       </ul>
     </nav>
   );
@@ -130,9 +169,7 @@ export function WorkerNavBottom() {
   useEffect(() => setMoreOpen(false), [pathname]);
   if (!items || items.length < 2) return null;
 
-  const fits = items.length <= MAX_FIXED_TABS;
-  const primary = fits ? items : items.filter((i) => PHONE_PRIMARY.includes(i.href)).slice(0, MAX_FIXED_TABS - 1);
-  const rest = fits ? [] : items.filter((i) => !primary.includes(i));
+  const { primary, rest } = splitItems(items);
   const moreActive = rest.some((i) => isActive(pathname, i.href));
 
   return (
