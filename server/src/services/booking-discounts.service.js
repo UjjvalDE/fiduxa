@@ -23,6 +23,7 @@ import {
   reservePoints,
   restoreCaptured,
 } from "./rewards-ledger.service.js";
+import { afterPointsChanged } from "./rewards.service.js";
 
 /** Reserve everything for a new booking; rolls back on failure. Returns the reserved gift cards. */
 export const reserveBookingDiscounts = async ({ quote, user, bookingId, contact, serviceId }) => {
@@ -82,13 +83,17 @@ export const finalizeBookingDiscounts = async (booking) => {
   if (cards.length) booking.markModified("pricing.giftCards");
   // Points are used only once the booking is actually paid (online, or cash recorded)
   if (booking.pricing?.rewardsPoints > 0 && booking.payment?.status === "paid") {
-    await captureReservation(booking._id, { bookingRef: booking.reference });
+    const resv = await captureReservation(booking._id, { bookingRef: booking.reference });
+    if (resv) await afterPointsChanged({ customer: resv.customer, booking, redeemed: resv });
   }
 };
 
 /** Cash recorded / payment arrived after confirmation: use the reserved points now. Idempotent. */
 export const captureBookingPoints = async (booking) => {
-  if (booking.pricing?.rewardsPoints > 0) await captureReservation(booking._id, { bookingRef: booking.reference });
+  if (booking.pricing?.rewardsPoints > 0) {
+    const resv = await captureReservation(booking._id, { bookingRef: booking.reference });
+    if (resv) await afterPointsChanged({ customer: resv.customer, booking, redeemed: resv });
+  }
 };
 
 /**

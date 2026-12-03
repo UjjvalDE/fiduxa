@@ -35,6 +35,8 @@ const referralSchema = new mongoose.Schema(
     referrerTx: { type: mongoose.Schema.Types.ObjectId, ref: "RewardTransaction", default: null },
     friendTx: { type: mongoose.Schema.Types.ObjectId, ref: "RewardTransaction", default: null },
     campaign: { type: mongoose.Schema.Types.ObjectId, ref: "RewardCampaign", default: null },
+    // Inviter e-mails already sent for these steps (claimed atomically → never twice)
+    notified: { type: [String], default: [] },
     history: {
       type: [new mongoose.Schema({ status: String, at: { type: Date, default: Date.now }, note: String, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }, { _id: false })],
       default: [],

@@ -17,6 +17,7 @@ import { DAY_MS } from "../utils/helpers.js";
 import { fingerprintOf } from "../utils/identity.js";
 import { creditPoints, getAccount, reverseCredit } from "./rewards-ledger.service.js";
 import { raiseFlag } from "./rewards-flags.service.js";
+import { notifyReferralStep } from "./rewards-notify.service.js";
 
 // No 0/O/1/I – easy to read out and type
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -120,6 +121,7 @@ export const attachReferral = async ({ user, code: rawCode, visitId = null, sour
     });
     if (visit) await ReferralVisit.updateOne({ _id: visit._id, usedBy: null }, { $set: { usedBy: user._id, usedAt: new Date() } });
     await reviewChecks(referral, { user, referrer: ref.user });
+    await notifyReferralStep(referral._id, "registered");
     return { ok: true, referral };
   } catch (error) {
     if (error?.code === 11000) return { ok: false, reason: "already_referred" };
@@ -169,6 +171,7 @@ export const onBookingConfirmed = async (booking) => {
     { _id: referral._id, status: { $in: ["registered", "verified"] } },
     { $set: { status: "booked", bookedAt: new Date() }, $push: { history: history("booked", booking.reference) } }
   );
+  await notifyReferralStep(referral._id, "booked");
   const fp = fingerprintOf({ phone: booking.customerDetails?.phone, address: booking.customerDetails?.address, postcode: booking.customerDetails?.postcode });
   const inviterBookings = await Booking.find({ customer: referral.referrer }).select("customerDetails").limit(50).lean();
   const same = inviterBookings.some((b) => {

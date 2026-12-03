@@ -2,6 +2,7 @@
 // and the worker (worker.js) run these through the scheduler; a MongoDB lock
 // per job guarantees that only one process executes a given job at a time.
 import { ensureDefaultWindows, expireStaleHolds } from "../services/availability.service.js";
+import { runRewardsMaintenance } from "../services/rewards-jobs.service.js";
 import { advanceOpenJobs, alertUnassignedJobs } from "../services/job-dispatch.service.js";
 import { loadSettings } from "../services/settings.service.js";
 import { expireGiftCards } from "../services/gift-card.service.js";
@@ -82,6 +83,16 @@ export const JOBS = [
         applicationsPurged: purgeOldApplications,
         // Booking calendar: default window for every bookable day (today … +4 months)
         defaultWindows: ensureDefaultWindows,
+      }),
+  },
+  {
+    // Fiduxa Rewards: expiry (+ e-mails), reminders, verified cash points,
+    // stale reservations, ledger drift check – all idempotent
+    name: "rewards",
+    everyMs: 60 * MINUTE,
+    run: () =>
+      runAll({
+        maintenance: runRewardsMaintenance,
       }),
   },
   {
