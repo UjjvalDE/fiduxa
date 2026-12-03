@@ -55,6 +55,9 @@ const userSchema = new mongoose.Schema(
     profileCompletedAt: { type: Date, default: undefined },
 
     // Accepted legal texts (version + timestamp) and marketing opt-in
+    // Admins: "Neuigkeiten" feed read until this moment (drives the "new" badge)
+    adminUpdatesSeenAt: { type: Date, default: null },
+
     legalConsent: {
       termsVersion: { type: String, default: undefined },
       termsAcceptedAt: { type: Date, default: undefined },

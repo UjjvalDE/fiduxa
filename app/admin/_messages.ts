@@ -18,6 +18,7 @@ const de = {
   },
   nav: {
     overview: 'Übersicht',
+    updates: 'Neuigkeiten',
     slots: 'Zeitfenster',
     settings: 'Preise & Einstellungen',
     bookings: 'Buchungen',
@@ -98,6 +99,7 @@ const en: AdminMessages = {
   },
   nav: {
     overview: 'Overview',
+    updates: 'Updates',
     slots: 'Time windows',
     settings: 'Prices & settings',
     bookings: 'Bookings',
@@ -185,6 +187,7 @@ const pl: AdminMessages = {
   },
   nav: {
     overview: 'Przegląd',
+    updates: 'Nowości',
     slots: 'Okna czasowe',
     settings: 'Ceny i ustawienia',
     bookings: 'Rezerwacje',

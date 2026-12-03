@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { getUpdates, getUpdatesCount, markUpdatesSeen } from "../controllers/admin-updates.controller.js";
 import { adminRewardsRouter } from "./admin-rewards.routes.js";
 import { getFinanceOverview } from "../controllers/admin-finance.controller.js";
 import {
@@ -55,7 +56,7 @@ import {
   updateContactMessage,
 } from "../controllers/contact.controller.js";
 
-import { getDashboardOverview, getDashboardStats } from "../controllers/dashboard.controller.js";
+import { getDashboardOverview, getDashboardStats, getBookingMap } from "../controllers/dashboard.controller.js";
 import {
   createSlots,
   deleteSlot,
@@ -130,6 +131,7 @@ adminRouter.use(protect, authorize("admin"));
 
 // Dashboard
 adminRouter.get("/dashboard/stats", getDashboardStats);
+adminRouter.get("/dashboard/booking-map", getBookingMap);
 adminRouter.get("/dashboard/overview", getDashboardOverview);
 
 // Worker management
@@ -258,6 +260,10 @@ adminRouter.patch("/contact-messages/:id", updateContactMessage);
 // Payments
 adminRouter.get("/payments", listPayments);
 adminRouter.post("/payments/:id/refund", refundPayment);
+// "Neuigkeiten" feed (new bookings, requests, messages …)
+adminRouter.get("/updates", getUpdates);
+adminRouter.get("/updates/count", getUpdatesCount);
+adminRouter.post("/updates/seen", markUpdatesSeen);
 // Fiduxa Rewards & Referrals
 adminRouter.use("/rewards", adminRewardsRouter);
 

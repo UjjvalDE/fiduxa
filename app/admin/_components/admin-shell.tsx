@@ -23,6 +23,7 @@ import {
   CreditCard,
   Gift,
   LayoutDashboard,
+  Bell,
   LogOut,
   Mail,
   MailCheck,
@@ -55,9 +56,11 @@ import { cn } from '@/lib/utils';
 
 import adminMessages, { type AdminMessages } from '../_messages';
 import { PaymentDemoBanner } from './payment-demo-banner';
+import { UpdatesBadge } from './updates-badge';
 
 const NAV: { href: string; key: keyof AdminMessages['nav']; icon: typeof LayoutDashboard; exact?: boolean }[] = [
   { href: '/admin', key: 'overview', icon: LayoutDashboard, exact: true },
+  { href: '/admin/neuigkeiten', key: 'updates', icon: Bell },
   { href: '/admin/termine', key: 'slots', icon: CalendarClock },
   { href: '/admin/einstellungen', key: 'settings', icon: SlidersHorizontal },
   { href: '/admin/buchungen', key: 'bookings', icon: CalendarCheck },
@@ -107,6 +110,7 @@ const NAV_KEYWORDS: Record<string, string[]> = {
   '/admin/disposition': ['zuweisung', 'zuweisen', 'auftrag', 'assign', 'dispatch', 'börse', 'job board', 'przydział'],
   '/admin/reinigungskraefte': ['cleaner', 'mitarbeiter', 'team', 'personal', 'sprzątając', 'pracownik'],
   '/admin/kunden': ['customer', 'client', 'klient', 'nutzer', 'user'],
+  '/admin/neuigkeiten': ['neu', 'news', 'updates', 'benachrichtigung', 'notification', 'aktivität', 'activity', 'anfrage', 'nowości', 'powiadomien', 'aktywność'],
   '/admin/zahlungen': ['mollie', 'payment', 'rückerstattung', 'refund', 'erstattung', 'płatno', 'zwrot'],
   '/admin/auszahlungen': ['payout', 'lohn', 'überweisung', 'wypłat', 'bank', 'trinkgeld', 'tip', 'napiwek'],
   '/admin/finanzen': ['umsatz', 'gewinn', 'revenue', 'profit', 'steuer', 'trinkgeld', 'tip', 'przychód', 'zysk', 'napiwek'],
@@ -132,7 +136,7 @@ type GroupKey = keyof AdminMessages['shell']['groups'];
 // Sidebar groups (desktop-first). Every NAV entry must appear in exactly one group;
 // entries missing here are shown under "System" so nothing becomes unreachable.
 const GROUPS: { key: GroupKey; items: string[] }[] = [
-  { key: 'start', items: ['/admin', '/admin/auswertungen'] },
+  { key: 'start', items: ['/admin', '/admin/neuigkeiten', '/admin/auswertungen'] },
   { key: 'bookings', items: ['/admin/buchungen', '/admin/termine', '/admin/putzplaene', '/admin/disposition'] },
   { key: 'team', items: ['/admin/reinigungskraefte', '/admin/dokumente', '/admin/bewerbungen', '/admin/bewertungen'] },
   { key: 'customers', items: ['/admin/kunden', '/admin/beschwerden', '/admin/feedback', '/admin/anfragen', '/admin/nachrichten'] },
@@ -340,7 +344,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
                           )}
                         >
                           <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-pine' : '')} aria-hidden="true" />
-                          {t.nav[key]}
+                          <span className="flex-1">{t.nav[key]}</span>
+                          {href === '/admin/neuigkeiten' && <UpdatesBadge />}
                         </Link>
                       </li>
                     );
