@@ -8,6 +8,7 @@ import RewardCampaign from "../models/reward-campaign.model.js";
 import RewardTransaction from "../models/reward-transaction.model.js";
 import { creditPoints, makeAvailable, reverseCredit } from "./rewards-ledger.service.js";
 import { logger } from "../utils/logger.js";
+import { isDemoPaymentMode } from "./paypal-mode.js";
 import { REWARDS } from "../config/pricing.js";
 
 export const pointsToCents = (points, valueCents = REWARDS.pointValueCents) => Math.floor(points) * valueCents;
@@ -65,7 +66,11 @@ export const eligibleCentsForBooking = async (booking) => {
   const payments = await Payment.find({ booking: booking._id, purpose: "booking", status: { $in: PAID_STATES } })
     .select("amountCents refundedCents")
     .lean();
-  const paid = payments.reduce((n, p) => n + Math.max(0, (p.amountCents ?? 0) - (p.refundedCents ?? 0)), 0);
+  let paid = payments.reduce((n, p) => n + Math.max(0, (p.amountCents ?? 0) - (p.refundedCents ?? 0)), 0);
+  // Older bookings without a separate payment record: the booking's own paid amount
+  if (!payments.length && booking.payment?.status === "paid" && booking.payment?.method !== "gift_card") {
+    paid = booking.payment?.cashCollectedCents ?? booking.payment?.amountCents ?? 0;
+  }
   const booked = booking.pricing?.payableCents ?? booking.payment?.amountCents ?? paid;
   return Math.max(0, Math.min(paid, booked));
 };
@@ -144,21 +149,25 @@ export const cashVerified = (booking) =>
 /**
  * Award points for a completed + paid cleaning. Safe to call any number of
  * times (one "earn" entry per booking). Returns the earn entry or null.
+ * backfill: one-time start bonus for cleanings from before the programme
+ * (no campaigns, no e-mail, works before the programme is switched on).
  */
-export const earnForBooking = async (bookingOrId) => {
-  if (!REWARDS.enabled) return null;
+export const earnForBooking = async (bookingOrId, { backfill = false } = {}) => {
+  if (!REWARDS.enabled && !backfill) return null;
   const booking =
     bookingOrId?._id && bookingOrId.status ? bookingOrId : await Booking.findById(bookingOrId?._id ?? bookingOrId).lean();
   if (!booking || booking.status !== "completed" || !booking.customer) return null;
   if (!["paid", "partially_refunded"].includes(booking.payment?.status)) return null;
   if (!serviceEligible(booking.serviceId)) return null;
+  // Demo-mode payments (production in test mode) are not real money → no points
+  if (isDemoPaymentMode(booking.payment?.mode)) return null;
   if (await RewardTransaction.exists({ idempotencyKey: `earn:${booking._id}` })) return null;
 
   const eligibleCents = await eligibleCentsForBooking(booking);
   if (eligibleCents <= 0 || eligibleCents < (REWARDS.minEligibleSpendCents ?? 0)) return null;
 
   const now = new Date();
-  const { multiplier, bonuses } = await earningCampaigns({ serviceId: booking.serviceId, eligibleCents, now });
+  const { multiplier, bonuses } = backfill ? { multiplier: null, bonuses: [] } : await earningCampaigns({ serviceId: booking.serviceId, eligibleCents, now });
   const basePoints = pointsFor(eligibleCents);
   let points = basePoints;
   let usedMultiplier = null;
@@ -186,8 +195,9 @@ export const earnForBooking = async (bookingOrId) => {
     booking: booking._id,
     bookingRef: booking.reference,
     campaign: usedMultiplier?._id ?? null,
-    description: "Cleaning completed",
+    description: backfill ? "Start bonus: earlier cleaning" : "Cleaning completed",
     basis: {
+      ...(backfill && { backfill: true }),
       eligibleCents,
       pointsPerEuro: REWARDS.pointsPerEuro,
       pointValueCents: REWARDS.pointValueCents,
@@ -196,6 +206,11 @@ export const earnForBooking = async (bookingOrId) => {
     idempotencyKey: `earn:${booking._id}`,
   });
   if (!created) return null;
+  if (backfill) {
+    // No e-mail per old cleaning (could be dozens) – the points simply appear in the account
+    await RewardTransaction.updateOne({ _id: tx._id }, { $set: { notifiedAt: new Date() } });
+    return tx;
+  }
 
   for (const bonus of bonuses) {
     const pts = Math.min(bonus.bonusPoints, await yearlyRoom(booking.customer, now));
@@ -287,4 +302,61 @@ export const syncPointsAfterRefund = async (bookingId) => {
   }
   await afterPointsChanged({ customer: booking.customer, booking, refunded: true });
   return result;
+};
+
+/**
+ * One-time start bonus: points for every paid, completed cleaning from before
+ * the programme existed (same rules as normal earning: € actually paid, no
+ * demo-mode payments, cash only when proven – else pending). Idempotent
+ * (one "earn" entry per booking), so it can be re-run safely.
+ * Returns { bookings, customers, points, pendingPoints }.
+ */
+export const backfillPastCleanings = async ({ dryRun = false, limit = 0, before = new Date() } = {}) => {
+  const query = {
+    status: "completed",
+    "payment.status": { $in: ["paid", "partially_refunded"] },
+    customer: { $ne: null },
+    "job.completedAt": { $lte: before },
+  };
+  const cursor = Booking.find(query).sort({ "job.completedAt": 1 }).lean().cursor();
+  const out = { bookings: 0, customers: new Set(), points: 0, pendingPoints: 0, skipped: 0 };
+  const { default: User } = await import("../models/user.model.js");
+  for await (const booking of cursor) {
+    if (limit && out.bookings >= limit) break;
+    if (await RewardTransaction.exists({ idempotencyKey: `earn:${booking._id}` })) {
+      out.skipped++;
+      continue;
+    }
+    const customer = await User.findById(booking.customer).select("role isActive anonymisedAt").lean();
+    if (!customer || customer.role !== "consumer" || customer.isActive === false || customer.anonymisedAt) {
+      out.skipped++;
+      continue;
+    }
+    if (dryRun) {
+      if (!serviceEligible(booking.serviceId) || isDemoPaymentMode(booking.payment?.mode)) {
+        out.skipped++;
+        continue;
+      }
+      const pts = pointsFor(await eligibleCentsForBooking(booking));
+      if (pts <= 0) {
+        out.skipped++;
+        continue;
+      }
+      out.bookings++;
+      out.customers.add(String(booking.customer));
+      if (cashVerified(booking)) out.points += pts;
+      else out.pendingPoints += pts;
+      continue;
+    }
+    const tx = await earnForBooking(booking, { backfill: true });
+    if (!tx) {
+      out.skipped++;
+      continue;
+    }
+    out.bookings++;
+    out.customers.add(String(booking.customer));
+    if (tx.status === "pending") out.pendingPoints += tx.points;
+    else out.points += tx.points;
+  }
+  return { ...out, customers: out.customers.size };
 };

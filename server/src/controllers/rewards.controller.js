@@ -193,3 +193,22 @@ export const postReferralVisit = async (req, res, next) => {
     next(error);
   }
 };
+
+// GET /api/v1/rewards/me/summary – small balance for the header (every page)
+export const getMyRewardsSummary = async (req, res, next) => {
+  try {
+    if (!REWARDS.enabled) return res.json({ success: true, enabled: false });
+    const account = await getAccount(req.user._id);
+    return res.json({
+      success: true,
+      enabled: true,
+      availablePoints: account.availablePoints,
+      availableValueCents: pointsToCents(account.availablePoints),
+      pendingPoints: account.pendingPoints,
+      minRedeemPoints: REWARDS.minRedeemPoints,
+      pointValueCents: REWARDS.pointValueCents,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

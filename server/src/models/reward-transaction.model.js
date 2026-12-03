@@ -45,6 +45,8 @@ const rewardTransactionSchema = new mongoose.Schema(
       pointsPerEuro: Number,
       pointValueCents: Number,
       campaignMultiplier: Number,
+      validityMonths: Number, // frozen validity (pending points keep it when they become available)
+      backfill: Boolean, // start bonus for a cleaning from before the programme
     },
     // Debits: which lots were used [{ lot, points }]
     allocations: { type: [{ lot: { type: mongoose.Schema.Types.ObjectId, ref: "RewardTransaction" }, points: Number, _id: false }], default: undefined },
