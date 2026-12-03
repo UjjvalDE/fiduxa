@@ -935,6 +935,8 @@ export interface DashboardStats {
   totalBookings: number;
   /** Past jobs the cleaner has not confirmed (or reported as not happened) */
   stuckJobs?: number;
+  /** Cleaners holding more customer cash than allowed */
+  cashDebtCleaners?: number;
   paymentPending: number;
   confirmedBookings: number;
   inProgressBookings: number;

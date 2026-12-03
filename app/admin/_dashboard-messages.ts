@@ -35,6 +35,13 @@ const de = {
     business: 'Neue Gewerbeanfragen',
     messages: 'Neue Nachrichten',
   },
+  attention: {
+    title: 'Braucht Aufmerksamkeit',
+    allClear: 'Alles erledigt – gerade ist nichts offen.',
+    badge: 'Handlungsbedarf',
+    cashDebt: 'Reinigungskräfte mit zu viel Bargeld',
+    open: 'Öffnen',
+  },
   latest: {
     title: 'Neueste Buchungen',
     description: 'Die zuletzt eingegangenen Buchungen',
@@ -80,6 +87,13 @@ const en: DashboardMessages = {
     business: 'New business requests',
     messages: 'New messages',
   },
+  attention: {
+    title: 'Needs attention',
+    allClear: 'All done – nothing is open right now.',
+    badge: 'Action needed',
+    cashDebt: 'Cleaners holding too much cash',
+    open: 'Open',
+  },
   latest: {
     title: 'Latest bookings',
     description: 'The most recently received bookings',
@@ -122,6 +136,13 @@ const pl: DashboardMessages = {
     workersPending: 'Osoby sprzątające w weryfikacji',
     business: 'Nowe zapytania firmowe',
     messages: 'Nowe wiadomości',
+  },
+  attention: {
+    title: 'Wymaga uwagi',
+    allClear: 'Wszystko załatwione – nic nie czeka.',
+    badge: 'Wymaga działania',
+    cashDebt: 'Osoby sprzątające z za dużą gotówką',
+    open: 'Otwórz',
   },
   latest: {
     title: 'Najnowsze rezerwacje',

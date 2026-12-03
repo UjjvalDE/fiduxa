@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowRight,
+  Banknote,
   Ban,
   Building2,
   CalendarCheck,
@@ -45,7 +47,7 @@ interface Kpi {
   hint?: string;
 }
 
-function KpiCard({ kpi }: { kpi: Kpi }) {
+function KpiCard({ kpi, attentionLabel }: { kpi: Kpi; attentionLabel: string }) {
   const Icon = kpi.icon;
   return (
     <Link
@@ -74,6 +76,13 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
         />
       </div>
       {kpi.hint && <span className="-mt-2 text-xs text-muted-grey">{kpi.hint}</span>}
+      {/* Not by colour alone */}
+      {kpi.highlight && (
+        <span className="-mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          {attentionLabel}
+        </span>
+      )}
     </Link>
   );
 }
@@ -198,6 +207,57 @@ function buildKpis(s: DashboardStats, t: DashboardMessages, f: Formatter): { tit
   ];
 }
 
+type AttentionItem = { label: string; count: number; href: string; icon: LucideIcon };
+
+/** First block of the dashboard: everything with an open to-do, biggest numbers first (data from /admin/dashboard/stats) */
+function AttentionSection({ s, t }: { s: DashboardStats; t: DashboardMessages }) {
+  const today = berlinToday();
+  const items: AttentionItem[] = [
+    { label: t.kpi.unassigned, count: s.unassignedUpcoming, href: `/admin/buchungen?assigned=false&status=confirmed&from=${today}&sort=date`, icon: UserX },
+    { label: t.kpi.paymentPending, count: s.paymentPending, href: '/admin/buchungen?status=payment_pending', icon: Clock },
+    { label: t.kpi.refundsPending, count: s.refundsPending, href: '/admin/zahlungen?status=paid', icon: Undo2 },
+    { label: t.kpi.workersPending, count: s.workers.pendingReview, href: '/admin/reinigungskraefte?status=pending_review', icon: UserPlus },
+    { label: t.attention.cashDebt, count: s.cashDebtCleaners ?? 0, href: '/admin/auszahlungen', icon: Banknote },
+    { label: t.kpi.business, count: s.newBusinessRequests, href: '/admin/anfragen?status=new_request', icon: Building2 },
+    { label: t.kpi.messages, count: s.newContactMessages, href: '/admin/nachrichten?status=new', icon: Mail },
+  ].filter((i) => i.count > 0);
+
+  return (
+    <section aria-labelledby="attention-title" className="mb-6 rounded-2xl border border-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 id="attention-title" className="flex items-center gap-2 text-base font-semibold text-pine-dark">
+        <AlertTriangle className="h-5 w-5 text-amber-600" aria-hidden="true" />
+        {t.attention.title}
+      </h2>
+      {items.length === 0 ? (
+        <p className="mt-2 flex items-center gap-2 text-sm text-muted-grey">
+          <CheckCircle2 className="h-4 w-4 text-pine" aria-hidden="true" />
+          {t.attention.allClear}
+        </p>
+      ) : (
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className="flex min-h-[52px] items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 transition hover:border-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Icon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 font-medium">{item.label}</span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-base font-bold tabular-nums text-amber-900">{item.count}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">{t.attention.open}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function AdminDashboardPage() {
   const t = useMessages(dashboardMessages);
   const c = useMessages(common);
@@ -209,7 +269,7 @@ export default function AdminDashboardPage() {
     <>
       <PageHeader title={t.title} description={t.description} />
 
-      <DashboardOverviewSection />
+      {stats.data && <AttentionSection s={stats.data.stats} t={t} />}
 
       <StuckJobsSection />
 
@@ -230,13 +290,16 @@ export default function AdminDashboardPage() {
               </h2>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                 {group.items.map((kpi) => (
-                  <KpiCard key={kpi.label} kpi={kpi} />
+                  <KpiCard key={kpi.label} kpi={kpi} attentionLabel={t.attention.badge} />
                 ))}
               </div>
             </section>
           ))}
         </div>
       )}
+
+      {/* Trends (30 days) after the to-dos and today's numbers */}
+      <DashboardOverviewSection />
 
       <MarketingTeaser />
 
