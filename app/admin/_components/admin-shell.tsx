@@ -4,6 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Award,
+  Coins,
+  FileBarChart,
+  History,
+  ListOrdered,
+  Megaphone,
+  Settings2,
+  Share2,
+  ShieldAlert,
   FileCheck2,
   Banknote,
   BarChart3,
@@ -78,6 +87,15 @@ const NAV: { href: string; key: keyof AdminMessages['nav']; icon: typeof LayoutD
   // [slot-C-nav]
   // [slot-D-nav]
   // [slot-E-nav]
+  { href: '/admin/rewards', key: 'rewardsOverview', icon: Award, exact: true },
+  { href: '/admin/rewards/kunden', key: 'rewardsCustomers', icon: Coins },
+  { href: '/admin/rewards/empfehlungen', key: 'rewardsReferrals', icon: Share2 },
+  { href: '/admin/rewards/transaktionen', key: 'rewardsLedger', icon: ListOrdered },
+  { href: '/admin/rewards/kampagnen', key: 'rewardsCampaigns', icon: Megaphone },
+  { href: '/admin/rewards/pruefung', key: 'rewardsReview', icon: ShieldAlert },
+  { href: '/admin/rewards/berichte', key: 'rewardsReports', icon: FileBarChart },
+  { href: '/admin/rewards/einstellungen', key: 'rewardsSettings', icon: Settings2 },
+  { href: '/admin/rewards/protokoll', key: 'rewardsAudit', icon: History },
   // [slot-F-nav]
 ];
 
@@ -97,6 +115,15 @@ const NAV_KEYWORDS: Record<string, string[]> = {
   '/admin/dokumente': ['ausweis', 'arbeitserlaubnis', 'document', 'id', 'permit', 'dokument'],
   '/admin/emails': ['mail', 'e-mail', 'versand', 'outbox', 'wiadomo'],
   '/admin/protokoll': ['audit', 'log', 'verlauf', 'history', 'dziennik'],
+  '/admin/rewards': ['rewards', 'punkte', 'points', 'punkty', 'treue', 'loyalty', 'lojalno', 'bonus', 'empfehlung', 'referral', 'poleceni'],
+  '/admin/rewards/kunden': ['punktestand', 'kontostand', 'balance', 'saldo', 'sperren', 'suspend', 'zablok', 'punkte gutschreiben', 'adjust'],
+  '/admin/rewards/empfehlungen': ['empfehlung', 'werben', 'freund', 'referral', 'invite', 'friend', 'poleceni', 'znajom'],
+  '/admin/rewards/transaktionen': ['journal', 'ledger', 'transaktion', 'buchung', 'punkte', 'dziennik', 'operacj', 'storno', 'reverse'],
+  '/admin/rewards/kampagnen': ['kampagne', 'doppelte punkte', 'double points', 'campaign', 'kampani', 'multiplikator', 'multiplier', 'mnożnik'],
+  '/admin/rewards/pruefung': ['betrug', 'fraud', 'missbrauch', 'abuse', 'verdacht', 'suspicious', 'oszust', 'nadużyc', 'flag', 'prüf'],
+  '/admin/rewards/berichte': ['bericht', 'report', 'raport', 'verbindlichkeit', 'liability', 'zobowiąz', 'wiederbuchung', 'repeat'],
+  '/admin/rewards/einstellungen': ['punktwert', 'point value', 'gültigkeit', 'verfall', 'expiry', 'validity', 'ważnoś', 'wygas', 'rewards einstellungen', 'rewards settings'],
+  '/admin/rewards/protokoll': ['rewards protokoll', 'rewards audit', 'rewards log'],
   '/admin/putzplaene': ['abo', 'wiederkehrend', 'recurring', 'regelmäßig', 'subscription', 'cykliczn'],
 };
 
@@ -111,6 +138,20 @@ const GROUPS: { key: GroupKey; items: string[] }[] = [
   { key: 'customers', items: ['/admin/kunden', '/admin/beschwerden', '/admin/feedback', '/admin/anfragen', '/admin/nachrichten'] },
   { key: 'finance', items: ['/admin/zahlungen', '/admin/auszahlungen', '/admin/provision', '/admin/finanzen'] },
   { key: 'marketing', items: ['/admin/aktionen', '/admin/gutscheine'] },
+  {
+    key: 'rewards',
+    items: [
+      '/admin/rewards',
+      '/admin/rewards/kunden',
+      '/admin/rewards/empfehlungen',
+      '/admin/rewards/transaktionen',
+      '/admin/rewards/kampagnen',
+      '/admin/rewards/pruefung',
+      '/admin/rewards/berichte',
+      '/admin/rewards/einstellungen',
+      '/admin/rewards/protokoll',
+    ],
+  },
   { key: 'system', items: ['/admin/einstellungen', '/admin/administratoren', '/admin/protokoll', '/admin/emails'] },
 ];
 
