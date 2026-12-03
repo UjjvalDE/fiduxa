@@ -1,4 +1,5 @@
 import Booking from "../models/booking.model.js";
+import { BERLIN_POSTCODE_POINTS } from "../data/berlin-postcode-points.js";
 import User from "../models/user.model.js";
 import BusinessRequest from "../models/business-request.model.js";
 import ContactMessage from "../models/contact-message.model.js";
@@ -256,6 +257,43 @@ export const getDashboardOverview = async (req, res, next) => {
         upcoming,
       },
       monthly: bars,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/v1/admin/dashboard/booking-map?days=90
+// Where bookings come from: real bookings (confirmed / in progress / completed)
+// per Berlin postcode in the period, with the postcode's centre point. All
+// postcode points are returned too (faint background = the shape of Berlin).
+export const getBookingMap = async (req, res, next) => {
+  try {
+    const days = Math.min(730, Math.max(1, Number.parseInt(req.query.days, 10) || 90));
+    const since = new Date(Date.now() - days * DAY_MS);
+    const rows = await Booking.aggregate([
+      { $match: { status: { $in: ["confirmed", "in_progress", "completed"] }, createdAt: { $gte: since } } },
+      { $group: { _id: "$customerDetails.postcode", count: { $sum: 1 }, revenueCents: { $sum: { $ifNull: ["$pricing.totalCents", "$estimate.totalCents"] } } } },
+    ]);
+    const areas = [];
+    let outside = 0;
+    for (const r of rows) {
+      const point = BERLIN_POSTCODE_POINTS[String(r._id ?? "").trim()];
+      if (!point) {
+        outside += r.count;
+        continue;
+      }
+      areas.push({ postcode: r._id, lat: point[0], lon: point[1], borough: point[2], count: r.count, revenueCents: r.revenueCents });
+    }
+    areas.sort((a, b) => b.count - a.count);
+    return res.json({
+      success: true,
+      days,
+      total: areas.reduce((n, a) => n + a.count, 0),
+      outside,
+      areas,
+      postcodes: Object.entries(BERLIN_POSTCODE_POINTS).map(([postcode, [lat, lon]]) => ({ postcode, lat, lon })),
+      attribution: "Postcode centres: GeoNames (CC BY 4.0)",
     });
   } catch (error) {
     next(error);

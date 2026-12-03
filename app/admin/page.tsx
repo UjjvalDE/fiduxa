@@ -35,6 +35,7 @@ import dashboardMessages, { type DashboardMessages } from './_dashboard-messages
 import { MarketingTeaser } from './_components/marketing-teaser';
 import { StuckJobsSection } from './_components/stuck-jobs';
 import { DashboardOverviewSection } from './_components/dashboard-overview';
+import { BookingMap } from './_components/booking-map';
 import { EmptyState, ErrorState, ListSkeleton, PageHeader, SectionCard } from './_components/states';
 import { berlinToday, useApi } from './_components/use-api';
 
@@ -350,6 +351,9 @@ export default function AdminDashboardPage() {
       <StuckJobsSection />
 
       <TodaySection t={t} />
+
+      {/* Where in Berlin the bookings come from */}
+      <BookingMap />
 
       {stats.error && !stats.data ? (
         <ErrorState message={stats.error} onRetry={stats.reload} className="mb-8" />
