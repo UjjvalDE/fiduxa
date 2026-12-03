@@ -2,6 +2,7 @@
 // customer. The amount is recorded on the booking, as a Payment record, and
 // deducted from the cleaner's payout (cashHeldCents).
 import Payment from "../models/payment.model.js";
+import { captureBookingPoints } from "./booking-discounts.service.js";
 import { sendAdminNotificationEmail, trySend } from "./email.service.js";
 import { issueInvoiceForBooking } from "./invoice.service.js";
 import { sendInvoiceEmail } from "./invoice-email.service.js";
@@ -14,6 +15,14 @@ export const recordCashPayment = async (booking, { amountCents, actorId, byWorke
   booking.set("payment.cashCollectedBy", actorId);
   booking.set("payment.status", "paid");
   booking.set("payment.paidAt", now);
+  // Fiduxa Rewards: points reserved for this booking are used now that it is paid
+  await captureBookingPoints(booking);
+
+  // The office took the cash itself → proven (cleaner reports are verified later)
+  if (!byWorker) {
+    booking.set("payment.cashVerifiedAt", now);
+    booking.set("payment.cashVerifiedBy", actorId);
+  }
 
   if (byWorker && booking.workerPayout?.status && booking.workerPayout.status !== "paid") {
     booking.set("workerPayout.cashHeldCents", amountCents);

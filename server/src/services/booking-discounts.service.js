@@ -1,7 +1,9 @@
-// Lifecycle of the promotion + gift cards attached to a booking.
-//   create   → reserveBookingDiscounts   (promo counted, gift card balances taken)
-//   paid/confirmed → finalizeBookingDiscounts (promo applied, gift cards captured)
-//   cancelled/expired → releaseBookingDiscounts (promo freed, gift card money back)
+// Lifecycle of the promotion + gift cards + Fiduxa Rewards points of a booking.
+//   create   → reserveBookingDiscounts   (promo counted, gift card balances taken, points reserved)
+//   paid/confirmed → finalizeBookingDiscounts (promo applied, gift cards captured,
+//                    points captured once the booking is PAID – cash: when the cash is recorded)
+//   cancelled/expired → releaseBookingDiscounts (promo freed, gift card money back,
+//                    reserved points released / used points returned)
 import Booking from "../models/booking.model.js";
 import {
   applyPromotionForBooking,
@@ -14,12 +16,23 @@ import {
   releaseGiftCardAmount,
   reserveGiftCardAmount,
 } from "./gift-card.service.js";
+import {
+  captureReservation,
+  reacquireReservation,
+  releaseReservation,
+  reservePoints,
+  restoreCaptured,
+} from "./rewards-ledger.service.js";
 
 /** Reserve everything for a new booking; rolls back on failure. Returns the reserved gift cards. */
 export const reserveBookingDiscounts = async ({ quote, user, bookingId, contact, serviceId }) => {
   let promoReserved = false;
   const reserved = [];
   try {
+    // Points first: the cheapest step to undo
+    if (quote.rewards?.applied) {
+      await reservePoints({ customer: user._id, booking: bookingId, points: quote.rewards.points, discountCents: quote.rewards.discountCents });
+    }
     if (quote.promotionRef) {
       await reservePromotion(quote.promotionRef, {
         user,
@@ -46,6 +59,7 @@ export const reserveBookingDiscounts = async ({ quote, user, bookingId, contact,
 };
 
 const rollback = async ({ bookingId, promoReserved, reserved, actor }) => {
+  await releaseReservation(bookingId, { reason: "Booking not created" });
   if (promoReserved) await releasePromotionForBooking(bookingId);
   for (const g of reserved) {
     await releaseGiftCardAmount({ cardId: g.id, bookingId, amountCents: g.appliedCents, actor, note: "Booking not created" });
@@ -66,6 +80,15 @@ export const finalizeBookingDiscounts = async (booking) => {
     entry.state = "captured";
   }
   if (cards.length) booking.markModified("pricing.giftCards");
+  // Points are used only once the booking is actually paid (online, or cash recorded)
+  if (booking.pricing?.rewardsPoints > 0 && booking.payment?.status === "paid") {
+    await captureReservation(booking._id, { bookingRef: booking.reference });
+  }
+};
+
+/** Cash recorded / payment arrived after confirmation: use the reserved points now. Idempotent. */
+export const captureBookingPoints = async (booking) => {
+  if (booking.pricing?.rewardsPoints > 0) await captureReservation(booking._id, { bookingRef: booking.reference });
 };
 
 /**
@@ -74,6 +97,11 @@ export const finalizeBookingDiscounts = async (booking) => {
  */
 export const releaseBookingDiscounts = async (booking, { actor, note = "" } = {}) => {
   if (booking.status !== "completed") await releasePromotionForBooking(booking._id);
+  if (booking.pricing?.rewardsPoints > 0 && booking.status !== "completed") {
+    const reason = note || `Booking ${booking.reference} ${booking.status}`;
+    // Not paid yet → reservation released; already used → points returned
+    if (!(await releaseReservation(booking._id, { reason }))) await restoreCaptured(booking._id, { reason, actor, bookingRef: booking.reference });
+  }
   const cards = booking.pricing?.giftCards ?? [];
   for (const entry of cards) {
     if (entry.state === "released") continue;
@@ -96,7 +124,11 @@ export const releaseBookingDiscounts = async (booking, { actor, note = "" } = {}
  * amounts back. Returns false if that is no longer possible.
  */
 export const reacquireBookingDiscounts = async (booking) => {
-  if (!(await reacquirePromotionForBooking(booking._id))) return false;
+  if (booking.pricing?.rewardsPoints > 0 && !(await reacquireReservation(booking._id))) return false;
+  if (!(await reacquirePromotionForBooking(booking._id))) {
+    if (booking.pricing?.rewardsPoints > 0) await releaseReservation(booking._id, { reason: "Late payment rollback" });
+    return false;
+  }
   const cards = booking.pricing?.giftCards ?? [];
   const taken = [];
   try {
@@ -111,6 +143,7 @@ export const reacquireBookingDiscounts = async (booking) => {
       await releaseGiftCardAmount({ cardId: entry.giftCard, bookingId: booking._id, amountCents: entry.amountCents, attempt, note: "Late payment rollback" });
     }
     await releasePromotionForBooking(booking._id);
+    if (booking.pricing?.rewardsPoints > 0) await releaseReservation(booking._id, { reason: "Late payment rollback" });
     return false;
   }
   for (const { entry, attempt } of taken) {

@@ -1,4 +1,5 @@
 import Review from "../models/review.model.js";
+import { earnForBooking } from "../services/rewards.service.js";
 import Payment from "../models/payment.model.js";
 import { clearTrustpilotCache } from "../services/trustpilot.service.js";
 import { mollieWebhookUrl } from "../services/mollie.service.js";
@@ -305,6 +306,8 @@ export const recordBookingCash = async (req, res, next) => {
       byWorker: data.collectedBy === "worker" && Boolean(booking.assignedWorker),
     });
     await booking.save();
+    // Fiduxa Rewards: a completed cash cleaning earns points once the cash is recorded
+    await earnForBooking(booking.toObject()).catch(() => {});
     await recordAudit({
       actor: req.user._id,
       action: "booking.cash.recorded",

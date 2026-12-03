@@ -4,11 +4,13 @@
 //   labour (hours × rate) + extra fees              = subtotal
 //   − recurring (frequency) discount                = price
 //   − ONE promotional discount (best of welcome / campaign / code)
+//     OR Fiduxa Rewards points (customer's choice – never both)
 //   = total incl. VAT  (discounts reduce the taxable amount; VAT is contained)
 //   − gift cards (a payment method, applied after VAT – Mehrzweck-Gutschein)
 //   = payable now (online / cash)  ≥ 0
 import { createEstimate } from "./estimate.service.js";
 import { findBestPromotion } from "./promotion.service.js";
+import { redemptionOption } from "./rewards.service.js";
 import { findUsableGiftCard, maskCode, normalizeGiftCardCode } from "./gift-card.service.js";
 import { GIFT_CARDS, PRICING } from "../config/pricing.js";
 
@@ -22,8 +24,9 @@ export const vatContained = (grossCents, rate = PRICING.vatRate) =>
  * @param giftCardCodes optional list of gift card codes
  * @param contact      { email, phone, address, postcode } for welcome-abuse checks
  * @param excludeBookingId booking being re-priced (ignored for "first booking" checks)
+ * @param usePoints    customer chose to pay part with Fiduxa Rewards points (instead of a promotion)
  */
-export const buildQuote = async ({ input, user = null, promoCode, giftCardCodes = [], contact, excludeBookingId }) => {
+export const buildQuote = async ({ input, user = null, promoCode, giftCardCodes = [], contact, excludeBookingId, usePoints = false }) => {
   const estimate = createEstimate(input);
   const priceCents = estimate.totalCents; // after recurring discount
 
@@ -35,8 +38,14 @@ export const buildQuote = async ({ input, user = null, promoCode, giftCardCodes 
     contact,
     excludeBookingId,
   });
-  const promotionDiscountCents = promo.applied?.discountCents ?? 0;
-  const totalCents = Math.max(0, priceCents - promotionDiscountCents);
+  // Rewards points: the alternative to the promotion (no stacking). The quote
+  // always shows both values so the customer can pick the better one.
+  const rewardsOption = await redemptionOption({ user, priceCents, serviceId: input.serviceId });
+  const pointsApplied = Boolean(usePoints && rewardsOption.eligible);
+  const bestPromoCents = promo.applied?.discountCents ?? 0;
+  const promotionDiscountCents = pointsApplied ? 0 : bestPromoCents;
+  const rewardsDiscountCents = pointsApplied ? rewardsOption.discountCents : 0;
+  const totalCents = Math.max(0, priceCents - promotionDiscountCents - rewardsDiscountCents);
 
   // Gift cards, in the order entered, until the total is covered
   const seen = new Set();
@@ -86,14 +95,34 @@ export const buildQuote = async ({ input, user = null, promoCode, giftCardCodes 
       recurringDiscountCents: estimate.discountCents,
       priceCents,
       promotionDiscountCents,
+      rewardsDiscountCents,
       totalCents,
       vatRate: PRICING.vatRate,
       vatCents: vatContained(totalCents),
       giftCardCents,
       payableCents,
     },
-    promotion: promo.applied ? { ...promo.applied, promo: undefined } : null,
-    promotionRef: promo.applied?.promo ?? null, // internal (not sent to clients)
+    promotion: promo.applied && !pointsApplied ? { ...promo.applied, promo: undefined } : null,
+    promotionRef: pointsApplied ? null : promo.applied?.promo ?? null, // internal (not sent to clients)
+    rewards: {
+      ...rewardsOption,
+      requested: Boolean(usePoints),
+      applied: pointsApplied,
+      // The promotion the customer would get instead (for the comparison)
+      promotionAlternativeCents: bestPromoCents,
+      better:
+        rewardsOption.eligible && bestPromoCents > 0
+          ? rewardsOption.discountCents > bestPromoCents
+            ? "points"
+            : rewardsOption.discountCents < bestPromoCents
+              ? "promotion"
+              : "equal"
+          : rewardsOption.eligible
+            ? "points"
+            : bestPromoCents > 0
+              ? "promotion"
+              : null,
+    },
     codeResult: promo.codeResult,
     welcome: promo.welcome,
     giftCards,
@@ -126,6 +155,9 @@ export const pricingSnapshot = (quote, reservedGiftCards) => ({
       }
     : null,
   promotionDiscountCents: quote.lines.promotionDiscountCents,
+  // Fiduxa Rewards points used (a price discount before VAT, like a promotion)
+  rewardsPoints: quote.rewards?.applied ? quote.rewards.points : 0,
+  rewardsDiscountCents: quote.lines.rewardsDiscountCents ?? 0,
   totalCents: quote.lines.totalCents,
   vatRate: quote.lines.vatRate,
   vatCents: quote.lines.vatCents,

@@ -68,6 +68,7 @@ const T = {
     extras: "Zusatzleistungen",
     recurringDiscount: "Rabatt für regelmäßige Reinigung",
     promotion: (code) => (code ? `Aktionsrabatt (${code})` : "Aktionsrabatt"),
+    rewards: (points) => `Treuepunkte-Rabatt (${points} Punkte)`,
     subtotal: "Zwischensumme",
     net: "Nettobetrag",
     vat: (p) => `zzgl. ${p} % USt.`,
@@ -127,6 +128,7 @@ const T = {
     extras: "Extras",
     recurringDiscount: "Recurring cleaning discount",
     promotion: (code) => (code ? `Promotion (${code})` : "Promotion"),
+    rewards: (points) => `Rewards points discount (${points} points)`,
     subtotal: "Subtotal",
     net: "Net amount",
     vat: (p) => `plus ${p}% VAT`,
@@ -186,6 +188,7 @@ const T = {
     extras: "Usługi dodatkowe",
     recurringDiscount: "Rabat za regularne sprzątanie",
     promotion: (code) => (code ? `Rabat promocyjny (${code})` : "Rabat promocyjny"),
+    rewards: (points) => `Rabat za punkty (${points} pkt)`,
     subtotal: "Suma częściowa",
     net: "Kwota netto",
     vat: (p) => `plus ${p}% VAT`,
@@ -264,6 +267,9 @@ export const invoiceFigures = (booking) => {
     extraFeesCents: e.extraFeesCents ?? 0,
     recurringDiscountCents: p.recurringDiscountCents ?? e.discountCents ?? 0,
     promotionDiscountCents: p.promotionDiscountCents ?? 0,
+    // Fiduxa Rewards points: a price discount before VAT (like a promotion)
+    rewardsDiscountCents: p.rewardsDiscountCents ?? 0,
+    rewardsPoints: p.rewardsPoints ?? 0,
     totalCents,
     vatRate,
     vatCents,
@@ -445,6 +451,7 @@ export const renderInvoicePdf = async ({ booking, number, issuedAt, figures }) =
   }
   if (f.recurringDiscountCents) y = tableRow([t.recurringDiscount, "", "", "", "", `− ${money(f.recurringDiscountCents, l)}`], y);
   if (f.promotionDiscountCents) y = tableRow([t.promotion(booking.pricing?.promotion?.code), "", "", "", "", `− ${money(f.promotionDiscountCents, l)}`], y);
+  if (f.rewardsDiscountCents) y = tableRow([t.rewards(f.rewardsPoints), "", "", "", "", `− ${money(f.rewardsDiscountCents, l)}`], y);
 
   y = rule(doc, y + 2);
   if (INVOICING.showVat && f.vatRate > 0) {
@@ -490,7 +497,7 @@ export const renderInvoicePdf = async ({ booking, number, issuedAt, figures }) =
 
 const META_FIELDS = [
   "number", "issuedAt", "locale", "totalCents", "netCents", "vatCents", "vatRate", "labourCents", "extraFeesCents",
-  "recurringDiscountCents", "promotionDiscountCents", "giftCardCents", "paidCents", "paymentMethod", "taxDeductible",
+  "recurringDiscountCents", "promotionDiscountCents", "rewardsDiscountCents", "giftCardCents", "paidCents", "paymentMethod", "taxDeductible",
 ];
 const metaOf = (invoice) => Object.fromEntries(META_FIELDS.filter((k) => invoice?.[k] !== undefined).map((k) => [k, invoice[k]]));
 
