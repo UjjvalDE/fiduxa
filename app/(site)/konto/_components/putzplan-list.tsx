@@ -188,7 +188,7 @@ function SeriesCard({ series, onChanged }: { series: BookingSeries; onChanged: (
   const planned = series.upcoming.length;
 
   return (
-    <li className="grid gap-5 rounded-2xl border border-border bg-white p-5 sm:p-6">
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-5 rounded-2xl border border-border bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -260,8 +260,8 @@ function SeriesCard({ series, onChanged }: { series: BookingSeries; onChanged: (
         </div>
         <div className="sm:col-span-2">
           <dt className="text-xs font-bold uppercase tracking-wide text-muted-grey">{t.labels.cleaner}</dt>
-          <dd className="m-0 flex items-center gap-1.5 text-charcoal">
-            <UserRound className="h-4 w-4 text-pine" aria-hidden="true" />
+          <dd className="m-0 flex items-start gap-1.5 text-charcoal">
+            <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
             {series.preferredWorker?.name ? t.labels.cleanerPreferred(series.preferredWorker.name.split(/\s+/)[0]) : t.labels.cleanerAuto}
           </dd>
         </div>

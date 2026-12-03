@@ -145,7 +145,7 @@ export function NextAppointmentPicker({ seriesId, className }: { seriesId: strin
     }
   };
 
-  const box = cn('rounded-2xl border border-sage bg-white p-5', className);
+  const box = cn('min-w-0 rounded-2xl border border-sage bg-white p-5', className);
   if (!options) {
     return (
       <section className={box} aria-busy="true">

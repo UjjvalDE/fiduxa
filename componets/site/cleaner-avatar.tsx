@@ -32,7 +32,7 @@ export function CleanerAvatar({
   return (
     <span
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-mint font-semibold text-pine-dark ring-2 ring-white',
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-mint font-semibold text-pine-dark ring-2 ring-white dark:ring-white/10',
         SIZES[size],
         className
       )}
