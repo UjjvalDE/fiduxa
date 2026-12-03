@@ -6,6 +6,7 @@ import { useMessages } from '@/lib/i18n/client';
 import rewardsMessages from '../_messages';
 
 const TEXT_KEYS = ['reason', 'note', 'text'];
+const NOISE_KEYS = ['_id', '__v', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'filters'];
 
 const short = (v: unknown): string => {
   if (v === null || v === undefined || v === '') return '–';
@@ -31,7 +32,10 @@ export function AuditChange({ before, after }: { before: unknown; after: unknown
   const t = useMessages(rewardsMessages);
   const b = asRecord(before);
   const a = asRecord(after);
-  const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)])).filter((k) => !TEXT_KEYS.includes(k) && k !== 'filters');
+  const same = (k: string) => k in b && k in a && JSON.stringify(b[k]) === JSON.stringify(a[k]);
+  // "before" can be a whole document snapshot (campaign edits) – then only show fields that were sent
+  const snapshot = Object.keys(b).length > 8 && Object.keys(a).length > 0;
+  const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)])).filter((k) => !TEXT_KEYS.includes(k) && !NOISE_KEYS.includes(k) && !same(k) && !(snapshot && !(k in a)));
   if (keys.length === 0) return <span className="text-muted-grey">–</span>;
   const visible = keys.slice(0, 4);
   return (

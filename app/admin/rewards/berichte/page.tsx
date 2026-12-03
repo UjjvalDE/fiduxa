@@ -202,7 +202,7 @@ function Reports() {
             ) : (
               <>
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[1100px] text-sm">
+                  <table className="w-full min-w-[980px] text-[13px]">
                     <caption className="sr-only">{tr.caption}</caption>
                     <thead>
                       <tr className="border-b border-border text-left text-xs font-medium text-muted-grey">
@@ -210,7 +210,7 @@ function Reports() {
                           {tr.colMonth}
                         </th>
                         {cols.map((c) => (
-                          <th key={c.key} scope="col" className="px-2 py-2.5 text-right">
+                          <th key={c.key} scope="col" className="px-1.5 py-2.5 text-right align-bottom [hyphens:auto]">
                             {c.label}
                           </th>
                         ))}
@@ -223,7 +223,7 @@ function Reports() {
                             {monthName(m.period)}
                           </th>
                           {cols.map((c) => (
-                            <td key={c.key} className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">
+                            <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
                               {c.render(m)}
                             </td>
                           ))}
@@ -236,7 +236,7 @@ function Reports() {
                           {tr.total}
                         </th>
                         {cols.map((c) => (
-                          <td key={c.key} className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-pine-dark">
+                          <td key={c.key} className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums text-pine-dark">
                             {c.render(totals)}
                           </td>
                         ))}

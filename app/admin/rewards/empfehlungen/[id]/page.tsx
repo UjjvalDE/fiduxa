@@ -211,7 +211,7 @@ export default function RewardsReferralPage({ params }: { params: { id: string }
                       {f.dateTime(h.at)}
                       {by ? ` · ${t.common.by(by)}` : ''}
                     </p>
-                    {h.note && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-charcoal">{h.note}</p>}
+                    {h.note && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-charcoal">{h.status === 'registered' ? t.source[h.note] ?? h.note : h.note}</p>}
                   </li>
                 );
               })}

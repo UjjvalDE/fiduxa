@@ -152,7 +152,7 @@ function AuditList() {
                         <span className="block font-mono text-[11px] text-muted-grey">{e.action}</span>
                       </td>
                       <td className="px-3 py-3">
-                        <span className="text-charcoal">{ta.entities[e.entityType ?? ''] ?? e.entityType}</span>
+                        <span className="text-charcoal">{SELF_ACTIONS.includes(e.action) ? t.common.admin : ta.entities[e.entityType ?? ''] ?? e.entityType}</span>
                         <span className="block font-mono text-[11px]">
                           {href ? (
                             <Link href={href} className="text-pine hover:underline">
@@ -185,7 +185,7 @@ function AuditList() {
                     {f.dateTime(e.at)} · {e.actor?.name ?? t.common.system}
                   </p>
                   <p className="mt-2 text-xs">
-                    <span className="text-muted-grey">{ta.entities[e.entityType ?? ''] ?? e.entityType}: </span>
+                    <span className="text-muted-grey">{SELF_ACTIONS.includes(e.action) ? t.common.admin : ta.entities[e.entityType ?? ''] ?? e.entityType}: </span>
                     {href ? (
                       <Link href={href} className="break-all font-mono text-pine hover:underline">
                         {e.entityId}

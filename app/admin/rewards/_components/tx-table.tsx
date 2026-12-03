@@ -34,7 +34,7 @@ function TxDetails({ tx }: { tx: RewardTx }) {
   const pts = usePoints();
   return (
     <div className="space-y-0.5 text-xs text-muted-grey">
-      {tx.description && <p className="text-charcoal">{tx.description}</p>}
+      {tx.description && <p className="text-charcoal">{t.txDescription[tx.description] ?? tx.description}</p>}
       {tx.reason && (
         <p className="break-words">
           <span className="font-medium">{t.tx.reasonPrefix}</span> {tx.reason}
@@ -57,11 +57,11 @@ function TxDetails({ tx }: { tx: RewardTx }) {
 function BookingRef({ tx }: { tx: RewardTx }) {
   if (!tx.booking && !tx.bookingRef) return <span className="text-muted-grey">–</span>;
   return tx.booking ? (
-    <Link href={`/admin/buchungen/${tx.booking}`} className="font-mono text-xs text-pine hover:underline">
+    <Link href={`/admin/buchungen/${tx.booking}`} className="whitespace-nowrap font-mono text-xs text-pine hover:underline">
       {tx.bookingRef || tx.booking.slice(-6)}
     </Link>
   ) : (
-    <span className="font-mono text-xs">{tx.bookingRef}</span>
+    <span className="whitespace-nowrap font-mono text-xs">{tx.bookingRef}</span>
   );
 }
 
@@ -337,9 +337,11 @@ export function TransactionList({
             <div className="mt-2">
               <TxDetails tx={tx} />
             </div>
-            <div className="mt-3">
-              <TxActions tx={tx} onChanged={onChanged} />
-            </div>
+            {(canRelease(tx) || canReverse(tx)) && (
+              <div className="mt-3">
+                <TxActions tx={tx} onChanged={onChanged} />
+              </div>
+            )}
           </li>
         ))}
       </ul>

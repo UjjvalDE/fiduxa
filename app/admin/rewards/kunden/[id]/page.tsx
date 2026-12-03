@@ -176,7 +176,7 @@ export default function RewardsCustomerPage({ params }: { params: { id: string }
             {data.expirySchedule.length === 0 ? (
               <p className="text-sm text-muted-grey">{tc.expiryEmpty}</p>
             ) : (
-              <ul className="divide-y divide-border">
+              <ul className="max-h-96 divide-y divide-border overflow-y-auto pr-1">
                 {data.expirySchedule.map((l) => (
                   <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0">
@@ -202,7 +202,7 @@ export default function RewardsCustomerPage({ params }: { params: { id: string }
             {data.reservations.length === 0 ? (
               <p className="text-sm text-muted-grey">{tc.reservationsEmpty}</p>
             ) : (
-              <ul className="divide-y divide-border">
+              <ul className="max-h-96 divide-y divide-border overflow-y-auto pr-1">
                 {data.reservations.map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0">

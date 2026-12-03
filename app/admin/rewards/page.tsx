@@ -36,6 +36,38 @@ import type { OverviewSeriesRow, RewardsOverview } from './_types';
 const C = { a: '#2a78d6', b: '#eb6834' }; // validated blue/orange pair (same as the dashboard)
 const KEYS = ['range', 'from', 'to'] as const;
 
+const EMPTY_ROW: Omit<OverviewSeriesRow, 'period'> = {
+  pointsIssued: 0,
+  pointsRedeemed: 0,
+  pointsExpired: 0,
+  referralPoints: 0,
+  eligibleRevenueCents: 0,
+  referralRegistrations: 0,
+  successfulReferrals: 0,
+  discountsGivenCents: 0,
+  referralRevenueCents: 0,
+};
+
+/** The API only returns periods with activity – fill the gaps with zero rows */
+function fillSeries(rows: OverviewSeriesRow[], from: string, to: string, unit: 'day' | 'month'): OverviewSeriesRow[] {
+  const by = new Map(rows.map((r) => [r.period, r]));
+  const out: OverviewSeriesRow[] = [];
+  const d = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (unit === 'month') d.setUTCDate(1);
+  for (let i = 0; d <= end && i < 1000; i++) {
+    const key = unit === 'month' ? d.toISOString().slice(0, 7) : d.toISOString().slice(0, 10);
+    out.push(by.get(key) ?? { period: key, ...EMPTY_ROW });
+    if (unit === 'month') d.setUTCMonth(d.getUTCMonth() + 1);
+    else d.setUTCDate(d.getUTCDate() + 1);
+  }
+  // Keep anything the server returned outside the computed keys (time zone edges)
+  rows.forEach((r) => {
+    if (!out.some((o) => o.period === r.period)) out.push(r);
+  });
+  return out.sort((a, b) => a.period.localeCompare(b.period));
+}
+
 function SeriesChart({
   id,
   title,
@@ -160,6 +192,7 @@ function Overview() {
   const range = resolveRange(values);
   const { data, error, loading, reload } = useApi<RewardsOverview>(`/admin/rewards/overview${qs({ from: range.from, to: range.to })}`);
   const tc = t.overview.cards;
+  const series = data ? fillSeries(data.series, range.from, range.to, data.unit) : [];
 
   const periodLabel = (p: string) => {
     if (/^\d{4}-\d{2}$/.test(p)) {
@@ -295,7 +328,7 @@ function Overview() {
               id="chart-points"
               title={t.overview.charts.points}
               sub={data.unit === 'month' ? t.overview.charts.perMonth : t.overview.charts.perDay}
-              rows={data.series}
+              rows={series}
               series={[
                 { key: 'pointsIssued', label: t.overview.charts.issued, color: C.a },
                 { key: 'pointsRedeemed', label: t.overview.charts.redeemed, color: C.b },
@@ -308,7 +341,7 @@ function Overview() {
               id="chart-referrals"
               title={t.overview.charts.referrals}
               sub={data.unit === 'month' ? t.overview.charts.perMonth : t.overview.charts.perDay}
-              rows={data.series}
+              rows={series}
               series={[
                 { key: 'referralRegistrations', label: t.overview.charts.registrations, color: C.a },
                 { key: 'successfulReferrals', label: t.overview.charts.successful, color: C.b },
@@ -322,7 +355,7 @@ function Overview() {
                 id="chart-money"
                 title={t.overview.charts.money}
                 sub={data.unit === 'month' ? t.overview.charts.perMonth : t.overview.charts.perDay}
-                rows={data.series}
+                rows={series}
                 series={[
                   { key: 'discountsGivenCents', label: t.overview.charts.discounts, color: C.b },
                   { key: 'referralRevenueCents', label: t.overview.charts.revenue, color: C.a },
