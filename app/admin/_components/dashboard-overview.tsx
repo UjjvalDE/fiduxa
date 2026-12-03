@@ -36,8 +36,8 @@ const C = {
   cancellation: '#eb6834', // orange
   barRevenue: '#2a78d6', // blue  } validated pair
   barCommission: '#eb6834', // orange }
-  meterFill: '#174D3A', // pine on a same-ramp mint track
-  meterTrack: '#dfece5',
+  meterFill: 'rgb(var(--c-pine))', // pine on a same-ramp mint track (CSS variables: switch in dark mode)
+  meterTrack: 'var(--meter-track)',
   good: '#0ca30c',
   critical: '#d03b3b',
 };
@@ -117,8 +117,14 @@ function Trend({ value, unit, invert }: { value: number | null; unit: 'pct' | 'p
   const text = `${up ? '+' : ''}${value.toLocaleString(f.locale, { maximumFractionDigits: 1 })}${unit === 'pct' ? ' %' : ''}`;
   return (
     <span
-      className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold"
-      style={{ backgroundColor: value === 0 ? '#f0efec' : good ? '#e3f4e3' : '#fbe4e4', color: value === 0 ? '#52514e' : good ? '#0b5d0b' : '#9b2222' }}
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold',
+        value === 0
+          ? 'bg-[#f0efec] text-[#52514e] dark:bg-white/10 dark:text-[#c9cfcb]'
+          : good
+            ? 'bg-[#e3f4e3] text-[#0b5d0b] dark:bg-[#173a1f] dark:text-[#9fe09f]'
+            : 'bg-[#fbe4e4] text-[#9b2222] dark:bg-[#43201f] dark:text-[#f5a9a9]'
+      )}
       title={t.vsPrev}
     >
       {value !== 0 && <Icon className="h-3.5 w-3.5" style={{ color: good ? C.good : C.critical }} aria-hidden="true" />}

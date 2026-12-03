@@ -82,13 +82,13 @@ export function SocialLogin({ from, next }: { from: Origin; next?: string | null
     <div className="mb-5 grid gap-3">
       {errorText && <ErrorBox message={errorText} />}
       {providers?.google && (
-        <a href={href('google')} className={`${buttonBase} border border-[#747775] bg-white text-[#1F1F1F] hover:bg-[#F8F9FA]`} style={{ fontFamily: 'Roboto, Arial, sans-serif' }}>
+        <a href={href('google')} className={`${buttonBase} border border-[#747775] bg-white text-[#1F1F1F] hover:bg-[#F8F9FA] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1f1f21]`} style={{ fontFamily: 'Roboto, Arial, sans-serif' }}>
           <GoogleLogo />
           {t.social.google}
         </a>
       )}
       {providers?.apple && (
-        <a href={href('apple')} className={`${buttonBase} bg-black text-white hover:bg-[#1d1d1f]`} style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif' }}>
+        <a href={href('apple')} className={`${buttonBase} bg-black text-white hover:bg-[#1d1d1f] dark:bg-[#fff] dark:text-black dark:hover:bg-[#e8e8ed]`} style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif' }}>
           <AppleLogo />
           {t.social.apple}
         </a>
