@@ -104,7 +104,7 @@ export function MobileAccountLinks({ onNavigate }: { onNavigate: () => void }) {
           onNavigate();
           logout();
         }}
-        className="flex w-full items-center gap-3 py-3 text-left font-semibold text-muted-grey"
+        className="flex w-full items-center gap-3 py-[11px] text-left text-[14px] font-bold text-muted-grey"
       >
         <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
         {logoutLabel}
