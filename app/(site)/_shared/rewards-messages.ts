@@ -66,6 +66,7 @@ const de = {
     label: 'Einladungscode',
     hint: 'Hat dich jemand eingeladen? Gib den Code hier ein.',
     fromLink: 'Deine Einladung wird bei der Registrierung berücksichtigt.',
+    invalid: 'Bitte prüfe den Einladungscode (nur Buchstaben und Zahlen).',
   },
 };
 
@@ -121,6 +122,7 @@ const en: RewardsSharedMessages = {
     label: 'Invitation code',
     hint: 'Did someone invite you? Enter the code here.',
     fromLink: 'Your invitation will be applied when you sign up.',
+    invalid: 'Please check the invitation code (letters and numbers only).',
   },
 };
 
@@ -174,6 +176,7 @@ const pl: RewardsSharedMessages = {
     label: 'Kod zaproszenia',
     hint: 'Ktoś Cię zaprosił? Wpisz tutaj kod.',
     fromLink: 'Twoje zaproszenie zostanie uwzględnione przy rejestracji.',
+    invalid: 'Sprawdź kod zaproszenia (tylko litery i cyfry).',
   },
 };
 
