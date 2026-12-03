@@ -9,6 +9,7 @@ import { Logo } from './logo';
 import { LanguageSwitcher } from './language-switcher';
 import { MobileAccountLinks, useAccountLinks } from './account-menu';
 import { PointsBadge } from './points-badge';
+import { ThemeSegmented, ThemeToggle } from '@/componets/theme/theme-toggle';
 import { homeForRole, useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
@@ -50,6 +51,7 @@ export function SiteHeader() {
           <div className="flex items-center gap-4">
             <span className="hidden md:inline">{t.toplineRight}</span>
             <LanguageSwitcher tone="light" />
+            <ThemeToggle tone="light" className="-my-1" />
           </div>
         </div>
       </div>
@@ -144,6 +146,7 @@ export function SiteHeader() {
                 </Link>
               </>
             )}
+            <ThemeSegmented className="my-2" />
             <Link className="button justify-center" href="/buchung" onClick={() => setMenuOpen(false)}>
               {t.nav.bookNow} <ArrowRight size={16} aria-hidden="true" />
             </Link>
