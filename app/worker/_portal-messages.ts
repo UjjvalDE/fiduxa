@@ -25,6 +25,8 @@ const de = {
     availability: 'Verfügbarkeit',
     availabilityShort: 'Zeiten',
     setupOpen: '(noch offen)',
+    more: 'Mehr',
+    moreTitle: 'Weitere Bereiche',
   },
   common: {
     loading: 'Wird geladen',
@@ -286,6 +288,8 @@ const en: PortalMessages = {
     availability: 'Availability',
     availabilityShort: 'Hours',
     setupOpen: '(to do)',
+    more: 'More',
+    moreTitle: 'More sections',
   },
   common: {
     loading: 'Loading',
@@ -540,6 +544,8 @@ const pl: PortalMessages = {
     availability: 'Dostępność',
     availabilityShort: 'Godziny',
     setupOpen: '(do zrobienia)',
+    more: 'Więcej',
+    moreTitle: 'Więcej sekcji',
   },
   common: {
     loading: 'Ładowanie',
