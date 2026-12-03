@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CalendarPlus, ChevronRight, CreditCard, LoaderCircle, MessageSquare, TimerOff } from 'lucide-react';
+import { ArrowRight, CalendarPlus, ChevronRight, CreditCard, LoaderCircle, MapPin, MessageSquare, TimerOff } from 'lucide-react';
 
 import { api, qs } from '@/lib/api';
 import { useFormat, useLocale, useMessages } from '@/lib/i18n/client';
@@ -62,7 +62,22 @@ function useBookings(scope: Scope) {
   return { bookings, unread, loading, error, reload: load };
 }
 
-function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unread: number; onHoldExpired: () => void }) {
+/** Upcoming list: soonest first (the API returns newest date first – right for 'past') */
+const soonestFirst = (a: Booking, b: Booking) =>
+  String(a.preferredDate ?? '9999').localeCompare(String(b.preferredDate ?? '9999')) || String(a.slot ?? '').localeCompare(String(b.slot ?? ''));
+
+function BookingCard({
+  booking,
+  unread,
+  onHoldExpired,
+  next = false,
+}: {
+  booking: Booking;
+  unread: number;
+  onHoldExpired: () => void;
+  /** First card of 'upcoming': highlighted as the next cleaning */
+  next?: boolean;
+}) {
   const t = useMessages(messages);
   const tf = useMessages(feedbackMessages);
   const cleaner = assignedCleaner(booking);
@@ -73,10 +88,18 @@ function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unr
   const awaiting = isAwaitingConfirmation(booking);
   const title = tc.services[booking.serviceId] ?? booking.serviceId;
   const showPaymentBadge = booking.payment && booking.status !== 'expired' && nextActionKey(booking.status) !== 'legacy';
+  const waiting = isWaitingForCleaner(booking);
+  const address = booking.customerDetails?.address;
 
   return (
-    <li className="group relative flex flex-col gap-3 rounded-2xl border border-border bg-white p-5 transition-colors focus-within:ring-2 focus-within:ring-pine focus-within:ring-offset-2 hover:border-sage sm:flex-row sm:items-center sm:justify-between">
+    <li
+      className={cn(
+        'group relative flex flex-col gap-3 rounded-2xl border bg-white p-5 transition-colors focus-within:ring-2 focus-within:ring-pine focus-within:ring-offset-2 hover:border-sage sm:flex-row sm:items-center sm:justify-between',
+        next ? 'border-2 border-pine shadow-sm' : 'border-border'
+      )}
+    >
       <div className="min-w-0">
+        {next && <p className="mb-1 mt-0 text-xs font-bold uppercase tracking-wide text-pine">{t.list.nextBadge}</p>}
         <div className="flex flex-wrap items-center gap-2">
           {/* Stretched link: the whole card opens the details */}
           <Link
@@ -88,22 +111,33 @@ function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unr
           </Link>
           {awaiting ? (
             <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.awaiting.badge}</span>
+          ) : waiting ? (
+            // One clear badge instead of a green "confirmed" next to an amber "waiting"
+            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.cleaner.waitingBadge}</span>
           ) : (
             <StatusBadge kind="booking" status={booking.status} />
           )}
-          {isWaitingForCleaner(booking) && (
-            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{t.cleaner.waitingBadge}</span>
+          {showPaymentBadge && booking.payment && (
+            // "Offen" alone is ambiguous – say that it is about the payment
+            <span className="inline-flex items-center gap-1 text-xs text-muted-grey">
+              {t.payment.title}: <StatusBadge kind="payment" status={booking.payment.status} />
+            </span>
           )}
-          {showPaymentBadge && booking.payment && <StatusBadge kind="payment" status={booking.payment.status} />}
           {unread > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-pine px-2 py-0.5 text-xs font-bold text-white">
               <MessageSquare className="h-3 w-3" aria-hidden="true" /> {tf.messages.badge(unread)}
             </span>
           )}
         </div>
-        <p className="mb-0 mt-1 text-sm text-charcoal">
+        <p className="mb-0 mt-1 text-base font-semibold text-pine-dark">
           {f.dateShort(booking.preferredDate)} · <span className="tabular-nums">{slotRange(f, booking.slot, booking.slotEnd, booking.estimate?.durationMinutes)}</span>
         </p>
+        {address && (
+          <p className="mb-0 mt-1 flex items-center gap-1.5 text-sm text-charcoal">
+            <MapPin className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
+            <span className="min-w-0 truncate">{address}</span>
+          </p>
+        )}
         <p className="mb-0 mt-1 text-xs text-muted-grey">{t.list.reference(booking.reference)}</p>
         {cleaner && (
           <p className="mb-0 mt-2 flex items-center gap-2 text-sm text-charcoal">
@@ -132,7 +166,7 @@ function BookingCard({ booking, unread, onHoldExpired }: { booking: Booking; unr
             <TimerOff className="h-4 w-4" aria-hidden="true" /> {t.list.expiredRebook}
           </Link>
         ) : (
-          <p className="mb-0 mt-2 text-sm text-muted-grey">{awaiting ? t.awaiting.text : isWaitingForCleaner(booking) ? t.nextAction.waitingForCleaner : t.nextAction[nextActionKey(booking.status)]}</p>
+          <p className="mb-0 mt-2 text-sm text-muted-grey">{awaiting ? t.awaiting.text : waiting ? t.nextAction.waitingForCleaner : t.nextAction[nextActionKey(booking.status)]}</p>
         )}
       </div>
       <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-center">
@@ -181,8 +215,8 @@ function ScopeList({ scope }: { scope: Scope }) {
   }
   return (
     <ul className={cn('m-0 grid list-none gap-3 p-0', loading && 'opacity-60')} aria-busy={loading}>
-      {bookings.map((b) => (
-        <BookingCard key={b._id} booking={b} unread={unread[b._id] ?? 0} onHoldExpired={onHoldExpired} />
+      {(scope === 'upcoming' ? [...bookings].sort(soonestFirst) : bookings).map((b, i) => (
+        <BookingCard key={b._id} booking={b} unread={unread[b._id] ?? 0} onHoldExpired={onHoldExpired} next={scope === 'upcoming' && i === 0} />
       ))}
     </ul>
   );
@@ -199,11 +233,11 @@ export function BookingsList() {
         </Link>
       </div>
       <Tabs defaultValue="upcoming">
-        <TabsList className="mb-5 h-auto rounded-[12px] border border-border bg-white p-1">
-          <TabsTrigger value="upcoming" className="rounded-[10px] px-4 py-2 text-sm font-bold data-[state=active]:bg-mint data-[state=active]:text-pine-dark">
+        <TabsList className="mb-5 flex h-auto w-full rounded-[12px] border border-border bg-white p-1 sm:inline-flex sm:w-auto">
+          <TabsTrigger value="upcoming" className="min-h-[44px] flex-1 rounded-[10px] px-4 py-2 text-sm font-bold data-[state=active]:bg-mint data-[state=active]:text-pine-dark">
             {t.upcoming}
           </TabsTrigger>
-          <TabsTrigger value="past" className="rounded-[10px] px-4 py-2 text-sm font-bold data-[state=active]:bg-mint data-[state=active]:text-pine-dark">
+          <TabsTrigger value="past" className="min-h-[44px] flex-1 rounded-[10px] px-4 py-2 text-sm font-bold data-[state=active]:bg-mint data-[state=active]:text-pine-dark">
             {t.past}
           </TabsTrigger>
         </TabsList>
