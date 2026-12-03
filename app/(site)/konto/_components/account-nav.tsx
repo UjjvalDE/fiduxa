@@ -40,17 +40,18 @@ export function AccountNav() {
         </div>
         <p className="mb-0 mt-3 text-2xl font-bold tracking-tight text-pine-dark sm:text-3xl">{t.hello(firstName(user?.name))}</p>
       </div>
-      <nav aria-label={t.label}>
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+      {/* Phones: one row that scrolls sideways (6 buttons used to wrap into 3 rows above the bookings) */}
+      <nav aria-label={t.label} className="-mx-1 min-w-0">
+        <ul className="m-0 flex list-none gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
           {LINKS.map(({ href, key, icon: Icon, match }) => {
             const active = match(pathname);
             return (
-              <li key={href}>
+              <li key={href} className="shrink-0">
                 <Link
                   href={href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border px-3.5 py-2.5 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine',
+                    'inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-[10px] border px-3.5 py-2.5 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine',
                     active ? 'border-pine bg-mint text-pine-dark' : 'border-border bg-white text-muted-grey hover:text-pine'
                   )}
                 >
@@ -60,11 +61,11 @@ export function AccountNav() {
               </li>
             );
           })}
-          <li>
+          <li className="shrink-0">
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-border bg-white px-3.5 py-2.5 text-sm font-bold text-muted-grey transition-colors hover:text-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
+              className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-[10px] border border-border bg-white px-3.5 py-2.5 text-sm font-bold text-muted-grey transition-colors hover:text-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {t.logout}

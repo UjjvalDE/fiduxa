@@ -339,8 +339,8 @@ export function BookingDetail({ id }: { id: string }) {
         </section>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="grid min-w-0 content-start gap-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr]">
+        <div className="grid min-w-0 content-start gap-5 lg:col-start-1 lg:row-start-1">
           {/* Things to decide first (price change), then review/tip after the cleaning */}
           <CustomerAdjustments booking={booking} onChanged={load} />
           <ReviewSection
@@ -435,12 +435,10 @@ export function BookingDetail({ id }: { id: string }) {
           <ExtensionRequest bookingId={booking._id} extension={detail.extension} onChanged={load} />
           {booking.status !== 'cancelled' && booking.status !== 'expired' && booking.status !== 'payment_pending' && <ComplaintSection bookingId={booking._id} />}
 
-          <div id="nachrichten" className="scroll-mt-28">
-            <MessageThread path={`/customer/bookings/${encodeURIComponent(booking._id)}/messages`} viewer="consumer" onRead={onMessagesRead} />
-          </div>
         </div>
 
-        <div className="grid content-start gap-5">
+        {/* Phones: cleaner, payment and price come before the messages; desktop: unchanged two columns */}
+        <div className="grid content-start gap-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {worker && ['confirmed', 'in_progress', 'completed'].includes(booking.status) && (
             <AssignedCleanerCard booking={booking} name={firstName(worker.name)} cleaner={detail.cleaner} />
           )}
@@ -480,6 +478,10 @@ export function BookingDetail({ id }: { id: string }) {
               </ol>
             </Card>
           )}
+        </div>
+
+        <div id="nachrichten" className="min-w-0 scroll-mt-28 lg:col-start-1 lg:row-start-2">
+          <MessageThread path={`/customer/bookings/${encodeURIComponent(booking._id)}/messages`} viewer="consumer" onRead={onMessagesRead} />
         </div>
       </div>
     </div>
