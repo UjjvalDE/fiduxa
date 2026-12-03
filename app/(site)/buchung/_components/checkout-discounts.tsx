@@ -48,7 +48,9 @@ export function PromoCodeField({
 
   let status: { tone: 'ok' | 'info' | 'error'; text: string } | null = null;
   if (result) {
-    if (result.ok && !result.superseded) {
+    // Points chosen instead of the promotion (never both)
+    if (result.ok && quote.quote?.rewards?.applied) status = { tone: 'info', text: t.notWithPoints };
+    else if (result.ok && !result.superseded) {
       const applied = t.applied(result.code, f.euro(result.discountCents));
       // Cleaner code: the booking goes directly to that cleaner
       status = { tone: 'ok', text: result.cleaner ? `${applied} ${tc.applied(result.cleaner.name)}` : applied };
@@ -303,7 +305,8 @@ export function WelcomeHint({
   const [dismissed, setDismissed] = useState(false);
 
   const welcome = quote.quote?.welcome ?? null;
-  if (!welcome || authStatus === 'loading') return null;
+  // Points chosen instead of the welcome offer – the rewards choice explains it
+  if (!welcome || authStatus === 'loading' || quote.quote?.rewards?.applied) return null;
   const pct = formatDiscount(welcome.discountType, welcome.discountValue, locale);
 
   if (welcome.eligible && welcome.code && quote.quote?.promotion?.kind !== 'welcome') {

@@ -368,9 +368,11 @@ export function BookingWizard() {
       ...(durationMinutes != null ? { durationMinutes } : {}),
       ...(promoCode ? { promoCode } : {}),
       ...(giftCodes.length ? { giftCardCodes: giftCodes } : {}),
+      // Fiduxa Rewards: points instead of the promotion (the server picks what applies)
+      ...(draft.usePoints ? { usePoints: true } : {}),
       ...(quoteContact ? { contact: quoteContact } : {}),
     };
-  }, [estimateInput, durationMinutes, promoCode, giftCodes, quoteContact]);
+  }, [estimateInput, durationMinutes, promoCode, giftCodes, draft.usePoints, quoteContact]);
   const identity = user ? `${user.id}:${user.emailVerified ? 1 : 0}` : status === 'loading' ? 'loading' : 'anon';
   const quote = useQuote(status === 'loading' ? null : quoteInput, identity);
   const currentQuote = quote.isCurrent ? quote.quote : null;
@@ -730,6 +732,7 @@ export function BookingWizard() {
         ...(payable > 0 && paymentMethod && methods?.includes(paymentMethod) ? { paymentMethod } : {}),
         ...(promoCode ? { promoCode } : {}),
         ...(giftCodes.length ? { giftCardCodes: giftCodes } : {}),
+        ...(draft.usePoints ? { usePoints: true } : {}),
         expectedPayableCents: payable,
       };
       setPriceNotice(null);
@@ -871,9 +874,9 @@ export function BookingWizard() {
       return;
     }
     if (error.status === 409 && /check the price again/i.test(error.message)) {
-      // An offer or gift card balance was taken in parallel – re-price
+      // An offer, gift card or points balance was taken in parallel – re-price
       quote.retry();
-      setPriceNotice(tq.submit.priceRecheck);
+      setPriceNotice(/points/i.test(error.message) ? message : tq.submit.priceRecheck);
       pendingCard.current = 'card-price';
       setErrors({});
       return;
@@ -1205,6 +1208,11 @@ export function BookingWizard() {
                   clearErrors(['giftCardCodes']);
                 }}
                 giftMax={giftMax}
+                usePoints={draft.usePoints}
+                onUsePointsChange={(value) => {
+                  setDraft((d) => ({ ...d, usePoints: value }));
+                  setPriceNotice(null);
+                }}
               />
             )}
 
