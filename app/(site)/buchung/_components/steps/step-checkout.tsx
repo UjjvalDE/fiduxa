@@ -23,6 +23,7 @@ import { ErrorBox, FieldError, FormField, inputClass, textareaClass } from '../f
 import { LoginForm, RegisterForm } from '../auth-forms';
 import { SocialLogin } from '../social-login';
 import { GiftCardField, PromoCodeField, WelcomeHint } from '../checkout-discounts';
+import { RewardsChoice } from '../rewards-choice';
 import { QuoteBreakdown } from '../../../_shared/price-breakdown';
 import { AddressInput } from '../../../_shared/address-input';
 import pricingMessages from '../../../_shared/pricing-messages';
@@ -72,6 +73,8 @@ export function StepCheckout({
   onGiftAdd,
   onGiftRemove,
   giftMax,
+  usePoints,
+  onUsePointsChange,
 }: {
   headingRef: React.Ref<HTMLHeadingElement>;
   errors: Record<string, string>;
@@ -112,6 +115,9 @@ export function StepCheckout({
   onGiftAdd: (code: string) => void;
   onGiftRemove: (index: number) => void;
   giftMax: number;
+  /** Fiduxa Rewards: customer chose points instead of the promotion */
+  usePoints: boolean;
+  onUsePointsChange: (value: boolean) => void;
 }) {
   const t = useMessages(messages).checkout;
   // Offline / service down: never start a booking + payment that cannot complete
@@ -290,6 +296,14 @@ export function StepCheckout({
         <div className="mt-4">
           <WelcomeHint quote={quote} user={user} authStatus={authStatus} onApplyCode={onPromoApply} registerHref="#card-account" loginHref="#card-account" />
         </div>
+        <RewardsChoice
+          className="mt-5 border-t border-border pt-5"
+          quote={quote}
+          usePoints={usePoints}
+          onChange={onUsePointsChange}
+          authStatus={authStatus}
+          disabled={submitting}
+        />
         <div className="mt-5 grid gap-5 border-t border-border pt-5 md:grid-cols-2">
           <PromoCodeField applied={promoCode} onApply={onPromoApply} onRemove={onPromoRemove} quote={quote} error={errors.promoCode} disabled={submitting} />
           <GiftCardField

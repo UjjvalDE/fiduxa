@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, FileText, Gift, LogOut, Repeat, UserRound } from 'lucide-react';
+import { Award, CalendarDays, FileText, Gift, LogOut, Repeat, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/lib/auth';
@@ -11,12 +11,15 @@ import { cn } from '@/lib/utils';
 import messages from '../_messages';
 import serviceMessages from '../_service-messages';
 import { firstName } from './booking-helpers';
+import { useRewardsProgram } from '../../_shared/use-rewards-program';
 
 const LINKS = [
   { href: '/konto', key: 'bookings', icon: CalendarDays, match: (p: string) => p === '/konto' || p.startsWith('/konto/buchungen') },
   { href: '/konto/putzplan', key: 'putzplan', icon: Repeat, match: (p: string) => p.startsWith('/konto/putzplan') },
   { href: '/konto/rechnungen', key: 'invoices', icon: FileText, match: (p: string) => p.startsWith('/konto/rechnungen') },
   { href: '/konto/gutscheine', key: 'giftCards', icon: Gift, match: (p: string) => p.startsWith('/konto/gutscheine') },
+  // Fiduxa Rewards – only while the programme is switched on
+  { href: '/konto/rewards', key: 'rewards', icon: Award, match: (p: string) => p.startsWith('/konto/rewards'), rewards: true },
   { href: '/konto/profil', key: 'profile', icon: UserRound, match: (p: string) => p.startsWith('/konto/profil') },
 ] as const;
 
@@ -24,6 +27,8 @@ export function AccountNav() {
   const pathname = usePathname() ?? '';
   const { user, logout } = useAuth();
   const t = { ...useMessages(messages).nav, ...useMessages(serviceMessages).nav };
+  const rewardsOn = useRewardsProgram()?.enabled === true;
+  const links = LINKS.filter((link) => !('rewards' in link) || rewardsOn);
 
   const onLogout = () => {
     logout();
@@ -42,7 +47,7 @@ export function AccountNav() {
       </div>
       <nav aria-label={t.label}>
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-          {LINKS.map(({ href, key, icon: Icon, match }) => {
+          {links.map(({ href, key, icon: Icon, match }) => {
             const active = match(pathname);
             return (
               <li key={href}>

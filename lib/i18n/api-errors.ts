@@ -311,6 +311,18 @@ const DE: Dict = {
   'A tip can only be refunded in full.': 'Trinkgeld kann nur vollständig erstattet werden.',
   'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Dieses Trinkgeld ist Teil einer laufenden Auszahlung. Bitte versuche es nach Abschluss der Auszahlung erneut.',
   // [slot-F-de]
+  // Fiduxa Rewards
+  'Fiduxa Rewards is not available yet.': 'Fiduxa Rewards ist noch nicht verfügbar.',
+  'You do not have enough points available anymore. Please check the price again.':
+    'Du hast nicht mehr genug Punkte verfügbar. Bitte prüfe den Preis noch einmal.',
+  'Your points balance has changed. Please check the price again.': 'Dein Punktestand hat sich geändert. Bitte prüfe den Preis noch einmal.',
+  'This invitation code is not valid.': 'Dieser Einladungscode ist nicht gültig.',
+  'You cannot use your own invitation code.': 'Deinen eigenen Einladungscode kannst du nicht verwenden.',
+  'An invitation is already linked to your account.': 'Mit deinem Konto ist bereits eine Einladung verknüpft.',
+  'Invitation codes are for new customers before their first booking.': 'Einladungscodes gelten nur für neue Kund:innen vor ihrer ersten Buchung.',
+  'Invitation codes can only be added in the first days after registering.': 'Einladungscodes können nur in den ersten Tagen nach der Registrierung hinzugefügt werden.',
+  'Invitations are not available at the moment.': 'Einladungen sind gerade nicht verfügbar.',
+  'This invitation code cannot be used.': 'Dieser Einladungscode kann nicht verwendet werden.',
 };
 
 const PL: Dict = {
@@ -605,6 +617,18 @@ const PL: Dict = {
   'A tip can only be refunded in full.': 'Napiwek można zwrócić tylko w całości.',
   'This tip is part of a payout in progress. Please try again once the payout is finished.': 'Ten napiwek jest częścią trwającej wypłaty. Spróbuj ponownie po jej zakończeniu.',
   // [slot-F-pl]
+  // Fiduxa Rewards
+  'Fiduxa Rewards is not available yet.': 'Fiduxa Rewards nie jest jeszcze dostępny.',
+  'You do not have enough points available anymore. Please check the price again.':
+    'Nie masz już wystarczającej liczby dostępnych punktów. Sprawdź ponownie cenę.',
+  'Your points balance has changed. Please check the price again.': 'Twoje saldo punktów się zmieniło. Sprawdź ponownie cenę.',
+  'This invitation code is not valid.': 'Ten kod zaproszenia jest nieprawidłowy.',
+  'You cannot use your own invitation code.': 'Nie możesz użyć własnego kodu zaproszenia.',
+  'An invitation is already linked to your account.': 'Z Twoim kontem jest już powiązane zaproszenie.',
+  'Invitation codes are for new customers before their first booking.': 'Kody zaproszeń są przeznaczone dla nowych klientów przed pierwszą rezerwacją.',
+  'Invitation codes can only be added in the first days after registering.': 'Kod zaproszenia można dodać tylko w pierwszych dniach po rejestracji.',
+  'Invitations are not available at the moment.': 'Zaproszenia są w tej chwili niedostępne.',
+  'This invitation code cannot be used.': 'Tego kodu zaproszenia nie można użyć.',
 };
 
 type PatternRule = [RegExp, Record<Locale, (m: RegExpMatchArray) => string>];

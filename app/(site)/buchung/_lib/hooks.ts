@@ -184,6 +184,8 @@ export function useEstimate(input: EstimateInput | null): EstimateState {
 export interface QuoteInput extends EstimateInput {
   promoCode?: string;
   giftCardCodes?: string[];
+  /** Fiduxa Rewards: use points instead of the promotion */
+  usePoints?: boolean;
   /** For the welcome-offer checks (sent once known) */
   contact?: { email?: string; phone?: string; address?: string; postcode?: string };
 }
