@@ -353,10 +353,13 @@ function CalendarView() {
           {monthHolidays.length > 0 && (
             <ul className="mb-4 space-y-1">
               {monthHolidays.map((h) => (
-                <li key={h.id} className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  <CalendarOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t.holidayRange(h.from === h.to ? f.date(h.from) : `${f.date(h.from)} – ${f.date(h.to)}`)}
-                  {h.note && <span className="text-amber-800/80">· {h.note}</span>}
+                <li key={h.id} className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <CalendarOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  {/* One text block so a narrow phone wraps it naturally (no squeezed second column) */}
+                  <span className="min-w-0">
+                    {t.holidayRange(h.from === h.to ? f.date(h.from) : `${f.date(h.from)} – ${f.date(h.to)}`)}
+                    {h.note && <span className="text-amber-800/80"> · {h.note}</span>}
+                  </span>
                 </li>
               ))}
             </ul>

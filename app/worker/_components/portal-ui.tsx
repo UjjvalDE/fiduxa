@@ -85,9 +85,10 @@ export function StatTile({
         tone === 'default' && 'border-border bg-white'
       )}
     >
-      <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-grey">
+      <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-grey">
         {Icon && <Icon className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />}
-        {label}
+        {/* Long German words ("Zuverlässigkeit") must wrap/hyphenate instead of overflowing the tile */}
+        <span className="min-w-0 break-words [hyphens:auto]">{label}</span>
       </p>
       <div className="mt-2 text-xl font-bold text-pine-dark">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted-grey">{hint}</div>}
