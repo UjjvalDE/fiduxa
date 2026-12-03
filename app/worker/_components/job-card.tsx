@@ -2,7 +2,7 @@
 
 import type { ShiftTime, WorkerExtraTimeRequest } from '@/lib/types';
 import Link from 'next/link';
-import { CalendarDays, ChevronRight, Clock, MapPin, MessageSquare, PawPrint } from 'lucide-react';
+import { ChevronRight, ClipboardList, MapPin, MessageSquare, PawPrint, UserRound } from 'lucide-react';
 
 import { useFormat, useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
@@ -74,9 +74,12 @@ export function JobCard({ job, unread = 0 }: { job: WorkerJobWithSlot; unread?: 
       className="block rounded-2xl border border-border bg-white p-4 shadow-sm transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex items-start justify-between gap-3">
+        {/* When first – that is what a cleaner scans a list for */}
         <div className="min-w-0">
-          <p className="text-base font-semibold text-pine-dark">{service}</p>
-          <p className="font-mono text-xs text-muted-grey">{job.reference}</p>
+          <p className="text-sm font-semibold text-pine">{f.dateLong(job.preferredDate)}</p>
+          <p className="text-lg font-bold leading-snug text-pine-dark">
+            {jobTime(job.slot, job.slotEnd, job.estimate?.durationMinutes)}
+          </p>
         </div>
         {job.confirmation?.needed ? (
           <span className="inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
@@ -91,18 +94,22 @@ export function JobCard({ job, unread = 0 }: { job: WorkerJobWithSlot; unread?: 
       </div>
       <div className="mt-3 flex items-center justify-between gap-4">
       <ul className="min-w-0 space-y-1.5 text-sm text-charcoal">
-        <li className="flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
-          {f.dateLong(job.preferredDate)}
-        </li>
-        <li className="flex items-center gap-2">
-          <Clock className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
-          {jobTime(job.slot, job.slotEnd, job.estimate?.durationMinutes)}
-        </li>
+        {job.customerDetails.name && (
+          <li className="flex items-center gap-2">
+            <UserRound className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
+            <span className="truncate font-medium">{job.customerDetails.name}</span>
+          </li>
+        )}
         <li className="flex items-center gap-2">
           <MapPin className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
           <span className="truncate">
             {job.customerDetails.address}, {job.customerDetails.postcode}
+          </span>
+        </li>
+        <li className="flex items-center gap-2 text-muted-grey">
+          <ClipboardList className="h-4 w-4 shrink-0 text-pine" aria-hidden="true" />
+          <span className="truncate">
+            {service} · <span className="font-mono text-xs">{job.reference}</span>
           </span>
         </li>
       </ul>

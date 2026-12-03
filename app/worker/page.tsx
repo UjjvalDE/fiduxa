@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Banknote,
   CalendarCheck,
-  CalendarClock,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
@@ -37,6 +36,7 @@ import { NeedsConfirmationList } from './_components/job-confirmation';
 import messages from './_messages';
 import portalMessages from './_portal-messages';
 import { JobCard, type WorkerJobWithSlot } from './_components/job-card';
+import { NextJobCard } from './_components/next-job';
 import { OpenJobsPanel, type OpenJobsResponse } from './_components/open-jobs';
 import { JobOffersPanel } from './_components/job-offers';
 import { AutoBoardInfo, AutoNotices, isAutoMode } from './_components/auto-assign';
@@ -91,8 +91,9 @@ function JobsListView({ scope, state }: { scope: Scope; state: ApiState<JobsResp
 const tabTriggerClass =
   'min-h-[48px] whitespace-normal px-1 text-sm leading-tight data-[state=active]:bg-mint data-[state=active]:text-pine-dark sm:text-base';
 
-function JobsSection() {
+function JobsSection({ upcoming, onAccepted }: { upcoming: ApiState<JobsResponse>; onAccepted: () => void }) {
   const t = useMessages(messages).home;
+  const d = useMessages(portalMessages).dashboard;
   // Auto mode: jobs are assigned automatically – no open-job board
   const auto = isAutoMode(useWorkerOverview().data);
   const openJobs = useApi<OpenJobsResponse>(auto ? null : '/worker/jobs/open');
@@ -120,30 +121,48 @@ function JobsSection() {
 
   return (
     <section aria-labelledby="jobs-title" className="space-y-3">
-      <h2 id="jobs-title" className="text-lg font-semibold text-pine-dark">
-        {t.jobsTitle}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 id="jobs-title" className="text-lg font-semibold text-pine-dark">
+          {t.jobsTitle}
+        </h2>
+        <Link
+          href="/worker/kalender"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {d.toCalendar} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
       <Tabs value={tab} onValueChange={setTabChoice}>
         <TabsList className={`grid h-auto w-full ${auto ? 'grid-cols-3' : 'grid-cols-4'} gap-1 bg-white p-1`}>
-          <TabsTrigger value="open" className={tabTriggerClass} hidden={auto}>
-            <span className="flex flex-wrap items-center justify-center gap-1">
-              {t.tabs.open}
-              {openCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-pine px-1.5 text-xs font-bold text-white"
-                >
-                  {openCount}
-                </span>
-              )}
-            </span>
-            {openCount > 0 && <span className="sr-only"> ({t.openCount(openCount)})</span>}
-          </TabsTrigger>
+          {/* Auto mode: no open-job board (the hidden attribute lost against inline-flex) */}
+          {!auto && (
+            <TabsTrigger value="open" className={tabTriggerClass}>
+              <span className="flex flex-wrap items-center justify-center gap-1">
+                {t.tabs.open}
+                {openCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-pine px-1.5 text-xs font-bold text-white"
+                  >
+                    {openCount}
+                  </span>
+                )}
+              </span>
+              {openCount > 0 && <span className="sr-only"> ({t.openCount(openCount)})</span>}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="today" className={tabTriggerClass}>
             {t.tabs.today}
           </TabsTrigger>
           <TabsTrigger value="upcoming" className={tabTriggerClass}>
-            {t.tabs.upcoming}
+            <span className="flex flex-wrap items-center justify-center gap-1">
+              {t.tabs.upcoming}
+              {upcoming.data && upcoming.data.jobs.length > 0 && (
+                <span className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-mint px-1.5 text-xs font-bold tabular-nums text-pine-dark">
+                  {upcoming.data.jobs.length}
+                </span>
+              )}
+            </span>
           </TabsTrigger>
           <TabsTrigger value="past" className={tabTriggerClass}>
             {t.tabs.past}
@@ -155,6 +174,7 @@ function JobsSection() {
             onAccepted={() => {
               openJobs.reload();
               todayJobs.reload();
+              onAccepted();
               setTabChoice('upcoming');
             }}
           />}
@@ -163,7 +183,7 @@ function JobsSection() {
           <JobsListView scope="today" state={todayJobs} />
         </TabsContent>
         <TabsContent value="upcoming" className="mt-3">
-          <JobsList scope="upcoming" />
+          <JobsListView scope="upcoming" state={upcoming} />
         </TabsContent>
         <TabsContent value="past" className="mt-3">
           <JobsList scope="past" />
@@ -215,6 +235,8 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
   const cm = useMessages(cashMessages).dashboard;
   const f = useFormat();
   const hints = useHints(data);
+  // Next job card + "upcoming" tab share one request
+  const upcoming = useApi<JobsResponse>('/worker/jobs?scope=upcoming');
   const { worker, stats, earnings } = data;
   const firstName = worker.name.split(' ')[0];
   const waiting = earnings ? earnings.pendingCents + earnings.dueCents : null;
@@ -243,6 +265,7 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
       <JobOffersPanel
         onChanged={() => {
           setJobsKey((k) => k + 1);
+          upcoming.reload();
           onReload();
         }}
       />
@@ -264,13 +287,24 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
         </Link>
       )}
 
-      {/* Internal feedback pop-up for completed jobs (until answered or dismissed) */}
+      {/* Things to do first: late confirmations, feedback pop-up */}
+      <NeedsConfirmationList />
       <PendingWorkerFeedback />
-      <section aria-labelledby="stats-title" className="space-y-3">
-        <h2 id="stats-title" className="sr-only">
-          {t.statsTitle}
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+
+      {/* 1. The next job – what a cleaner needs to know first */}
+      <NextJobCard state={upcoming} />
+
+      {/* 2. Money: this month + waiting for payout (+ cash kept) */}
+      <section aria-labelledby="earnings-title" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <h2 id="earnings-title" className="text-lg font-semibold text-pine-dark">
+            {t.earningsTitle}
+          </h2>
+          <Link href="/worker/verdienst" className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t.toEarnings} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        <div className={`grid grid-cols-2 gap-3 ${cashHeld > 0 ? 'sm:grid-cols-3' : ''}`}>
           <StatTile icon={Wallet} tone="accent" label={t.thisMonth} value={f.euro(earnings?.thisMonthCents ?? 0)} />
           <StatTile
             icon={Hourglass}
@@ -288,6 +322,30 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
           {cashHeld > 0 && (
             <StatTile icon={Banknote} tone="warn" label={cm.cashTile} value={f.euro(cashHeld)} hint={cm.cashTileHint} />
           )}
+        </div>
+      </section>
+
+      {/* 3. All jobs: open / today / upcoming / done */}
+      <JobsSection
+        key={jobsKey}
+        upcoming={upcoming}
+        onAccepted={() => {
+          upcoming.reload();
+          onReload();
+        }}
+      />
+
+      {/* 4. Performance numbers – useful, but not the first thing of the day */}
+      <section aria-labelledby="stats-title" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <h2 id="stats-title" className="text-lg font-semibold text-pine-dark">
+            {t.performanceTitle}
+          </h2>
+          <Link href="/worker/leistung" className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t.toPerformance} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile
             icon={Star}
             label={t.rating}
@@ -306,21 +364,6 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
           <StatTile icon={ShieldCheck} label={pm.reliability} value={pct(stats?.reliabilityPct)} hint={pm.reliabilityHint} />
           <StatTile icon={Timer} label={pm.punctuality} value={pct(stats?.punctualityPct)} hint={pm.punctualityHint} />
           <StatTile icon={CheckCircle2} label={t.jobsCompleted} value={f.number(stats?.jobsCompleted ?? 0)} />
-          <StatTile icon={CalendarClock} label={t.upcoming} value={f.number(data.upcomingCount)} />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/worker/verdienst"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.toEarnings} <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/worker/kalender"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-pine hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.toCalendar} <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
         </div>
       </section>
 
@@ -345,9 +388,6 @@ function Dashboard({ data, onReload }: { data: WorkerOverview; onReload: () => v
           ))}
         </ul>
       </section>
-
-      <NeedsConfirmationList />
-      <JobsSection key={jobsKey} />
     </div>
   );
 }
