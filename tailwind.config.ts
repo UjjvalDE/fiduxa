@@ -1,4 +1,7 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
+
+import { brandBackgroundColor, brandColors, brandTextColor, darkModeTokens, tintBorderColor, tintBackgroundColor, tintTextColor } from './lib/theme/tokens';
 
 const config: Config = {
   darkMode: ['class'],
@@ -53,14 +56,9 @@ const config: Config = {
         },
         // --border is a hex value defined in globals.css
         border: 'var(--border)',
-        pine: { DEFAULT: '#174D3A', dark: '#103729' },
-        sage: '#A8C3B0',
-        mint: '#E4EFE7',
-        lime: '#D7E7A8',
-        cream: '#F7F7F1',
-        'warm-cream': '#F7F7F1',
-        charcoal: '#24312B',
-        'muted-grey': '#65736B',
+        // Brand colours are CSS variables (lib/theme/tokens.ts, app/globals.css),
+        // so light and dark mode switch with one `.dark` block.
+        ...brandColors,
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         chart: {
@@ -71,6 +69,11 @@ const config: Config = {
           '5': 'hsl(var(--chart-5))',
         },
       },
+      // Text utilities get their own variables: in dark mode `text-pine` must be
+      // light while `bg-pine` stays a deep green behind white text.
+      textColor: { ...brandTextColor, ...tintTextColor },
+      backgroundColor: { ...brandBackgroundColor, ...tintBackgroundColor },
+      borderColor: tintBorderColor,
       keyframes: {
         'accordion-down': {
           from: {
@@ -95,6 +98,9 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [
+    require('tailwindcss-animate'),
+    plugin(({ addBase }) => addBase(darkModeTokens)),
+  ],
 };
 export default config;
