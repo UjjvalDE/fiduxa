@@ -5,6 +5,7 @@ import { LogOut } from 'lucide-react';
 
 import { LanguageSwitcher } from '@/componets/site/language-switcher';
 import { Logo } from '@/componets/site/logo';
+import { ThemeToggle } from '@/componets/theme/theme-toggle';
 import { Button } from '@/componets/ui/button';
 import { useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/i18n/client';
@@ -30,6 +31,7 @@ export function WorkerHeader() {
         <Logo href={isWorker ? '/worker' : '/'} />
         <div className="flex min-w-0 items-center gap-2">
           <LanguageSwitcher />
+          <ThemeToggle />
           {isWorker && (
             <>
               <span className="hidden truncate text-sm font-medium text-charcoal sm:inline">{user.name}</span>

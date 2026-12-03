@@ -9,6 +9,7 @@ import { Toaster } from '@/componets/ui/sonner';
 import { NetworkStatusProvider } from '@/componets/resilience/network-status';
 import { Suspense } from 'react';
 import { NavProgress } from '@/componets/site/nav-progress';
+import { ThemeProvider } from '@/componets/theme/theme-provider';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
 
@@ -56,7 +57,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const locale = getLocale();
 
   return (
-    <html lang={locale}>
+    // suppressHydrationWarning: next-themes sets class/style on <html> before React hydrates
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: translationGuard }} />
       </head>
@@ -64,12 +66,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
-        <LocaleProvider initialLocale={locale}>
-          <NetworkStatusProvider>
-            <AuthProvider>{children}</AuthProvider>
-          </NetworkStatusProvider>
-        </LocaleProvider>
-        <Toaster theme="light" richColors position="top-center" />
+        <ThemeProvider>
+          <LocaleProvider initialLocale={locale}>
+            <NetworkStatusProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </NetworkStatusProvider>
+          </LocaleProvider>
+          <Toaster richColors position="top-center" />
+        </ThemeProvider>
       </body>
     </html>
   );

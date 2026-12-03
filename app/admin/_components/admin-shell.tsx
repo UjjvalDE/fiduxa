@@ -47,6 +47,7 @@ import {
 
 import { LanguageSwitcher } from '@/componets/site/language-switcher';
 import { Logo } from '@/componets/site/logo';
+import { ThemeToggle } from '@/componets/theme/theme-toggle';
 import { Button } from '@/componets/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/componets/ui/sheet';
 import { RequireRole, useAuth } from '@/lib/auth';
@@ -362,6 +363,7 @@ function UserBox() {
   return (
     <div className="border-t border-border pt-4">
       <LanguageSwitcher className="mb-3" />
+      <ThemeToggle className="-mt-1 mb-3" />
       <p className="truncate text-sm font-semibold text-charcoal">{user?.name}</p>
       <p className="truncate text-xs text-muted-grey">{user?.email}</p>
       <Button
