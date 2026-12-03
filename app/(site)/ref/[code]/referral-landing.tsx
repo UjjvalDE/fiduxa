@@ -104,7 +104,7 @@ export function ReferralLanding({ code: rawCode }: { code: string }) {
               {state.friendPoints > 0 && (
                 <p className="m-0 flex items-start gap-3 rounded-[16px] bg-pine p-4 text-lg font-bold leading-snug text-white sm:p-5 sm:text-xl">
                   <Gift className="mt-0.5 h-6 w-6 shrink-0 text-lime" aria-hidden="true" />
-                  {t.bonus(tr.points(state.friendPoints))}
+                  {t.bonus(state.friendPoints)}
                 </p>
               )}
               <p className="mb-0 mt-5 text-[15px] leading-relaxed text-charcoal">{t.text}</p>
@@ -119,10 +119,10 @@ export function ReferralLanding({ code: rawCode }: { code: string }) {
                 ))}
               </ol>
               <div className="mt-6 grid gap-3 min-[420px]:grid-cols-2">
-                <Link href="/registrieren" className="button w-full justify-center">
+                <Link href="/registrieren" className="button !w-full justify-center">
                   <UserPlus className="h-4 w-4" aria-hidden="true" /> {t.register}
                 </Link>
-                <Link href="/buchung" className="button button-quiet w-full justify-center bg-white">
+                <Link href="/buchung" className="button button-quiet !w-full justify-center !bg-white">
                   <CalendarPlus className="h-4 w-4" aria-hidden="true" /> {t.book}
                 </Link>
               </div>

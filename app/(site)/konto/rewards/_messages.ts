@@ -4,6 +4,8 @@ import type { RewardTransactionType, RewardsFilter } from '@/lib/types';
 import { plPoints } from '../../_shared/rewards-messages';
 
 const deN = (n: number) => n.toLocaleString('de-DE');
+/** "100 Punkte" → "100 Punkten" (ab …) */
+const deDat = (points: string) => points.replace(/Punkte$/, 'Punkten');
 const enN = (n: number) => n.toLocaleString('en-GB');
 
 const de = {
@@ -42,7 +44,7 @@ const de = {
       {
         title: 'Punkte einlösen',
         text: (min: string, value: string, pct: string) =>
-          `Ab ${min} löst du deine Punkte im Checkout ein: ${value}, bis zu ${pct} % des Reinigungspreises.`,
+          `Ab ${deDat(min)} löst du deine Punkte im Checkout ein: ${value}, bis zu ${pct} % des Reinigungspreises.`,
       },
     ] as [
       { title: string; text: string },
@@ -148,7 +150,7 @@ const de = {
       referrals: (referrer: string, friend: string) =>
         `Einladungen: Schließt eine eingeladene Person ihre erste Reinigung ab, bekommst du ${referrer} und sie ${friend}.`,
       redemption: (min: string, pct: string, value: string) =>
-        `Einlösen: ab ${min}, höchstens ${pct} % des Reinigungspreises (${value}). Punkte und Angebote wie der Willkommensrabatt lassen sich nicht kombinieren – du wählst im Checkout.`,
+        `Einlösen: ab ${deDat(min)}, höchstens ${pct} % des Reinigungspreises (${value}). Punkte und Angebote wie der Willkommensrabatt lassen sich nicht kombinieren – du wählst im Checkout.`,
       validity: (months: number) => `Gültigkeit: Punkte sind ${months} Monate ab Gutschrift gültig. Wir erinnern dich rechtzeitig per E-Mail.`,
       cancellations:
         'Stornierungen & Erstattungen: Eingelöste Punkte bekommst du bei einer Stornierung zurück. Wird eine Reinigung erstattet, werden die dafür gesammelten Punkte wieder abgezogen.',
