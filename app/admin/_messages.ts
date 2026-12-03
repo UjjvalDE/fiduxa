@@ -14,7 +14,7 @@ const de = {
     searchPlaceholder: 'Menü durchsuchen …',
     settingsSections: { 'preise': 'Preise', 'zusatzleistungen': 'Zusatzleistungen', 'buchungsregeln': 'Buchungsregeln', 'buchungsarten': 'Buchungsarten (einmalig / wiederkehrend)', 'zahlungsarten': 'Zahlungsarten', 'gutscheine': 'Gutscheine', 'verguetung': 'Vergütung', 'provision': 'Provision & Stufen', 'richtlinien': 'Richtlinien (Storno, Auszahlung)' } as Record<string, string>,
     searchEmpty: 'Nichts gefunden.',
-    groups: { start: 'Start', bookings: 'Buchungen & Termine', team: 'Reinigungskräfte', customers: 'Kunden & Service', finance: 'Finanzen', marketing: 'Marketing', system: 'System' },
+    groups: { start: 'Start', bookings: 'Buchungen & Termine', team: 'Reinigungskräfte', customers: 'Kunden & Service', finance: 'Finanzen', marketing: 'Marketing', rewards: 'Rewards & Empfehlungen', system: 'System' },
   },
   nav: {
     overview: 'Übersicht',
@@ -33,6 +33,15 @@ const de = {
     // [slot-C-nav-msg]
     // [slot-D-nav-msg]
     // [slot-E-nav-msg]
+    rewardsOverview: 'Rewards-Übersicht',
+    rewardsCustomers: 'Rewards-Kunden',
+    rewardsReferrals: 'Empfehlungen',
+    rewardsLedger: 'Punktejournal',
+    rewardsCampaigns: 'Kampagnen',
+    rewardsReview: 'Prüfung & Betrug',
+    rewardsReports: 'Rewards-Berichte',
+    rewardsSettings: 'Rewards-Einstellungen',
+    rewardsAudit: 'Rewards-Protokoll',
     // [slot-F-nav-msg]
     complaints: 'Beschwerden',
     documents: 'Dokumentenprüfung',
@@ -85,7 +94,7 @@ const en: AdminMessages = {
     searchPlaceholder: 'Search menu …',
     settingsSections: { 'preise': 'Prices', 'zusatzleistungen': 'Extras', 'buchungsregeln': 'Booking rules', 'buchungsarten': 'Booking types (one-time / recurring)', 'zahlungsarten': 'Payment methods', 'gutscheine': 'Gift cards', 'verguetung': 'Cleaner pay', 'provision': 'Commission & tiers', 'richtlinien': 'Policies (cancellation, payouts)' } as Record<string, string>,
     searchEmpty: 'Nothing found.',
-    groups: { start: 'Start', bookings: 'Bookings & schedule', team: 'Cleaners', customers: 'Customers & service', finance: 'Finance', marketing: 'Marketing', system: 'System' },
+    groups: { start: 'Start', bookings: 'Bookings & schedule', team: 'Cleaners', customers: 'Customers & service', finance: 'Finance', marketing: 'Marketing', rewards: 'Rewards & referrals', system: 'System' },
   },
   nav: {
     overview: 'Overview',
@@ -104,6 +113,15 @@ const en: AdminMessages = {
     // [slot-C-nav-msg]
     // [slot-D-nav-msg]
     // [slot-E-nav-msg]
+    rewardsOverview: 'Rewards overview',
+    rewardsCustomers: 'Rewards customers',
+    rewardsReferrals: 'Referrals',
+    rewardsLedger: 'Points ledger',
+    rewardsCampaigns: 'Campaigns',
+    rewardsReview: 'Review & fraud',
+    rewardsReports: 'Rewards reports',
+    rewardsSettings: 'Rewards settings',
+    rewardsAudit: 'Rewards audit log',
     // [slot-F-nav-msg]
     complaints: 'Complaints',
     documents: 'Document review',
@@ -163,7 +181,7 @@ const pl: AdminMessages = {
     searchPlaceholder: 'Szukaj w menu …',
     settingsSections: { 'preise': 'Ceny', 'zusatzleistungen': 'Usługi dodatkowe', 'buchungsregeln': 'Zasady rezerwacji', 'buchungsarten': 'Rodzaje rezerwacji (jednorazowe / cykliczne)', 'zahlungsarten': 'Metody płatności', 'gutscheine': 'Bony', 'verguetung': 'Wynagrodzenie', 'provision': 'Prowizja i poziomy', 'richtlinien': 'Zasady (anulowanie, wypłaty)' } as Record<string, string>,
     searchEmpty: 'Nic nie znaleziono.',
-    groups: { start: 'Start', bookings: 'Rezerwacje i terminy', team: 'Sprzątający', customers: 'Klienci i obsługa', finance: 'Finanse', marketing: 'Marketing', system: 'System' },
+    groups: { start: 'Start', bookings: 'Rezerwacje i terminy', team: 'Sprzątający', customers: 'Klienci i obsługa', finance: 'Finanse', marketing: 'Marketing', rewards: 'Rewards i polecenia', system: 'System' },
   },
   nav: {
     overview: 'Przegląd',
@@ -182,6 +200,15 @@ const pl: AdminMessages = {
     // [slot-C-nav-msg]
     // [slot-D-nav-msg]
     // [slot-E-nav-msg]
+    rewardsOverview: 'Przegląd Rewards',
+    rewardsCustomers: 'Klienci Rewards',
+    rewardsReferrals: 'Polecenia',
+    rewardsLedger: 'Dziennik punktów',
+    rewardsCampaigns: 'Kampanie',
+    rewardsReview: 'Weryfikacja i nadużycia',
+    rewardsReports: 'Raporty Rewards',
+    rewardsSettings: 'Ustawienia Rewards',
+    rewardsAudit: 'Dziennik Rewards',
     // [slot-F-nav-msg]
     complaints: 'Reklamacje',
     documents: 'Weryfikacja dokumentów',
