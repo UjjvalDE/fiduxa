@@ -31,9 +31,10 @@ No data migration script is needed. Nothing is deleted or rewritten.
 3. Manual deploy as usual (rsync + `deploy/aws/deploy.sh`).
 4. On the server: `node src/scripts/sync-indexes.js --dry-run` → must only show `create:` lines for the seven rewards collections, then run without `--dry-run`. (Mongoose also creates them on start.)
 5. **Smoke tests with the switches OFF** (see §5) – the site must behave exactly as before.
-6. Enable `enabled` only (earning). Watch for one or two days: admin overview, `rewards` job log, ledger drift check (`Rewards balance differs from ledger` must not appear).
-7. Enable `redemptionEnabled` after a test booking with points in Mollie **demo** mode.
-8. Enable `referralsEnabled` once the programme terms URL is approved and set.
+6. **Start bonus for past cleanings** (decided 2026-12-03: all past paid, completed cleanings): `node src/scripts/rewards-backfill.js --dry-run` → check cleanings / customers / points / nominal € with the owner → then without `--dry-run`. Demo-mode payments are excluded, cash cleanings only when the cash is proven (else pending), no e-mails, safe to re-run.
+7. Enable `enabled` only (earning). Watch for one or two days: admin overview, `rewards` job log, ledger drift check (`Rewards balance differs from ledger` must not appear).
+8. Enable `redemptionEnabled` after a test booking with points in Mollie **demo** mode.
+9. Enable `referralsEnabled` once the programme terms URL is approved and set.
 
 No environment variables are added.
 
