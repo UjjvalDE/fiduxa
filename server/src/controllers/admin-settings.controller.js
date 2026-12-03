@@ -276,6 +276,10 @@ export const updateSettings = async (req, res, next) => {
       before: Object.fromEntries(Object.keys(data).map((k) => [k, before[k]])),
       after: data,
     });
+    // Fiduxa Rewards: programme changes also appear in the rewards audit log
+    if (data.rewards) {
+      await recordAudit({ actor: req.user._id, action: "rewards.settings_updated", entityType: "Settings", entityId: req.user._id, before: before.rewards ?? null, after: data.rewards });
+    }
     return res.json({ success: true, message: "Settings saved.", settings });
   } catch (error) {
     next(error);

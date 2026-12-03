@@ -135,6 +135,7 @@ export const getRewardCustomer = async (req, res, next) => {
     return res.json({
       success: true,
       customer: personView(user),
+      pointValueCents: REWARDS.pointValueCents,
       account: { ...accountView(account), notes: account.notes ?? [] },
       expirySchedule: lots.map((l) => ({ id: l._id, type: l.type, status: l.status, holdReason: l.holdReason, points: l.remainingPoints, expiresAt: l.expiresAt, bookingRef: l.bookingRef })),
       reservations: reservations.map((r) => ({ id: r._id, points: r.points, discountCents: r.discountCents, booking: r.booking, createdAt: r.createdAt })),
@@ -257,8 +258,12 @@ export const reverseTransaction = async (req, res, next) => {
     const data = z.object({ points: z.number().int().min(1).max(1_000_000).optional(), reason: reasonSchema, requestId: z.string().trim().min(8).max(80) }).parse(req.body);
     const tx = await RewardTransaction.findById(id).lean();
     if (!tx || !REWARD_LOT_TYPES.includes(tx.type) || tx.type === "restore") throw httpError(409, "Only credited points can be reversed.");
-    const rev = await reverseCredit({ original: tx, points: data.points ?? tx.points, reason: data.reason, actor: req.user._id, description: "Admin correction", idempotencyKey: `admin-reverse:${id}:${data.requestId}` });
-    if (!rev) throw httpError(409, "This correction was already processed.");
+    const key = `admin-reverse:${id}:${data.requestId}`;
+    // Same request again (double click / retry) → the first result, no second audit entry
+    const existing = await RewardTransaction.findOne({ idempotencyKey: key }).lean();
+    if (existing) return res.json({ success: true, reversal: existing, repeated: true });
+    const rev = await reverseCredit({ original: tx, points: data.points ?? tx.points, reason: data.reason, actor: req.user._id, description: "Admin correction", idempotencyKey: key });
+    if (!rev) return res.json({ success: true, reversal: await RewardTransaction.findOne({ idempotencyKey: key }).lean(), repeated: true });
     await afterPointsChanged({ customer: tx.customer, reversal: rev });
     await audit(req, "transaction_reversed", "RewardTransaction", id, { points: tx.points }, { reversed: -rev.points, shortfall: rev.shortfallPoints, reason: data.reason, reversal: rev._id });
     return res.json({ success: true, reversal: rev });
