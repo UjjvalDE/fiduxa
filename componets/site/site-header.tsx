@@ -7,6 +7,7 @@ import { ArrowRight, Menu, UserRound, X } from 'lucide-react';
 
 import { Logo } from './logo';
 import { LanguageSwitcher } from './language-switcher';
+import { AccountMenu, MobileAccountLinks } from './account-menu';
 import { homeForRole, useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/i18n/client';
 import common from '@/lib/i18n/messages/common';
@@ -36,6 +37,8 @@ export function SiteHeader() {
     : t.nav.login;
 
   const isActive = (href: string) => pathname === href || pathname?.startsWith(`${href}/`);
+  // Customers: one account menu in the header (no second menu on the account pages)
+  const customer = user?.role === 'consumer';
 
   return (
     <>
@@ -67,11 +70,14 @@ export function SiteHeader() {
           </nav>
 
           <div className="hidden items-center gap-5 lg:flex">
-            {status !== 'loading' && (
-              <Link href={accountHref} className="nav-link flex items-center gap-2">
-                <UserRound size={15} aria-hidden="true" /> {accountLabel}
-              </Link>
-            )}
+            {status !== 'loading' &&
+              (customer ? (
+                <AccountMenu />
+              ) : (
+                <Link href={accountHref} className="nav-link flex items-center gap-2">
+                  <UserRound size={15} aria-hidden="true" /> {accountLabel}
+                </Link>
+              ))}
             <Link href="/buchung" className="button button-small">
               {t.nav.bookNow} <ArrowRight size={15} aria-hidden="true" />
             </Link>
@@ -98,9 +104,13 @@ export function SiteHeader() {
             <Link href="/kontakt" onClick={() => setMenuOpen(false)}>
               {t.nav.contact}
             </Link>
-            <Link href={accountHref} onClick={() => setMenuOpen(false)}>
-              {accountLabel}
-            </Link>
+            {customer ? (
+              <MobileAccountLinks onNavigate={() => setMenuOpen(false)} />
+            ) : (
+              <Link href={accountHref} onClick={() => setMenuOpen(false)}>
+                {accountLabel}
+              </Link>
+            )}
             <Link className="button justify-center" href="/buchung" onClick={() => setMenuOpen(false)}>
               {t.nav.bookNow} <ArrowRight size={16} aria-hidden="true" />
             </Link>
