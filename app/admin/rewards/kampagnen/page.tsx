@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import { BarChart3, Loader2, Megaphone, Pause, PencilLine, Play, Plus, Save, Sparkles, Square, X } from 'lucide-react';
+import { BarChart3, Gift, Loader2, Megaphone, Pause, PencilLine, Play, Plus, Save, Sparkles, Square, Users, X, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/componets/ui/button';
@@ -21,7 +21,8 @@ import { ActionDialog } from '../_components/action-dialog';
 import { CampaignStatusPill, StatCard, useRewardsErrorText } from '../_components/rewards-ui';
 import { ServicePicker, serviceName } from '../_components/service-picker';
 import rewardsMessages from '../_messages';
-import { CAMPAIGN_TYPES, type Campaign, type CampaignResults, type CampaignType } from '../_types';
+import { CAMPAIGN_TEMPLATES, templateDates, templateMessages, type CampaignTemplate } from '../_campaign-templates';
+import { CAMPAIGN_TYPES, type Campaign, type CampaignResults, type CampaignType, type RewardsSettings } from '../_types';
 
 // ---------------------------------------------------------------------------
 // Draft <-> API
@@ -99,6 +100,30 @@ function emptyDraft(): Draft {
     budget: '0',
     maxPerCustomer: '0',
     maxUses: '0',
+    stackable: false,
+  };
+}
+
+/** Prefill from a ready-made template (texts in all languages, name in the admin's language) */
+function templateDraft(tpl: CampaignTemplate, locale: Locale): Draft {
+  const { start, end } = templateDates(tpl);
+  return {
+    ...emptyDraft(),
+    name: tpl.name[locale],
+    internalDescription: tpl.internal[locale],
+    publicDescription: { ...tpl.publicText },
+    type: tpl.type,
+    multiplier: String(tpl.pointsMultiplier ?? 2).replace('.', ','),
+    bonusPoints: String(tpl.bonusPoints ?? 50),
+    referrerPoints: tpl.referrerPoints == null ? '' : String(tpl.referrerPoints),
+    friendPoints: tpl.friendPoints == null ? '' : String(tpl.friendPoints),
+    eligibleServices: tpl.eligibleServices ?? [],
+    minBooking: tpl.minBookingCents ? centsToInput(tpl.minBookingCents) : '0',
+    startAt: toLocalInput(start),
+    endAt: toLocalInput(end),
+    budget: String(tpl.budgetPoints),
+    maxPerCustomer: String(tpl.maxPerCustomerPoints ?? 0),
+    maxUses: String(tpl.maxUses ?? 0),
     stackable: false,
   };
 }
@@ -276,11 +301,13 @@ function Field({ label, hint, error, children, className }: { label: string; hin
   );
 }
 
-function CampaignForm({ campaign, onClose, onSaved }: { campaign: Campaign | null; onClose: () => void; onSaved: (c: Campaign) => void }) {
+function CampaignForm({ campaign, template, onClose, onSaved }: { campaign: Campaign | null; template?: CampaignTemplate | null; onClose: () => void; onSaved: (c: Campaign) => void }) {
   const t = useMessages(rewardsMessages);
   const tf = t.campaigns.form;
   const errorText = useRewardsErrorText();
-  const [draft, setDraft] = useState<Draft>(() => (campaign ? toDraft(campaign) : emptyDraft()));
+  const tt = useMessages(templateMessages);
+  const { locale } = useLocale();
+  const [draft, setDraft] = useState<Draft>(() => (campaign ? toDraft(campaign) : template ? templateDraft(template, locale) : emptyDraft()));
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -317,7 +344,7 @@ function CampaignForm({ campaign, onClose, onSaved }: { campaign: Campaign | nul
     <div className="grid gap-6 xl:grid-cols-5">
       <SectionCard
         className="xl:col-span-3"
-        title={campaign ? tf.editTitle(campaign.name) : tf.createTitle}
+        title={campaign ? tf.editTitle(campaign.name) : template ? tt.fromTemplate(template.name[locale]) : tf.createTitle}
         description={campaign ? tf.prospective : undefined}
         actions={
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t.common.close}>
@@ -497,6 +524,70 @@ function ResultsPanel({ campaign, onClose }: { campaign: Campaign; onClose: () =
 }
 
 // ---------------------------------------------------------------------------
+// Templates
+// ---------------------------------------------------------------------------
+
+const TEMPLATE_ICON = { multiplier: Zap, bonus: Gift, referral: Users } as const;
+
+function TemplateGallery({ onUse }: { onUse: (tpl: CampaignTemplate) => void }) {
+  const t = useMessages(rewardsMessages);
+  const tt = useMessages(templateMessages);
+  const f = useFormat();
+  const { locale } = useLocale();
+  const settings = useApi<{ settings: { rewards?: RewardsSettings } }>('/admin/settings');
+  const rewards = settings.data?.settings.rewards;
+  const pointValue = rewards?.pointValueCents ?? 5;
+  const day = (d: Date) => d.toLocaleDateString(f.tag, { day: 'numeric', month: 'short', year: 'numeric' });
+  const groups = [
+    { title: tt.groupEarning, items: CAMPAIGN_TEMPLATES.filter((tpl) => tpl.type !== 'referral') },
+    { title: tt.groupReferral, items: CAMPAIGN_TEMPLATES.filter((tpl) => tpl.type === 'referral') },
+  ];
+  return (
+    <SectionCard title={tt.title} description={tt.description}>
+      <div className="space-y-5">
+        {groups.map((g) => (
+          <section key={g.title} aria-label={g.title}>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-grey">{g.title}</h3>
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {g.items.map((tpl) => {
+                const Icon = TEMPLATE_ICON[tpl.type];
+                const { start, end } = templateDates(tpl);
+                const off = rewards ? (tpl.type === 'referral' ? !rewards.referralsEnabled : !rewards.enabled) : false;
+                const name = tpl.name[locale];
+                return (
+                  <li key={tpl.key} className="flex flex-col rounded-xl border border-border bg-cream/60 p-4">
+                    <div className="flex items-start gap-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-mint text-pine" aria-hidden="true">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold leading-snug text-charcoal">{name}</p>
+                        <p className="text-xs text-muted-grey">{t.campaignType[tpl.type]}</p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-charcoal">{tpl.publicText[locale]}</p>
+                    <p className="mt-2 text-xs text-muted-grey">
+                      {tt.period(day(start), day(end))} · {tt.budget(f.number(tpl.budgetPoints), f.euro(tpl.budgetPoints * pointValue))}
+                    </p>
+                    {off && <p className="mt-2 text-xs font-medium text-amber-800">{tpl.type === 'referral' ? tt.referralsOff : tt.rewardsOff}</p>}
+                    <div className="mt-auto pt-3">
+                      <Button type="button" size="sm" variant="outline" onClick={() => onUse(tpl)} aria-label={tt.useLabel(name)}>
+                        <Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        {tt.use}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
@@ -596,6 +687,15 @@ export default function RewardsCampaignsPage() {
   const { locale } = useLocale();
   const { data, error, loading, reload } = useApi<{ campaigns: Campaign[] }>('/admin/rewards/campaigns');
   const [editing, setEditing] = useState<Campaign | 'new' | null>(null);
+  const [template, setTemplate] = useState<CampaignTemplate | null>(null);
+  const startNew = (tpl: CampaignTemplate | null) => {
+    setTemplate(tpl);
+    setEditing('new');
+  };
+  const closeForm = () => {
+    setEditing(null);
+    setTemplate(null);
+  };
   const [results, setResults] = useState<Campaign | null>(null);
 
   useEffect(() => {
@@ -611,7 +711,7 @@ export default function RewardsCampaignsPage() {
         description={tc.description}
         actions={
           !editing && (
-            <Button type="button" onClick={() => setEditing('new')}>
+            <Button type="button" onClick={() => startNew(null)}>
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               {tc.create}
             </Button>
@@ -622,11 +722,12 @@ export default function RewardsCampaignsPage() {
       <div className="space-y-6">
         {editing && (
           <CampaignForm
-            key={editing === 'new' ? 'new' : editing._id}
+            key={editing === 'new' ? `new-${template?.key ?? ''}` : editing._id}
             campaign={editing === 'new' ? null : editing}
-            onClose={() => setEditing(null)}
+            template={editing === 'new' ? template : null}
+            onClose={closeForm}
             onSaved={() => {
-              setEditing(null);
+              closeForm();
               reload();
             }}
           />
@@ -645,7 +746,7 @@ export default function RewardsCampaignsPage() {
             description={tc.emptyText}
             action={
               !editing && (
-                <Button type="button" onClick={() => setEditing('new')}>
+                <Button type="button" onClick={() => startNew(null)}>
                   <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
                   {tc.create}
                 </Button>
@@ -718,6 +819,8 @@ export default function RewardsCampaignsPage() {
             </div>
           </SectionCard>
         )}
+
+        {!editing && <TemplateGallery onUse={startNew} />}
       </div>
     </>
   );
