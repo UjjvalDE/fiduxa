@@ -21,6 +21,9 @@ export const metadata: Metadata = {
     template: '%s | Fiduxa',
   },
   description: 'Zuverlässige Wohnungs- und Büroreinigung in Berlin. Transparent kalkuliert, einfach angefragt.',
+  // Google Search Console ownership (meta tag method) – keep, Google re-checks it.
+  // The file method is public/google86662f621d511a0d.html.
+  verification: { google: 'eu-W2Bu-MMJPYXyPSESoYKrz7y20PCUSX0Uyf_w8bKE' },
 };
 
 // Browser translation (Chrome/Google Translate, Edge, Safari) replaces text
